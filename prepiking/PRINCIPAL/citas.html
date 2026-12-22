@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control de Citas — Hyundai Coatzacoalcos</title>
+    <link rel="stylesheet" href="../CSS/style.css">
+</head>
+<body class="pantalla-sistema">
+
+    <div id="app-asesor-root">
+        <!-- #region 1. BARRA LATERAL RETRAÍBLE + CRM CITAS + REPORTAR FALLA + TUERCA + FLECHA UIVERSE -->
+        <aside class="dock-flotante-izq escondido" id="dockMenu" aria-label="Menú lateral retraíble">
+            <div class="dock-columna">
+                <div class="action-wrap">
+                    <button type="button" class="action activa" data-view="prepiking">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="9" x2="9" y2="21"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Prepiking"></span>
+                    </button>
+
+                    <button type="button" class="action" id="btnIrOrdenesCitasDock">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Órdenes"></span>
+                    </button>
+
+                    <button type="button" class="action" onclick="sessionStorage.setItem('crm_from_prepiking','YCE'); location.href='../CRM/index.html'">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                        </span>
+                        <span class="action-content" data-content="CRM Citas"></span>
+                    </button>
+
+                    <button type="button" class="action" data-view="sleeping">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/><path d="M5 12h14"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Sleeping Over"></span>
+                    </button>
+
+                    <button type="button" class="action" data-view="noshow">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                        </span>
+                        <span class="action-content" data-content="No Show"></span>
+                    </button>
+
+                    <button type="button" class="action" id="btnMensajesCitasDock">
+                        <span class="action-icon" style="position:relative;">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                            <span id="badgeMsgCitasDock" style="display:none; position:absolute; top:-5px; right:-6px; min-width:16px; height:16px; padding:0 4px; border-radius:999px; background:#b83227; color:#fff; font-size:10px; font-weight:800; align-items:center; justify-content:center;">0</span>
+                        </span>
+                        <span class="action-content" data-content="Mensajes"></span>
+                    </button>
+
+                    <button type="button" class="action" id="btnReportarFalla">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Reportar Falla"></span>
+                    </button>
+
+                    <button type="button" class="action" id="btnConfigTabla">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Configuración"></span>
+                    </button>
+
+                    <button type="button" class="action" onclick="location.href='../index.html'">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Salida"></span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="dock-flecha-wrap">
+                <button type="button" class="dock-flecha-btn" id="btnToggleDock" title="Ocultar / Mostrar barra">
+                    <div class="button-box">
+                        <span class="button-elem">
+                            <svg viewBox="0 0 46 40" xmlns="http://www.w3.org/2000/svg"><path d="M46 20.038c0-.7-.3-1.5-.8-2.1l-16-17c-1.1-1-3.2-1.4-4.4-.3-1.2 1.1-1.2 3.3 0 4.4l11.3 11.9H3c-1.7 0-3 1.3-3 3s1.3 3 3 3h33.1l-11.3 11.9c-1 1-1.2 3.3 0 4.4 1.2 1.1 3.3.8 4.4-.3l16-17c.5-.5.8-1.1.8-1.9z" transform="rotate(180 23 20)"></path></svg>
+                        </span>
+                        <span class="button-elem">
+                            <svg viewBox="0 0 46 40" xmlns="http://www.w3.org/2000/svg"><path d="M46 20.038c0-.7-.3-1.5-.8-2.1l-16-17c-1.1-1-3.2-1.4-4.4-.3-1.2 1.1-1.2 3.3 0 4.4l11.3 11.9H3c-1.7 0-3 1.3-3 3s1.3 3 3 3h33.1l-11.3 11.9c-1 1-1.2 3.3 0 4.4 1.2 1.1 3.3.8 4.4-.3l16-17c.5-.5.8-1.1.8-1.9z" transform="rotate(180 23 20)"></path></svg>
+                        </span>
+                    </div>
+                </button>
+            </div>
+        </aside>
+        <!-- #endregion -->
+        <!-- #region 2. ÁREA PRINCIPAL (FILA ÚNICA + 3 TABLAS) -->
+        <main class="area-trabajo dock-oculto" id="areaTrabajo">
+            <div class="barra-sobre-tabla">
+                <div class="capsula-izq-tabla">
+                    <button type="button" class="btn-icono-tabla activa" data-view="prepiking" title="Prepiking">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9" x2="9" y2="21"/></svg>
+                    </button>
+                    <button type="button" class="btn-icono-tabla" data-view="sleeping" title="Sleeping Over">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="19" height="19"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/><path d="M5 12h14"/></svg>
+                    </button>
+                    <button type="button" class="btn-icono-tabla" data-view="noshow" title="No Show">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                    </button>
+                    <button type="button" class="btn-icono-tabla" id="btnIrOrdenesCitasBar" title="Órdenes con Pieza Llegó (Por Citar)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    </button>
+
+                    <button type="button" class="btn-icono-tabla" id="btnMensajesCitasBar" title="Mensajes a Refacciones, Garantías, Siniestros y Asesores (con voz 🎤)" style="position:relative;">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                        <span id="badgeMsgCitasBar" style="display:none; position:absolute; top:-4px; right:-4px; min-width:16px; height:16px; padding:0 4px; border-radius:999px; background:#b83227; color:#fff; font-size:10px; font-weight:800; align-items:center; justify-content:center;">0</span>
+                    </button>
+
+                    <span style="width:1px; height:20px; background:var(--borde-suave); margin:0 4px;"></span>
+
+                    <button type="button" class="btn-icono-tabla" id="btnSinCita" title="Agregar Sin Cita">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="18" height="18"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                    <button type="button" class="btn-icono-tabla" id="btnGarantia" title="Agregar Garantía">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    </button>
+                    <label class="btn-icono-tabla" title="Subir Excel (.xls / .xlsx)" style="cursor:pointer;">
+                        <input type="file" id="excelFile" accept=".xls,.xlsx" style="display:none;">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    </label>
+                </div>
+
+                <div class="encabezado-centrado">
+                    <h1 class="titulo-seccion" id="tituloVista">Control de Citas · Prepiking</h1>
+                    <div class="subtitulo-centrado" id="mesActualLabel">Cargando mes...</div>
+                </div>
+
+                <div class="tira-kpis-der">
+                    <span class="kpi-cajita">Mes <strong id="countMes">0</strong></span>
+                    <span class="kpi-cajita">Asis. Mes <strong id="countAsisMes" style="color:var(--color-ok);">0</strong></span>
+                    <span class="kpi-cajita">No Show <strong id="countNoMes" style="color:var(--color-error);">0</strong></span>
+                    <span class="kpi-cajita">KPI <strong id="kpiNoShow">0%</strong></span>
+                    <span style="width:1px; height:18px; background:var(--borde-suave);"></span>
+                    <span class="kpi-cajita">Hoy <strong id="countHoy">0</strong></span>
+                    <span class="kpi-cajita">Asis. Hoy <strong id="countAsisHoy" style="color:var(--color-ok);">0</strong></span>
+                    <span class="kpi-cajita">NS Hoy <strong id="countNoHoy" style="color:var(--color-error);">0</strong></span>
+                </div>
+            </div>
+
+            <!-- Tabla 1: Prepiking -->
+            <section class="tarjeta-panel tabla-zoom" id="vista-prepiking">
+                <div id="citasPrepikingDiaBar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid var(--borde-suave);">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn-pildora" id="btnCitasDiaHoy" data-citas-dia="hoy" style="padding:5px 12px; font-size:0.78rem; font-weight:700;">Hoy (<span id="countTabHoy">0</span>)</button>
+                        <button type="button" class="btn-pildora" id="btnCitasDiaManana" data-citas-dia="manana" style="padding:5px 12px; font-size:0.78rem; font-weight:700;">Próximo día (<span id="countTabManana">0</span>)</button>
+                    </div>
+                    <div id="citasRefResumenBar" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:0.74rem;"></div>
+                </div>
+                <div class="tabla-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Asesor</th><th>Fecha</th><th>Hora</th><th>Folio</th>
+                                <th>Cliente</th><th>Vehículo</th><th>VIN</th><th>Placas</th><th>Servicio</th>
+                                <th>Refacciones</th><th>Asistencia</th><th>Calificación</th><th>Comentarios</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-prepiking">
+                            <tr><td colspan="13" style="text-align:center; color:var(--texto-secundario); padding:20px;">Cargando citas...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Tabla 2: Sleeping Over -->
+            <section class="tarjeta-panel tabla-zoom oculto" id="vista-sleeping">
+                <div class="tabla-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Asesor</th><th>Fecha</th><th>Hora</th><th>Folio</th>
+                                <th>Cliente</th><th>Vehículo</th><th>VIN</th><th>Placas</th><th>Servicio</th>
+                                <th>Asistencia</th><th>Calificación</th><th>Comentarios</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-sleeping"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Tabla 3: No Show -->
+            <section class="tarjeta-panel tabla-zoom oculto" id="vista-noshow">
+                <div class="tabla-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Asesor</th><th>Fecha Cita</th><th>Folio</th><th>Cliente</th><th>Vehículo</th><th>Placas</th>
+                                <th>Motivo NO SHOW</th><th>¿Reagendó?</th><th>Fecha Reagendo</th><th>Registro</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-noshow"></tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+        <!-- #endregion -->
+
+        <!-- #region 3. PANEL DE CONFIGURACIÓN, MODALES Y RIEL INFERIOR -->
+        <div class="config-panel oculto" id="configPanel">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <strong style="font-size:0.86rem;">Ajuste de Tabla</strong>
+                <button type="button" id="configCerrar" style="background:none; border:none; cursor:pointer;">✕</button>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+                <button type="button" class="btn-pildora" id="btnZoomOut" style="padding:4px 12px; font-weight:700;">−</button>
+                <span id="zoomLevel" style="font-size:0.86rem; font-weight:700;">100%</span>
+                <button type="button" class="btn-pildora" id="btnZoomIn" style="padding:4px 12px; font-weight:700;">+</button>
+            </div>
+            <button type="button" class="btn-pildora" id="btnZoomReset" style="width:100%; padding:6px; font-size:0.78rem;">Restablecer (100%)</button>
+        </div>
+
+        <!-- Modal Reportar Falla -->
+        <div id="modalFalla" class="fondo-modal">
+            <div class="caja-modal">
+                <h3 style="margin-top:0;">Reportar Falla al Administrador</h3>
+                <label class="portal-etiqueta">Apartado</label>
+                <select id="fallaApartado" class="portal-campo">
+                    <option value="Prepiking">Prepiking</option>
+                    <option value="Control de Órdenes">Control de Órdenes</option>
+                    <option value="Carga de Excel">Carga de Excel</option>
+                    <option value="Sleeping Over">Sleeping Over</option>
+                    <option value="No Show">No Show</option>
+                    <option value="CRM Citas">CRM Citas</option>
+                    <option value="Otro">Otro</option>
+                </select>
+
+                <label class="portal-etiqueta">Describe la falla</label>
+                <textarea id="fallaDescripcion" rows="3" placeholder="Ej. No me permite subir el archivo de hoy..." style="width:100%; padding:10px; border-radius:12px; border:1px solid var(--borde-suave); background:var(--fondo-pagina); margin-bottom:14px;"></textarea>
+
+                <div style="display:flex; justify-content:flex-end; gap:10px;">
+                    <button type="button" id="btnCancelFalla" class="btn-pildora">Cancelar</button>
+                    <button type="button" id="btnEnviarFalla" class="btn-oscuro">Enviar Reporte</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Alta Rápida (Sin Cita / Garantía) -->
+        <div id="modalAltaRapida" class="fondo-modal">
+            <div class="caja-modal" style="max-width:520px;">
+                <h3 id="tituloAltaRapida" style="margin-top:0;">Agregar Sin Cita</h3>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <div>
+                        <label class="portal-etiqueta" style="margin-top:0;">Asesor *</label>
+                        <select id="altaAsesor" class="portal-campo">
+                            <option value="">Elige asesor...</option>
+                            <option value="01 ASE- LUIS JARED">LUIS JARED</option>
+                            <option value="02 ASE- EUGENIA NARCIA">EUGENIA NARCIA</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="portal-etiqueta" style="margin-top:0;">Folio *</label>
+                        <input type="text" id="altaFolio" class="portal-campo" placeholder="Ej. 177900">
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <div>
+                        <label class="portal-etiqueta">Fecha</label>
+                        <input type="date" id="altaFecha" class="portal-campo">
+                    </div>
+                    <div>
+                        <label class="portal-etiqueta">Hora (HH:MM)</label>
+                        <input type="text" id="altaHora" class="portal-campo" placeholder="HH:MM" maxlength="5">
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <div>
+                        <label class="portal-etiqueta">Cliente</label>
+                        <input type="text" id="altaCliente" class="portal-campo" placeholder="Nombre del cliente">
+                    </div>
+                    <div>
+                        <label class="portal-etiqueta">Vehículo</label>
+                        <input type="text" id="altaVehiculo" class="portal-campo" placeholder="Ej. CRETA GLS">
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <div>
+                        <label class="portal-etiqueta">VIN</label>
+                        <input type="text" id="altaVin" class="portal-campo" placeholder="Opcional (S/V)">
+                    </div>
+                    <div>
+                        <label class="portal-etiqueta">Placas</label>
+                        <input type="text" id="altaPlacas" class="portal-campo" placeholder="Opcional (S/P)">
+                    </div>
+                </div>
+
+                <label class="portal-etiqueta">Servicio / Motivo</label>
+                <input type="text" id="altaServicio" class="portal-campo" placeholder="Ej. Servicio 10,000 km o Revisión garantía">
+
+                <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:18px;">
+                    <button type="button" id="btnCancelAlta" class="btn-pildora">Cancelar</button>
+                    <button type="button" id="btnGuardarAlta" class="btn-oscuro">Guardar Registro</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Solicitud para Asesor (clic en cliente) -->
+        <div id="modalSolicitudCita" class="fondo-modal">
+            <div class="caja-modal" style="max-width:450px;">
+                <h3 style="margin-top:0;">📌 Solicitud para el Asesor</h3>
+                <div id="solCitaResumen" style="font-size:0.82rem; color:var(--texto-secundario); margin-bottom:10px;"></div>
+                <label class="portal-etiqueta" style="margin-top:0;">Tipo</label>
+                <div class="sol-chips-tipo" id="solCitaChips">
+                    <button type="button" class="sol-chip activo" data-tipo="Cotizar">Cotizar</button>
+                    <button type="button" class="sol-chip" data-tipo="Resolver">Resolver</button>
+                    <button type="button" class="sol-chip" data-tipo="Avisar cliente">Avisar cliente</button>
+                    <button type="button" class="sol-chip" data-tipo="Garantía">Garantía</button>
+                </div>
+                <label class="portal-etiqueta">Detalle (Lepa se lo recordará al asesor al entregar)</label>
+                <textarea id="solCitaTexto" rows="3" placeholder="Ej. Cotizar balatas o resolver detalle pendiente..." style="width:100%; padding:10px; border-radius:12px; border:1px solid var(--borde-suave); background:var(--fondo-pagina); margin-bottom:14px;"></textarea>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <button type="button" id="btnSolCitaQuitar" class="btn-pildora oculto" style="color:var(--color-error); border-color:var(--color-error);">✓ Quitar solicitud</button>
+                    <div style="display:flex; gap:8px; margin-left:auto;">
+                        <button type="button" id="btnSolCitaCancelar" class="btn-pildora">Cancelar</button>
+                        <button type="button" id="btnSolCitaGuardar" class="btn-oscuro">Guardar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <footer class="riel-inferior" aria-label="Riel de experiencia al cliente">
+            <div class="riel-pista" id="railTrack"></div>
+        </footer>
+        <!-- #endregion -->
+
+    <!-- #region 4. LÓGICA DEL SISTEMA -->
+    <script type="module">
+        // #region 4.1 FIREBASE Y LEPA
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
+        import { getDatabase, ref, onValue, update, get, set } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
+        import { iniciarLepa, actualizarDatosLepa } from "../js/lepa/lepa.js";
+        import { iniciarMensajeriaArea, abrirBandejaAsesor, abrirModalMensajeAsesor } from "../js/lepa/mensajeria_taller.js";
+        import { cargarXlsx } from "../js/core/loaders.js";
+        import { sincronizarVerificadorLlegadas } from "../js/ordenes/verificador.js";
+        import { inicializarAvisoNovedades } from "../js/core/aviso_novedades.js";
+
+        const app = initializeApp({
+            apiKey: "AIzaSyA-x8ZZvJXAOK7Q18PVWPybmfPZ7xDBNHo",
+            authDomain: "tablero-pruebas.firebaseapp.com",
+            databaseURL: "https://tablero-pruebas-default-rtdb.firebaseio.com",
+            projectId: "tablero-pruebas"
+        });
+        const db = getDatabase(app);
+
+        const CACHE_CITAS_KEY = "hyundai_cache_citas_v1";
+        let listaMotivos = ["Se le hizo tarde", "Canceló la cita"];
+        let lastData = {};
+        let vistaActual = "prepiking";
+        let diaPrepikingCitas = "hoy"; // "hoy" | "manana"
+        let lepaLista = false;
+
+        function formatearFechaDMY(d) {
+            return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+        }
+
+        function normalizarFechaDMY(val) {
+            if (val instanceof Date && !Number.isNaN(val.getTime())) {
+                // SheetJS con cellDates en zonas horarias negativas (UTC-6) a veces entrega 23:59 del día anterior
+                const dAdj = val.getHours() >= 22
+                    ? new Date(val.getTime() + 4 * 3600 * 1000)
+                    : val;
+                return formatearFechaDMY(dAdj);
+            }
+            if (typeof val === "number" && val > 20000 && val < 90000) {
+                const ms = Math.round((val - 25569) * 86400 * 1000);
+                const dUtc = new Date(ms);
+                return `${String(dUtc.getUTCDate()).padStart(2, "0")}/${String(dUtc.getUTCMonth() + 1).padStart(2, "0")}/${dUtc.getUTCFullYear()}`;
+            }
+            const s = String(val || "").trim();
+            // Formato ISO YYYY-MM-DD
+            const mIso = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+            if (mIso) {
+                return `${mIso[3].padStart(2, "0")}/${mIso[2].padStart(2, "0")}/${mIso[1]}`;
+            }
+            // Formato DD/MM/YYYY o DD-MM-YY
+            const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+            if (m) {
+                let y = m[3];
+                if (y.length === 2) y = "20" + y;
+                return `${m[1].padStart(2, "0")}/${m[2].padStart(2, "0")}/${y}`;
+            }
+            return s;
+        }
+
+        function normalizarHoraExcel(val) {
+            if (val instanceof Date && !Number.isNaN(val.getTime())) {
+                return `${String(val.getHours()).padStart(2, "0")}:${String(val.getMinutes()).padStart(2, "0")}`;
+            }
+            if (typeof val === "number" && val >= 0 && val < 1) {
+                const totalMins = Math.round(val * 24 * 60);
+                const hh = Math.floor(totalMins / 60) % 24;
+                const mm = totalMins % 60;
+                return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+            }
+            const s = String(val || "").trim();
+            const m = s.match(/^(\d{1,2}):(\d{2})/);
+            return m ? `${m[1].padStart(2, "0")}:${m[2]}` : s;
+        }
+
+        function obtenerInfoDiasLaborales() {
+            const hoy = new Date();
+            const hoyStr = formatearFechaDMY(hoy);
+            const hoyInt = fechaAEntero(hoyStr);
+
+            // Próximo día laboral (Lunes a Sábado; si mañana es domingo, salta a lunes)
+            const prox = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
+            if (prox.getDay() === 0) prox.setDate(prox.getDate() + 1);
+            const proxStr = formatearFechaDMY(prox);
+            const proxInt = fechaAEntero(proxStr);
+            const nombresDia = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+            const etiquetaProx = prox.getDay() === 1 && hoy.getDay() === 6
+                ? `Lunes ${fechaCorta(proxStr)}`
+                : `Mañana (${nombresDia[prox.getDay()]} ${fechaCorta(proxStr)})`;
+
+            return { hoyStr, hoyInt, proxStr, proxInt, etiquetaProx };
+        }
+
+        function resolverFechaOperativaHoy(arrFull) {
+            const { hoyStr, hoyInt } = obtenerInfoDiasLaborales();
+            const pasadasOHoy = arrFull
+                .map(c => ({ o: c.Fecha, v: fechaAEntero(c.Fecha) }))
+                .filter(x => x.v > 0 && x.v <= hoyInt)
+                .sort((a, b) => b.v - a.v);
+            if (pasadasOHoy.some(x => x.v === hoyInt)) {
+                return { fechaStr: hoyStr, fechaInt: hoyInt };
+            }
+            if (pasadasOHoy.length > 0) {
+                return { fechaStr: pasadasOHoy[0].o, fechaInt: pasadasOHoy[0].v };
+            }
+            return { fechaStr: hoyStr, fechaInt: hoyInt };
+        }
+
+        function actualizarBotonesDiaCitas() {
+            const btnHoy = document.getElementById("btnCitasDiaHoy");
+            const btnMan = document.getElementById("btnCitasDiaManana");
+            if (btnHoy) {
+                const act = diaPrepikingCitas === "hoy";
+                btnHoy.style.background = act ? "var(--texto-principal)" : "";
+                btnHoy.style.color = act ? "#ffffff" : "";
+                btnHoy.style.borderColor = act ? "var(--texto-principal)" : "";
+            }
+            if (btnMan) {
+                const act = diaPrepikingCitas === "manana";
+                btnMan.style.background = act ? "var(--texto-principal)" : "";
+                btnMan.style.color = act ? "#ffffff" : "";
+                btnMan.style.borderColor = act ? "var(--texto-principal)" : "";
+            }
+        }
+
+        document.querySelectorAll("[data-citas-dia]").forEach(btn => {
+            btn.addEventListener("click", () => {
+                diaPrepikingCitas = btn.dataset.citasDia === "manana" ? "manana" : "hoy";
+                actualizarBotonesDiaCitas();
+                renderizarCitas(lastData);
+            });
+        });
+
+        // Mensajería flotante con dictado por voz (Citas ↔ Refacciones / Asesores / Garantías)
+        const actualizarBadgesMsgCitas = (n) => {
+            ["badgeMsgCitasDock", "badgeMsgCitasBar"].forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.textContent = String(n);
+                el.style.display = n > 0 ? "inline-flex" : "none";
+            });
+        };
+        document.getElementById("btnMensajesCitasDock")?.addEventListener("click", abrirBandejaAsesor);
+        document.getElementById("btnMensajesCitasBar")?.addEventListener("click", abrirBandejaAsesor);
+        iniciarMensajeriaArea({
+            db,
+            canalId: "citas:control",
+            nombreVisible: "Control de Citas",
+            rol: "citas",
+            flotante: true,
+            onBadgeChange: actualizarBadgesMsgCitas
+        });
+
+        // Diferir Lepa para evitar lag al primer pintado
+        setTimeout(() => {
+            iniciarLepa({
+                id: "",
+                nombreCorto: "Control de Citas",
+                companero: "",
+                nombreCompaneroCorto: "Equipo"
+            });
+            lepaLista = true;
+            if (Object.keys(lastData).length > 0) actualizarDatosLepa(lastData, {});
+        }, 2500);
+        // #endregion
+
+        // #region 4.2 NAVEGACIÓN, MENÚ RETRAÍBLE, ZOOM Y RIEL
+        const titulos = {
+            prepiking: "Control de Citas · Prepiking",
+            sleeping: "Control de Citas · Sleeping Over",
+            noshow: "Control de Citas · No Show"
+        };
+
+        // Navegación multi-página en la misma pestaña para liberar 100% de RAM en PCs de 4 GB
+        function irAOrdenesCitas() {
+            sessionStorage.setItem("hyundai_ordenes_sesion", JSON.stringify({
+                clave: "YCE",
+                nombre: "Control de Citas",
+                rol: "Asesor",
+                esAdmin: false,
+                esRefacciones: false,
+                modoCitas: true,
+                secciones: ["N", "G"],
+                volverUrl: "citas.html",
+                volverTexto: "Control de Citas"
+            }));
+            window.location.href = "ordenes.html";
+        }
+        document.getElementById("btnIrOrdenesCitasDock")?.addEventListener("click", irAOrdenesCitas);
+        document.getElementById("btnIrOrdenesCitasBar")?.addEventListener("click", irAOrdenesCitas);
+
+        function cambiarVista(vista) {
+            vistaActual = vista;
+            document.querySelectorAll(".action[data-view], .btn-icono-tabla[data-view]").forEach(btn => {
+                btn.classList.toggle("activa", btn.dataset.view === vista);
+            });
+            document.querySelectorAll('[id^="vista-"]').forEach(sec => sec.classList.add("oculto"));
+            document.getElementById(`vista-${vista}`)?.classList.remove("oculto");
+            document.getElementById("tituloVista").innerText = titulos[vista] || "Control de Citas";
+            renderizarCitas(lastData);
+        }
+
+        document.querySelectorAll("[data-view]").forEach(el => {
+            el.addEventListener("click", () => cambiarVista(el.dataset.view));
+        });
+
+        const dockMenu = document.getElementById("dockMenu");
+        const areaTrabajo = document.getElementById("areaTrabajo");
+        document.getElementById("btnToggleDock").addEventListener("click", () => {
+            const escondido = dockMenu.classList.toggle("escondido");
+            areaTrabajo.classList.toggle("dock-oculto", escondido);
+        });
+
+        const configPanel = document.getElementById("configPanel");
+        document.getElementById("btnConfigTabla").addEventListener("click", () => configPanel.classList.toggle("oculto"));
+        document.getElementById("configCerrar").addEventListener("click", () => configPanel.classList.add("oculto"));
+
+        let currentZoom = parseFloat(localStorage.getItem("tableFontSizeGlobal")) || 0.80;
+        function applyZoom() {
+            document.documentElement.style.setProperty("--table-font-size", currentZoom.toFixed(2) + "rem");
+            document.getElementById("zoomLevel").innerText = Math.round((currentZoom / 0.80) * 100) + "%";
+        }
+        applyZoom();
+
+        document.getElementById("btnZoomIn").addEventListener("click", () => {
+            if (currentZoom < 1.25) { currentZoom += 0.06; localStorage.setItem("tableFontSizeGlobal", currentZoom.toFixed(2)); applyZoom(); }
+        });
+        document.getElementById("btnZoomOut").addEventListener("click", () => {
+            if (currentZoom > 0.60) { currentZoom -= 0.06; localStorage.setItem("tableFontSizeGlobal", currentZoom.toFixed(2)); applyZoom(); }
+        });
+        document.getElementById("btnZoomReset").addEventListener("click", () => {
+            currentZoom = 0.80; localStorage.setItem("tableFontSizeGlobal", "0.80"); applyZoom();
+        });
+
+        const frases = [
+            "El cliente recuerda más la resolución del problema que el problema mismo. – Dan Gingiss",
+            "La lealtad del cliente no tiene precio. – Jeffrey Gitomer",
+            "Una cita bien confirmada asegura una recepción sin contratiempos."
+        ];
+        document.getElementById("railTrack").innerHTML = `<span>✦ ${frases[Math.floor(Math.random() * frases.length)]}</span>`;
+        // #endregion
+
+        // #region 4.3 ESCUCHA DE FIREBASE Y CARGA DE EXCEL (CON CACHÉ LOCAL Y XLSX BAJO DEMANDA)
+        // Pintado instantáneo desde caché local
+        try {
+            const cacheLocal = localStorage.getItem(CACHE_CITAS_KEY);
+            if (cacheLocal) {
+                lastData = JSON.parse(cacheLocal) || {};
+                if (Object.keys(lastData).length > 0) renderizarCitas(lastData);
+            }
+        } catch { /* sin caché previa */ }
+
+        // Motivos de No Show: una sola lectura (en vez de listener permanente)
+        get(ref(db, "config_prepiking/motivos")).then((snapshot) => {
+            const val = snapshot.val();
+            if (Array.isArray(val) && val.length > 0) {
+                listaMotivos = val;
+                if (vistaActual === "noshow") renderizarCitas(lastData);
+            }
+        }).catch(() => {});
+
+        onValue(ref(db, "citas_diarias"), (snapshot) => {
+            lastData = snapshot.val() || {};
+            try { localStorage.setItem(CACHE_CITAS_KEY, JSON.stringify(lastData)); } catch { /* cuota llena */ }
+            if (vistaActual !== "ordenes") renderizarCitas(lastData);
+            if (lepaLista) actualizarDatosLepa(lastData, {});
+            // Verificación automática ultra-ligera de órdenes citadas vs asistencias en Prepiking
+            sincronizarVerificadorLlegadas(lastData, db);
+        });
+
+        document.getElementById("excelFile").addEventListener("change", async function (e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            try {
+                const XLSX = await cargarXlsx();
+                const buffer = await file.arrayBuffer();
+                const data = new Uint8Array(buffer);
+                const wb = XLSX.read(data, { type: "array", cellDates: true });
+                const sheet = wb.Sheets[wb.SheetNames[0]];
+                const jsonDatos = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+                const nReg = {};
+                const fechasFuturasExcel = new Set();
+                const { hoyInt } = obtenerInfoDiasLaborales();
+
+                for (let i = 0; i < jsonDatos.length; i++) {
+                    if (String(jsonDatos[i][11] || "").trim().toUpperCase() === "INGRESADA") {
+                        let f = String(jsonDatos[i][0] || "").trim();
+                        if (f.endsWith(".0")) f = f.slice(0, -2);
+                        f = f.replace(/[.#$\[\]\/]/g, "");
+                        if (!f) continue;
+
+                        const fechaNorm = normalizarFechaDMY(jsonDatos[i][1]);
+                        const horaNorm = normalizarHoraExcel(jsonDatos[i][2]);
+                        const fInt = fechaAEntero(fechaNorm);
+                        if (fInt > hoyInt) fechasFuturasExcel.add(fInt);
+
+                        const vinNorm = String(jsonDatos[i][7] || "").trim().toUpperCase();
+                        const mapAnioVin = { A:2010,B:2011,C:2012,D:2013,E:2014,F:2015,G:2016,H:2017,J:2018,K:2019,L:2020,M:2021,N:2022,P:2023,R:2024,S:2025,T:2026,V:2027,W:2028,X:2029,Y:2030 };
+                        const anioDetectado = vinNorm.length >= 10 && mapAnioVin[vinNorm.charAt(9)] ? String(mapAnioVin[vinNorm.charAt(9)]) : "";
+
+                        nReg[f] = {
+                            Folio: f,
+                            Fecha: fechaNorm,
+                            Hora: horaNorm,
+                            Asesor: jsonDatos[i][10] || "Sin Asesor",
+                            Cliente: jsonDatos[i][8] || "",
+                            Vehiculo: jsonDatos[i][3] || "",
+                            Anio: anioDetectado,
+                            VIN: vinNorm,
+                            Placas: jsonDatos[i][6] || "",
+                            Servicio: ((jsonDatos[i + 1]?.[4] || "") + " " + (jsonDatos[i + 1]?.[5] || "")).trim(),
+                            asistio: "",
+                            calif: "",
+                            oculto: false,
+                            tipo_ingreso: "Cita Normal"
+                        };
+                    }
+                }
+
+                if (Object.keys(nReg).length === 0) {
+                    alert("No se encontraron citas con estatus INGRESADA en este archivo Excel. No se realizó ningún cambio.");
+                    return;
+                }
+
+                const dbA = lastData || {};
+                const act = {};
+                let nuevasCount = 0;
+                let actualizadasCount = 0;
+                let eliminadasCount = 0;
+                let hoyNuevasCount = 0;
+
+                for (const f in nReg) {
+                    const reg = nReg[f];
+                    const fInt = fechaAEntero(reg.Fecha);
+                    const existente = dbA[f];
+
+                    if (fInt > hoyInt) {
+                        // PRÓXIMO DÍA LABORAL / FECHA FUTURA: fusión inteligente preservando estatus de Refacciones
+                        if (!existente) {
+                            act[f] = {
+                                ...reg,
+                                refacciones_prepiking: { estatus: "pendiente" }
+                            };
+                            nuevasCount++;
+                        } else {
+                            // Nunca secuestrar una cita de hoy/pasada que el asesor ya marcó como "Sí Asistió"
+                            if (fechaAEntero(existente.Fecha) <= hoyInt && existente.asistio === "Sí") {
+                                continue;
+                            }
+                            const asesorExcel = (reg.Asesor && reg.Asesor !== "Sin Asesor")
+                                ? reg.Asesor
+                                : (existente.Asesor || "Sin Asesor");
+                            const cambioFecha = fechaAEntero(existente.Fecha) !== fInt;
+                            act[f] = {
+                                ...existente,
+                                ...reg,
+                                Asesor: asesorExcel,
+                                asistio: cambioFecha ? "" : (existente.asistio || ""),
+                                calif: cambioFecha ? "" : (existente.calif || ""),
+                                oculto: false,
+                                comentarios: existente.comentarios || "",
+                                solicitud_asesor: existente.solicitud_asesor || null,
+                                refacciones_prepiking: existente.refacciones_prepiking || { estatus: "pendiente" }
+                            };
+                            actualizadasCount++;
+                        }
+                    } else {
+                        // HOY O DÍAS PASADOS: 100% protegido. Solo agrega si no existía o si fue reagendado desde No Show.
+                        if (!existente) {
+                            act[f] = reg;
+                            hoyNuevasCount++;
+                        } else if (existente.asistio === "No" || fechaAEntero(existente.Fecha) !== fInt) {
+                            const asesorExcel = (reg.Asesor && reg.Asesor !== "Sin Asesor")
+                                ? reg.Asesor
+                                : (existente.Asesor || "Sin Asesor");
+                            act[f] = {
+                                ...existente,
+                                ...reg,
+                                Asesor: asesorExcel,
+                                comentarios: existente.comentarios || ""
+                            };
+                            actualizadasCount++;
+                        }
+                    }
+                }
+
+                // Eliminación de citas canceladas ÚNICAMENTE para las fechas futuras (> hoy) incluidas en este Excel
+                if (fechasFuturasExcel.size > 0) {
+                    for (const f in dbA) {
+                        const c = dbA[f];
+                        if (!c || !c.Fecha) continue;
+                        const cInt = fechaAEntero(c.Fecha);
+                        if (cInt > hoyInt && fechasFuturasExcel.has(cInt) && !nReg[f]) {
+                            // Solo eliminar citas de Excel ("Cita Normal") que ya no vienen; respetar altas manuales (Sin Cita / Garantía)
+                            const tipoIng = String(c.tipo_ingreso || "");
+                            if (tipoIng !== "Sin Cita" && tipoIng !== "Garantía") {
+                                act[f] = null;
+                                eliminadasCount++;
+                            }
+                        }
+                    }
+                }
+
+                if (Object.keys(act).length > 0) {
+                    await update(ref(db, "citas_diarias"), act);
+                    if (fechasFuturasExcel.size > 0) {
+                        diaPrepikingCitas = "manana";
+                        actualizarBotonesDiaCitas();
+                    }
+                    const partesMsg = [];
+                    if (nuevasCount > 0) partesMsg.push(`${nuevasCount} nueva(s) para el próximo día`);
+                    if (actualizadasCount > 0) partesMsg.push(`${actualizadasCount} actualizada(s) conservando revisión de Refacciones`);
+                    if (eliminadasCount > 0) partesMsg.push(`${eliminadasCount} cancelada(s) eliminada(s) de la lista de mañana`);
+                    if (hoyNuevasCount > 0) partesMsg.push(`${hoyNuevasCount} nueva(s) agregada(s) a hoy`);
+                    alert(`Excel procesado sin tocar las citas activas de hoy.\n• ${partesMsg.join("\n• ")}`);
+                } else {
+                    alert("Todos los folios ya estaban al día y no hubo cambios.");
+                }
+            } catch (err) {
+                alert("Error al leer el archivo Excel: " + err.message);
+            } finally {
+                e.target.value = "";
+            }
+        });
+        // #endregion
+
+        // #region 4.4 RENDERIZADO DE TABLAS Y KPIS
+        function fechaAEntero(fechaStr) {
+            const p = String(fechaStr || "").split("/");
+            if (p.length !== 3) return 0;
+            return parseInt(`${p[2]}${p[1].padStart(2, "0")}${p[0].padStart(2, "0")}`, 10) || 0;
+        }
+
+        function fechaCorta(fechaStr) {
+            const p = String(fechaStr || "").split("/");
+            return p.length >= 2 ? `${p[0]}/${p[1]}` : fechaStr;
+        }
+
+        function construirSelectAsesor(cita) {
+            const ase = String(cita.Asesor || "Sin Asesor").toUpperCase();
+            const esGar = ase.includes("GARANT");
+            const esJared = ase.includes("JARED");
+            const esEugenia = ase.includes("EUGENIA");
+
+            let valActual = "";
+            if (esJared && !esGar) valActual = "01 ASE- LUIS JARED";
+            else if (esEugenia && !esGar) valActual = "02 ASE- EUGENIA NARCIA";
+            else if (esJared && esGar) valActual = "[GARANTÍA] 01 ASE- LUIS JARED";
+            else if (esEugenia && esGar) valActual = "[GARANTÍA] 02 ASE- EUGENIA NARCIA";
+
+            const extraOpt = !valActual ? `<option value="${cita.Asesor || "Sin Asesor"}" selected>${cita.Asesor || "Sin Asesor"}</option>` : "";
+            return `
+                <select class="sel-asesor-cita" data-folio="${cita.Folio}" style="max-width:130px; font-weight:600;">
+                    ${extraOpt}
+                    <option value="01 ASE- LUIS JARED" ${valActual === "01 ASE- LUIS JARED" ? "selected" : ""}>Luis Jared</option>
+                    <option value="02 ASE- EUGENIA NARCIA" ${valActual === "02 ASE- EUGENIA NARCIA" ? "selected" : ""}>Eugenia Narcia</option>
+                    <option value="[GARANTÍA] 01 ASE- LUIS JARED" ${valActual === "[GARANTÍA] 01 ASE- LUIS JARED" ? "selected" : ""}>Garantía Jared</option>
+                    <option value="[GARANTÍA] 02 ASE- EUGENIA NARCIA" ${valActual === "[GARANTÍA] 02 ASE- EUGENIA NARCIA" ? "selected" : ""}>Garantía Eugenia</option>
+                </select>
+            `;
+        }
+
+        function renderBadgeRefaccionesCita(cita) {
+            const rp = cita?.refacciones_prepiking;
+            if (!rp || !rp.estatus || rp.estatus === "pendiente") {
+                return `<span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.7rem; font-weight:700; background:#ece8dc; color:#5c5950;">⏳ Pendiente</span>`;
+            }
+            if (rp.estatus === "confirmada") {
+                return `<span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.7rem; font-weight:700; background:#e4f2e8; color:#256d47;">✓ Confirmada</span>`;
+            }
+            if (rp.estatus === "rechazada") {
+                const mot = String(rp.faltante || "Sin refacción").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                return `
+                    <span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.7rem; font-weight:700; background:#fbeae8; color:#b83227;">✕ Rechazada</span>
+                    <div style="font-size:0.68rem; color:#b83227; font-weight:600; margin-top:2px; max-width:165px; white-space:normal; line-height:1.25;">${mot}</div>
+                `;
+            }
+            return "—";
+        }
+
+        function renderizarCitas(datos) {
+            actualizarBotonesDiaCitas();
+            const arrFull = Object.values(datos).filter(c => c && c.Fecha);
+            const { hoyStr, hoyInt, proxStr, proxInt, etiquetaProx } = obtenerInfoDiasLaborales();
+
+            const btnHoy = document.getElementById("btnCitasDiaHoy");
+            const btnMan = document.getElementById("btnCitasDiaManana");
+            if (btnHoy) btnHoy.innerHTML = `Hoy ${fechaCorta(hoyStr)} (<span id="countTabHoy">0</span>)`;
+            if (btnMan) btnMan.innerHTML = `${etiquetaProx} (<span id="countTabManana">0</span>)`;
+
+            if (arrFull.length === 0) {
+                document.getElementById("mesActualLabel").innerText = "Sin datos registrados";
+                return;
+            }
+
+            const { fechaStr: fechaOpStr, fechaInt: fechaOpInt } = resolverFechaOperativaHoy(arrFull);
+            const partesOp = fechaOpStr.split("/");
+            const maxMonthYear = partesOp.length === 3 ? `${partesOp[1].padStart(2, "0")}/${partesOp[2]}` : "";
+            document.getElementById("mesActualLabel").innerText = `Mes activo: ${maxMonthYear} · Hoy: ${fechaOpStr} · Próx. día: ${proxStr}`;
+
+            const arrMesFull = arrFull.filter(c => {
+                const p = String(c.Fecha || "").split("/");
+                return p.length === 3 && `${p[1].padStart(2, "0")}/${p[2]}` === maxMonthYear && fechaAEntero(c.Fecha) <= hoyInt;
+            });
+            const arrHoyFull = arrFull.filter(c => fechaAEntero(c.Fecha) === fechaOpInt);
+
+            const noShowMesTotal = arrMesFull.filter(c => c.asistio === "No").length;
+            const pctNoShow = arrMesFull.length > 0 ? (noShowMesTotal / arrMesFull.length) * 100 : 0;
+
+            document.getElementById("countMes").innerText = arrMesFull.length;
+            document.getElementById("countAsisMes").innerText = arrMesFull.filter(c => c.asistio === "Sí").length;
+            document.getElementById("countNoMes").innerText = noShowMesTotal;
+
+            const kpiEl = document.getElementById("kpiNoShow");
+            kpiEl.innerText = pctNoShow.toFixed(1) + "%";
+            kpiEl.style.color = pctNoShow > 5 ? "var(--color-error)" : "var(--color-ok)";
+
+            document.getElementById("countHoy").innerText = arrHoyFull.length;
+            document.getElementById("countAsisHoy").innerText = arrHoyFull.filter(c => c.asistio === "Sí").length;
+            document.getElementById("countNoHoy").innerText = arrHoyFull.filter(c => c.asistio === "No").length;
+
+            const arrActive = arrFull.filter(c => !c.oculto);
+            const arrHoyActivas = arrActive
+                .filter(c => c.asistio !== "No" && fechaAEntero(c.Fecha) === fechaOpInt)
+                .sort((a, b) => (a.Hora || "").localeCompare(b.Hora || ""));
+            const arrFuturasActivas = arrActive
+                .filter(c => c.asistio !== "No" && fechaAEntero(c.Fecha) > hoyInt)
+                .sort((a, b) => fechaAEntero(a.Fecha) - fechaAEntero(b.Fecha) || (a.Hora || "").localeCompare(b.Hora || ""));
+
+            const cntHoyEl = document.getElementById("countTabHoy");
+            const cntManEl = document.getElementById("countTabManana");
+            if (cntHoyEl) cntHoyEl.innerText = arrHoyActivas.length;
+            if (cntManEl) cntManEl.innerText = arrFuturasActivas.length;
+
+            const listaVisiblePre = diaPrepikingCitas === "manana" ? arrFuturasActivas : arrHoyActivas;
+            const refResumenEl = document.getElementById("citasRefResumenBar");
+            if (refResumenEl) {
+                const conf = listaVisiblePre.filter(c => c.refacciones_prepiking?.estatus === "confirmada").length;
+                const rech = listaVisiblePre.filter(c => c.refacciones_prepiking?.estatus === "rechazada").length;
+                const pend = listaVisiblePre.length - conf - rech;
+                refResumenEl.innerHTML = `
+                    <span style="padding:3px 9px; border-radius:999px; background:#e4f2e8; color:#256d47; font-weight:700;">✓ Ref. OK: ${conf}</span>
+                    <span style="padding:3px 9px; border-radius:999px; background:#ece8dc; color:#5c5950; font-weight:700;">⏳ Pendientes: ${pend}</span>
+                    <span style="padding:3px 9px; border-radius:999px; background:${rech > 0 ? "#fbeae8" : "#ece8dc"}; color:${rech > 0 ? "#b83227" : "#5c5950"}; font-weight:700;">✕ Rechazadas: ${rech}</span>
+                `;
+            }
+
+            const pintarFilaActiva = (cita, isRezago, incluirColRef = false) => {
+                const esRechazada = cita.refacciones_prepiking?.estatus === "rechazada";
+                const clsAsistio = esRechazada
+                    ? 'style="background:#fff2f1;"'
+                    : (cita.asistio === "Sí" ? 'class="fila-asistio"' : (isRezago ? 'style="background:#faf8f2;"' : ""));
+                const sol = cita.solicitud_asesor;
+                const badgeSol = sol && !sol.revisada && sol.texto
+                    ? `<div class="badge-solicitud-fila">📌 ${sol.tipo || "Solicitud"}: ${sol.texto}</div>`
+                    : "";
+                return `
+                    <tr ${clsAsistio}>
+                        <td>${construirSelectAsesor(cita)}</td>
+                        <td>${fechaCorta(cita.Fecha)}</td>
+                        <td><input type="text" class="inp-hora-cita" data-folio="${cita.Folio}" data-prev="${cita.Hora || ""}" value="${cita.Hora || ""}" maxlength="5" placeholder="HH:MM" style="width:62px; text-align:center; font-weight:700;"></td>
+                        <td style="white-space:nowrap;">
+                            <span>${cita.Folio}</span>
+                            <button type="button" class="btn-msg-taller btn-msg-cita-fila" data-folio="${cita.Folio}" title="Enviar mensaje vía Lepa (Refacciones, Garantías, Siniestros o Asesor)" style="margin-left:5px; padding:2px 6px; font-size:0.74rem;">💬</button>
+                        </td>
+                        <td><button type="button" class="btn-nombre-solicitud" data-folio="${cita.Folio}" title="Clic para dejar solicitud al asesor">${cita.Cliente || "Sin nombre"}</button>${badgeSol}</td>
+                        <td><strong>${cita.Vehiculo || ""}</strong></td>
+                        <td>${cita.VIN || ""}</td>
+                        <td><input type="text" class="inp-placas" data-folio="${cita.Folio}" value="${cita.Placas || ""}" style="width:82px; text-align:center;"></td>
+                        <td>${cita.Servicio || ""}</td>
+                        ${incluirColRef ? `<td>${renderBadgeRefaccionesCita(cita)}</td>` : ""}
+                        <td>${cita.asistio || "Pendiente"}</td>
+                        <td>${cita.calif || "Sin calif"}</td>
+                        <td><input type="text" class="inp-comentario" data-folio="${cita.Folio}" value="${cita.comentarios || ""}" placeholder="Comentario..."></td>
+                    </tr>
+                `;
+            };
+
+            // Renderizado perezoso: solo dibuja la pestaña visible actualmente
+            if (vistaActual === "prepiking") {
+                document.getElementById("tbody-prepiking").innerHTML = listaVisiblePre.length === 0
+                    ? `<tr><td colspan="13" style="text-align:center; color:var(--texto-secundario); padding:20px;">${diaPrepikingCitas === "manana" ? `Aún no se ha cargado el Prepiking para ${etiquetaProx}.` : `Sin citas activas para hoy (${fechaOpStr}).`}</td></tr>`
+                    : listaVisiblePre.map(c => pintarFilaActiva(c, false, true)).join("");
+            } else if (vistaActual === "sleeping") {
+                const arrSleeping = arrActive
+                    .filter(c => c.asistio !== "No" && fechaAEntero(c.Fecha) < fechaOpInt)
+                    .sort((a, b) => fechaAEntero(a.Fecha) - fechaAEntero(b.Fecha) || (a.Hora || "").localeCompare(b.Hora || ""));
+                document.getElementById("tbody-sleeping").innerHTML = arrSleeping.map(c => pintarFilaActiva(c, true, false)).join("");
+            } else if (vistaActual === "noshow") {
+                const arrNoShow = arrActive
+                    .filter(c => {
+                        const p = String(c.Fecha || "").split("/");
+                        return c.asistio === "No" && p.length === 3 && `${p[1].padStart(2, "0")}/${p[2]}` === maxMonthYear;
+                    })
+                    .sort((a, b) => fechaAEntero(b.Fecha) - fechaAEntero(a.Fecha));
+                document.getElementById("tbody-noshow").innerHTML = arrNoShow.map(cita => {
+                    const ase = cita.Asesor || "Sin Asesor";
+                    const nom = ase.includes("-") ? ase.split("-")[1].trim().split(" ").slice(0, 2).join(" ") : ase;
+                    const opts = `<option value="">Selecciona...</option>` + listaMotivos.map(m => `<option value="${m}" ${cita.motivo === m ? "selected" : ""}>${m}</option>`).join("");
+                    let fShowResumida = "No registrado";
+                    if (cita.fechaHoraNoShow) {
+                        const fp = cita.fechaHoraNoShow.split(" ");
+                        if (fp.length > 1) {
+                            const fHora = fp[1].split(":");
+                            fShowResumida = `${fp[0]} ${fHora[0]}:${fHora[1]}`;
+                        } else {
+                            fShowResumida = cita.fechaHoraNoShow;
+                        }
+                    }
+                    const faltaInfo = !cita.motivo || !cita.reagendo || (cita.reagendo === "Sí" && !cita.fechaReagendo);
+                    const cls = faltaInfo ? 'class="row-warning"' : "";
+                    return `
+                        <tr ${cls}>
+                            <td><strong>${nom}</strong></td>
+                            <td><strong>${fechaCorta(cita.Fecha)}</strong></td>
+                            <td style="white-space:nowrap;">
+                            <span>${cita.Folio}</span>
+                            <button type="button" class="btn-msg-taller btn-msg-cita-fila" data-folio="${cita.Folio}" title="Enviar mensaje vía Lepa (Refacciones, Garantías, Siniestros o Asesor)" style="margin-left:5px; padding:2px 6px; font-size:0.74rem;">💬</button>
+                        </td>
+                            <td>${cita.Cliente || ""}</td>
+                            <td>${cita.Vehiculo || ""}</td>
+                            <td>${cita.Placas || ""}</td>
+                            <td><select class="sel-motivo" data-folio="${cita.Folio}">${opts}</select></td>
+                            <td>
+                                <select class="sel-reagendo" data-folio="${cita.Folio}">
+                                    <option value="">¿Reagendó?</option>
+                                    <option value="Sí" ${cita.reagendo === "Sí" ? "selected" : ""}>Sí</option>
+                                    <option value="No" ${cita.reagendo === "No" ? "selected" : ""}>No</option>
+                                </select>
+                            </td>
+                            <td><input type="date" class="inp-fecha" data-folio="${cita.Folio}" value="${cita.fechaReagendo || ""}"></td>
+                            <td style="color:var(--color-error); font-weight:600;">${fShowResumida}</td>
+                        </tr>
+                    `;
+                }).join("");
+            }
+        }
+        // #endregion
+
+        // #region 4.5 EVENTOS DE TABLA (DELEGACIÓN ÚNICA), REPORTAR FALLA Y MODAL ALTA RÁPIDA
+        const areaTrabajoEl = document.getElementById("areaTrabajo");
+        areaTrabajoEl.addEventListener("input", (e) => {
+            if (!e.target.classList.contains("inp-hora-cita")) return;
+            let v = e.target.value.replace(/[^0-9]/g, "");
+            if (v.length > 2) v = v.slice(0, 2) + ":" + v.slice(2);
+            e.target.value = v.slice(0, 5);
+        });
+
+        areaTrabajoEl.addEventListener("change", (e) => {
+            const t = e.target;
+            const folio = t.dataset?.folio;
+            if (!folio) return;
+
+            if (t.classList.contains("sel-asesor-cita")) {
+                update(ref(db, `citas_diarias/${folio}`), { Asesor: t.value });
+            } else if (t.classList.contains("inp-hora-cita")) {
+                const val = t.value.trim();
+                if (!/^([01]\d|2[0-3]):([0-5]\d)$/.test(val)) {
+                    alert("Formato de hora inválido. Usa HH:MM (ej. 09:30).");
+                    t.value = t.dataset.prev || "";
+                    return;
+                }
+                t.dataset.prev = val;
+                update(ref(db, `citas_diarias/${folio}`), { Hora: val });
+            } else if (t.classList.contains("inp-placas")) {
+                update(ref(db, `citas_diarias/${folio}`), { Placas: t.value.toUpperCase() });
+            } else if (t.classList.contains("inp-comentario")) {
+                update(ref(db, `citas_diarias/${folio}`), { comentarios: t.value });
+            } else if (t.classList.contains("sel-motivo")) {
+                update(ref(db, `citas_diarias/${folio}`), { motivo: t.value });
+            } else if (t.classList.contains("sel-reagendo")) {
+                update(ref(db, `citas_diarias/${folio}`), { reagendo: t.value });
+            } else if (t.classList.contains("inp-fecha")) {
+                update(ref(db, `citas_diarias/${folio}`), { fechaReagendo: t.value });
+            }
+        });
+
+        areaTrabajoEl.addEventListener("click", (e) => {
+            const btnMsg = e.target.closest(".btn-msg-cita-fila");
+            if (btnMsg) {
+                const cita = lastData[btnMsg.dataset.folio];
+                if (cita) abrirModalMensajeAsesor(cita);
+                return;
+            }
+            const btnSol = e.target.closest(".btn-nombre-solicitud");
+            if (btnSol) abrirModalSolicitudCita(btnSol.dataset.folio);
+        });
+
+        // Solicitudes desde Control de Citas para el Asesor
+        let folioSolCita = null;
+        let tipoSolCita = "Cotizar";
+
+        function abrirModalSolicitudCita(folio) {
+            folioSolCita = folio;
+            const c = lastData[folio] || {};
+            const sol = c.solicitud_asesor && !c.solicitud_asesor.revisada ? c.solicitud_asesor : null;
+            document.getElementById("solCitaResumen").innerText = `${c.Cliente || "Cliente"} · Folio ${folio} · ${c.Vehiculo || ""}`;
+            tipoSolCita = sol?.tipo || "Cotizar";
+            document.querySelectorAll("#solCitaChips .sol-chip").forEach(ch => ch.classList.toggle("activo", ch.dataset.tipo === tipoSolCita));
+            document.getElementById("solCitaTexto").value = sol?.texto || "";
+            document.getElementById("btnSolCitaQuitar").classList.toggle("oculto", !sol);
+            document.getElementById("modalSolicitudCita").style.display = "flex";
+            setTimeout(() => document.getElementById("solCitaTexto").focus(), 50);
+        }
+
+        document.getElementById("solCitaChips")?.addEventListener("click", (e) => {
+            const chip = e.target.closest(".sol-chip");
+            if (!chip) return;
+            tipoSolCita = chip.dataset.tipo;
+            document.querySelectorAll("#solCitaChips .sol-chip").forEach(ch => ch.classList.toggle("activo", ch === chip));
+        });
+
+        document.getElementById("btnSolCitaCancelar")?.addEventListener("click", () => {
+            document.getElementById("modalSolicitudCita").style.display = "none";
+            folioSolCita = null;
+        });
+
+        document.getElementById("btnSolCitaGuardar")?.addEventListener("click", () => {
+            if (!folioSolCita) return;
+            const texto = document.getElementById("solCitaTexto").value.trim();
+            if (!texto) return alert("Escribe el detalle de la solicitud.");
+            update(ref(db, `citas_diarias/${folioSolCita}`), {
+                solicitud_asesor: {
+                    tipo: tipoSolCita,
+                    texto,
+                    autor: "Control de Citas",
+                    fechaStr: new Date().toLocaleString("es-MX", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
+                    ts: Date.now(),
+                    revisada: false
+                }
+            }).then(() => {
+                document.getElementById("modalSolicitudCita").style.display = "none";
+                folioSolCita = null;
+            });
+        });
+
+        document.getElementById("btnSolCitaQuitar")?.addEventListener("click", () => {
+            if (!folioSolCita) return;
+            update(ref(db, `citas_diarias/${folioSolCita}/solicitud_asesor`), { revisada: true, revisadaTs: Date.now() }).then(() => {
+                document.getElementById("modalSolicitudCita").style.display = "none";
+                folioSolCita = null;
+            });
+        });
+
+        // Reportar Falla (con protección ?. por si algún elemento no existe)
+        document.getElementById("btnReportarFalla")?.addEventListener("click", () => {
+            document.getElementById("fallaDescripcion").value = "";
+            document.getElementById("modalFalla").style.display = "flex";
+        });
+
+        document.getElementById("btnCancelFalla")?.addEventListener("click", () => {
+            document.getElementById("modalFalla").style.display = "none";
+        });
+
+        document.getElementById("btnEnviarFalla")?.addEventListener("click", () => {
+            const apartado = document.getElementById("fallaApartado").value;
+            const descripcion = document.getElementById("fallaDescripcion").value.trim();
+            if (!descripcion) return alert("Describe brevemente la falla antes de enviar.");
+            const ts = Date.now();
+            set(ref(db, `reportes_fallas/${ts}`), {
+                id: ts, ts,
+                fechaStr: new Date().toLocaleString("es-MX"),
+                asesor: "Control de Citas",
+                apartado, descripcion, leido: false
+            }).then(() => {
+                document.getElementById("modalFalla").style.display = "none";
+                alert("Reporte enviado al Administrador.");
+            });
+        });
+
+        // Modal Alta Rápida (Sin Cita / Garantía)
+        let modoAltaGarantia = false;
+
+        function obtenerFechaLocalISO() {
+            const d = new Date();
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, "0");
+            const day = String(d.getDate()).padStart(2, "0");
+            return `${y}-${m}-${day}`;
+        }
+
+        function abrirModalAlta(esGarantia) {
+            modoAltaGarantia = esGarantia;
+            document.getElementById("tituloAltaRapida").innerText = esGarantia ? "Agregar Unidad de Garantía" : "Agregar Sin Cita";
+            document.getElementById("altaAsesor").value = "";
+            document.getElementById("altaFolio").value = "";
+            document.getElementById("altaFecha").value = obtenerFechaLocalISO();
+            document.getElementById("altaHora").value = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+            document.getElementById("altaCliente").value = "";
+            document.getElementById("altaVehiculo").value = "";
+            document.getElementById("altaVin").value = "";
+            document.getElementById("altaPlacas").value = "";
+            document.getElementById("altaServicio").value = esGarantia ? "GARANTÍA - " : "";
+            document.getElementById("modalAltaRapida").style.display = "flex";
+            setTimeout(() => document.getElementById("altaFolio").focus(), 60);
+        }
+
+        document.getElementById("altaHora")?.addEventListener("input", (e) => {
+            let v = e.target.value.replace(/[^0-9]/g, "");
+            if (v.length > 2) v = v.slice(0, 2) + ":" + v.slice(2);
+            e.target.value = v.slice(0, 5);
+        });
+
+        document.getElementById("btnSinCita")?.addEventListener("click", () => abrirModalAlta(false));
+        document.getElementById("btnGarantia")?.addEventListener("click", () => abrirModalAlta(true));
+        inicializarAvisoNovedades({ rol: "citas", usuarioId: "CONTROL_CITAS" });
+        document.getElementById("btnCancelAlta")?.addEventListener("click", () => {
+            document.getElementById("modalAltaRapida").style.display = "none";
+        });
+
+        document.getElementById("btnGuardarAlta")?.addEventListener("click", () => {
+            const aseBase = document.getElementById("altaAsesor").value;
+            const f = document.getElementById("altaFolio").value.trim().replace(/[.#$\[\]\/]/g, "");
+            const h = document.getElementById("altaHora").value.trim();
+            const fechaVal = document.getElementById("altaFecha").value;
+
+            if (!aseBase) return alert("Selecciona el Asesor.");
+            if (!f) return alert("El Folio es obligatorio.");
+            if (!/^([01]\d|2[0-3]):([0-5]\d)$/.test(h)) return alert("Formato de hora inválido (usa HH:MM).");
+            if (!fechaVal) return alert("Selecciona la Fecha.");
+
+            const fp = fechaVal.split("-");
+            const asesorFinal = modoAltaGarantia ? `[GARANTÍA] ${aseBase}` : aseBase;
+
+            const nCita = {
+                Folio: f,
+                Fecha: `${fp[2]}/${fp[1]}/${fp[0]}`,
+                Asesor: asesorFinal,
+                Hora: h,
+                Cliente: document.getElementById("altaCliente").value.trim().toUpperCase(),
+                Vehiculo: document.getElementById("altaVehiculo").value.trim().toUpperCase(),
+                VIN: document.getElementById("altaVin").value.trim().toUpperCase() || "S/V",
+                Placas: document.getElementById("altaPlacas").value.trim().toUpperCase() || "S/P",
+                Servicio: document.getElementById("altaServicio").value.trim().toUpperCase(),
+                estatus: "",
+                asistio: "",
+                timeAsis: "",
+                calif: "",
+                comentarios: "",
+                oculto: false,
+                tipo_ingreso: modoAltaGarantia ? "Garantía" : "Sin Cita"
+            };
+
+            update(ref(db, `citas_diarias/${f}`), nCita)
+                .then(() => {
+                    document.getElementById("modalAltaRapida").style.display = "none";
+                    cambiarVista("prepiking");
+                })
+                .catch(err => alert("Error al guardar en Firebase: " + err.message));
+        });
+        // #endregion
+    </script>
+    <!-- #endregion -->
+</body>
+</html>

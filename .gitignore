@@ -1,0 +1,22 @@
+# Documentos internos y hojas de cálculo
+*.xlsx
+*.xls
+*.csv
+~$*
+
+# Variables de entorno y secretos
+.env
+.env.*
+*.pem
+*.key
+
+# Dependencias y compilaciones
+node_modules/
+
+# Archivos temporales y del sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+*.bak

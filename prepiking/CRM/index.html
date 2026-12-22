@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <!-- #region ETAPA 1: HEAD Y LIBRERÍAS -->
+    <!-- 1.1 Metadatos y Título -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRM Retención | Hyundai</title>
+
+    <!-- 1.2 Fuentes Corporativas y Editorial -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+    
+    <!-- 1.3 Hoja de Estilos Principal (XLSX se carga bajo demanda para máxima velocidad) -->
+    <link rel="stylesheet" href="css/style.css?v=4.1">
+    <!-- #endregion -->
+</head>
+<body>
+
+    <!-- #region ETAPA 2: LOGIN EDITORIAL FILOSÓFICO -->
+    <div id="login-screen" class="screen active login-editorial-bg">
+        <div class="login-card">
+            <!-- 2.1 Encabezado y Logo -->
+            <img src="https://upload.wikimedia.org/wikipedia/commons/4/44/Hyundai_Motor_Company_logo.svg" alt="Hyundai" class="login-logo">
+            <p class="login-eyebrow">ACCESO AL SISTEMA</p>
+
+            <!-- 2.2 Captcha Filosófico -->
+            <div id="captcha-section" class="philo-box">
+                <p id="philo-quote" class="philo-quote"></p>
+                <p id="philo-author" class="philo-author"></p>
+                <div id="philo-options" class="philo-options"></div>
+                <p id="philo-feedback" class="philo-feedback"></p>
+            </div>
+
+            <!-- 2.3 Clave de Acceso (2099) -->
+            <div id="password-section" class="hidden login-pass-box">
+                <input type="password" id="password" class="login-pass-input" placeholder="Ingresa tu clave de acceso">
+                <button type="button" id="btn-login-submit" class="login-submit-btn">Entrar</button>
+            </div>
+        </div>
+    </div>
+    <!-- #endregion -->
+
+    <!-- #region ETAPA 3: PANTALLA PRINCIPAL, NAVBAR Y PESTAÑAS -->
+    <div id="main-screen" class="screen hidden modern-bg">
+        
+        <!-- 3.1 Navbar Corporativa Flotante -->
+        <nav class="solid-navbar" style="display: flex; justify-content: space-between; align-items: center;">
+            <!-- 3.1.1 Logo Izquierda + Regreso a Prepiking -->
+            <div class="nav-brand" style="display: flex; align-items: center; gap: 10px;">
+                <img src="https://upload.wikimedia.org/wikipedia/commons/4/44/Hyundai_Motor_Company_logo.svg" alt="Hyundai Logo" style="height: 24px; width: auto; object-fit: contain;">
+                <a id="btn-back-prepiking" href="../PRINCIPAL/citas.html" class="btn-corp-outline hidden" style="text-decoration:none; font-size:11px; padding:5px 12px;" title="Volver a Control de Citas · Prepiking">← Prepiking</a>
+                <button type="button" id="btn-crm-mensajes" class="btn-corp-outline" style="font-size:11px; padding:5px 12px; position:relative;" title="Mensajes a Refacciones, Garantías, Siniestros y Asesores (con voz 🎤)">
+                    💬 Mensajes <span id="badge-crm-mensajes" class="notif-badge hidden" style="margin-left:4px;">0</span>
+                </button>
+            </div>
+
+            <!-- 3.1.2 Switch MODO ALL (Centro) -->
+            <div class="mode-all-wrapper">
+                <span class="mode-all-label">MODO ALL</span>
+                <div class="toggler">
+                    <input id="mode-all-toggle" name="mode-all-toggle" type="checkbox" value="1">
+                    <label for="mode-all-toggle">
+                        <svg class="toggler-on" version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130.2 130.2">
+                            <polyline class="path check" points="100.2,40.2 51.5,88.8 29.8,67.5"></polyline>
+                        </svg>
+                        <svg class="toggler-off" version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130.2 130.2">
+                            <line class="path line" x1="34.4" y1="34.4" x2="95.8" y2="95.8"></line>
+                            <line class="path line" x1="95.8" y1="34.4" x2="34.4" y2="95.8"></line>
+                        </svg>
+                    </label>
+                </div>
+            </div>
+
+            <!-- 3.1.3 Selector de Mes y Puerta de Salida (Derecha) -->
+            <div class="nav-actions">
+                <input type="month" id="mes-filtro" class="hidden">
+
+                <div id="custom-month-wrapper" class="custom-month-wrapper">
+                    <button type="button" id="month-picker-btn" class="month-pill-btn">
+                        <span id="month-picker-label">Nov 2026</span>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
+                    <div id="month-picker-popover" class="month-popover hidden">
+                        <div class="month-popover-header">
+                            <button type="button" id="mp-prev-year" class="mp-year-btn">&lsaquo;</button>
+                            <span id="mp-year-display">2026</span>
+                            <button type="button" id="mp-next-year" class="mp-year-btn">&rsaquo;</button>
+                        </div>
+                        <div id="mp-months-grid" class="month-popover-grid"></div>
+                    </div>
+                </div>
+
+                <span id="all-months-badge" class="all-months-pill hidden"></span>
+
+                <div class="text-size-control" title="Ajustar tamaño de texto (clic en el porcentaje para autoajuste)">
+                    <button type="button" id="btn-font-dec" class="text-size-btn" aria-label="Reducir tamaño de texto">A−</button>
+                    <button type="button" id="btn-font-reset" class="text-size-val" title="Restablecer tamaño automático">100%</button>
+                    <button type="button" id="btn-font-inc" class="text-size-btn" aria-label="Aumentar tamaño de texto">A+</button>
+                </div>
+
+                <div class="nav-divider"></div>
+
+                <button id="btn-logout" class="door-logout-btn" title="Cerrar Sesión">
+                    <span class="door-frame">
+                        <span class="door-leaf">
+                            <span class="door-knob"></span>
+                        </span>
+                    </span>
+                </button>
+            </div>
+        </nav>
+
+        <div class="workspace-layout">
+        <main class="dashboard-container">
+            <!-- 3.2 Pestañas Principales (KPIs y Papelera exclusivas de Admin) -->
+            <div class="tabs-container">
+                <button class="tab-btn active" data-target="activos">Base Activos</button>
+                <button class="tab-btn" data-target="inactivos">Base Inactivos</button>
+                <button class="tab-btn" data-target="primer">Primer Servicio</button>
+                <button class="tab-btn" data-target="rezagados">Base Rezagados</button>
+                <button id="tab-kpis" class="tab-btn hidden" data-target="kpis" style="margin-left: auto;">KPIs</button>
+                <button id="tab-papelera" class="tab-btn hidden" data-target="papelera">Papelera</button>
+            </div>
+    <!-- #endregion -->
+
+            <!-- #region ETAPA 4: PANEL DE ADMINISTRACIÓN (0520) -->
+            <div class="glass-card upload-section hidden" id="upload-panel">
+                <!-- 4.0 Encabezado y Selector de Mes Destino -->
+                <div class="admin-panel-header">
+                    <div>
+                        <h3 class="admin-panel-title">Administración de Bases</h3>
+                    </div>
+                    <div class="admin-month-box">
+                        <span class="admin-month-label">Mes destino</span>
+                        <input type="month" id="upload-mes" class="admin-month-input">
+                    </div>
+                </div>
+                
+                <div id="panel-activos" class="admin-grid">
+                    <!-- 4.1 Tarjeta 01: Carga de Base -->
+                    <div class="admin-card">
+                        <div class="admin-card-top">
+                            <span class="admin-step">01</span>
+                            <h3 id="title-upload-base">Carga de base</h3>
+                            <p id="desc-upload-base">Filtra a 6 meses y detecta proactivos</p>
+                        </div>
+                        <div class="admin-card-actions">
+                            <label class="file-drop-btn" for="excel-upload">
+                                <span class="file-label-text">+ Adjuntar Excel</span>
+                            </label>
+                            <input type="file" id="excel-upload" class="custom-file-input" accept=".xls,.xlsx">
+                            <button id="btn-process-excel" class="btn-corp-primary">Procesar</button>
+                        </div>
+                    </div>
+                    
+                    <!-- 4.2 Tarjeta 02: Directorio -->
+                    <div id="panel-opcion-2" class="admin-card">
+                        <div class="admin-card-top">
+                            <span class="admin-step">02</span>
+                            <h3>Directorio</h3>
+                            <p>Extrae celulares e importes de otras órdenes</p>
+                        </div>
+                        <div class="admin-card-actions">
+                            <label class="file-drop-btn" for="excel-telefonos">
+                                <span class="file-label-text">+ Adjuntar Excel</span>
+                            </label>
+                            <input type="file" id="excel-telefonos" class="custom-file-input" accept=".xls,.xlsx">
+                            <button id="btn-process-telefonos" class="btn-corp-primary">Extraer</button>
+                        </div>
+                    </div>
+
+                    <!-- 4.3 Tarjeta 03: Separación de Proactivo -->
+                    <div id="panel-opcion-3" class="admin-card">
+                        <div class="admin-card-top">
+                            <span class="admin-step">03</span>
+                            <h3>Separación de proactivo</h3>
+                            <p>Limpia cortesías y actualiza kilometrajes (2 asesores)</p>
+                        </div>
+                        <div class="admin-card-actions">
+                            <label class="file-drop-btn" for="excel-asesor-1" data-default-label="+ 1. Reporte Asesor 1">
+                                <span class="file-label-text">+ 1. Reporte Asesor 1</span>
+                            </label>
+                            <input type="file" id="excel-asesor-1" class="custom-file-input" accept=".xls,.xlsx">
+
+                            <label class="file-drop-btn" for="excel-asesor-2" data-default-label="+ 2. Reporte Asesor 2">
+                                <span class="file-label-text">+ 2. Reporte Asesor 2</span>
+                            </label>
+                            <input type="file" id="excel-asesor-2" class="custom-file-input" accept=".xls,.xlsx">
+
+                            <button id="btn-process-asesores" class="btn-corp-danger">Filtrar</button>
+                        </div>
+                    </div>
+
+                    <!-- 4.4 Tarjeta 04: Citas Efectivas -->
+                    <div id="panel-opcion-4" class="admin-card">
+                        <div class="admin-card-top">
+                            <span class="admin-step">04</span>
+                            <h3>Citas Efectivas</h3>
+                            <p>Cruza Facturas y 2 Asesores en todas las bases</p>
+                        </div>
+                        <div class="admin-card-actions">
+                            <label class="file-drop-btn" for="excel-facturas" title="Reporte Facturado (Con VIN)" data-default-label="+ 1. Facturas (VIN)">
+                                <span class="file-label-text">+ 1. Facturas (VIN)</span>
+                            </label>
+                            <input type="file" id="excel-facturas" class="custom-file-input" accept=".xls,.xlsx">
+
+                            <label class="file-drop-btn" for="excel-efectivas-1" title="Reporte Asesor 1" data-default-label="+ 2. Asesor 1">
+                                <span class="file-label-text">+ 2. Asesor 1</span>
+                            </label>
+                            <input type="file" id="excel-efectivas-1" class="custom-file-input" accept=".xls,.xlsx">
+
+                            <label class="file-drop-btn" for="excel-efectivas-2" title="Reporte Asesor 2" data-default-label="+ 3. Asesor 2">
+                                <span class="file-label-text">+ 3. Asesor 2</span>
+                            </label>
+                            <input type="file" id="excel-efectivas-2" class="custom-file-input" accept=".xls,.xlsx">
+
+                            <button id="btn-process-efectivas" class="btn-corp-primary">Confirmar</button>
+                        </div>
+                    </div>
+
+                    <!-- 4.5 Tarjeta 05: Limpiar Mes -->
+                    <div id="panel-opcion-5" class="admin-card">
+                        <div class="admin-card-top">
+                            <span class="admin-step">05</span>
+                            <h3>Limpiar Mes</h3>
+                            <p>Respaldo seguro en Bóveda</p>
+                        </div>
+                        <div class="admin-card-actions">
+                            <button id="btn-clear-data-smart" class="btn-corp-danger">Purgar a Bóveda</button>
+                        </div>
+                    </div>
+
+                    <!-- 4.6 Tarjeta 06: Confirma Prepiking -->
+                    <div id="panel-opcion-6" class="admin-card">
+                        <div class="admin-card-top">
+                            <span class="admin-step">06</span>
+                            <h3>Confirma Prepiking</h3>
+                            <p>Cruza VINs y pasa a Citados Pendientes</p>
+                        </div>
+                        <div class="admin-card-actions">
+                            <label class="file-drop-btn" for="excel-prepiking">
+                                <span class="file-label-text">+ Adjuntar Reporte</span>
+                            </label>
+                            <input type="file" id="excel-prepiking" class="custom-file-input" accept=".xls,.xlsx">
+                            <button id="btn-process-prepiking" class="btn-corp-primary">Confirmar</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 4.7 Mensajes de Estado del Panel Admin -->
+                <div id="panel-otros" class="hidden">
+                    <p style="font-size: 13px; text-align: center; color: #6b635a;">Selecciona "Base Activos" para cargar datos.</p>
+                </div>
+                <p id="upload-status" class="status-msg" style="margin-top: 12px; text-align: center; font-weight: 600; font-size: 12px;"></p>
+            </div>
+            <!-- #endregion -->
+
+            <!-- #region ETAPA 5: TARJETAS DE INDICADORES DIRECTIVOS (KPIs) -->
+            <!-- CONTENEDOR EXCLUSIVO: TABLERO DIRECTIVO DE KPIs (ADMIN 0520) -->
+            <div id="kpi-admin-section" class="glass-card hidden"></div>
+
+            <div class="glass-card table-section">
+                <div id="stats-panel" class="stats-grid">
+                    <div class="stat-card" id="stat-card-total">
+                        <strong id="stat-total-label">ALCANCE DE META:</strong>
+                        <span id="stat-total">0%</span>
+                        <div id="stat-meta-bar-wrap" class="stat-meta-bar">
+                            <div id="stat-meta-bar-fill" class="stat-meta-bar-fill" style="width: 0%;"></div>
+                        </div>
+                    </div>
+                    <div class="stat-card"><strong>PENDIENTES DE CITA:</strong> <span id="stat-reactivos">0</span></div>
+                    <div class="stat-card"><strong>CITADOS PENDIENTES:</strong> <span id="stat-agendados">0</span></div>
+                    <div class="stat-card"><strong>CITAS EFECTIVAS:</strong> <span id="stat-efectivas">0</span></div>
+                    <div class="stat-card"><strong>PROACTIVOS:</strong> <span id="stat-proactivos">0</span></div>
+                    <div class="stat-card"><strong>PERDIDOS:</strong> <span id="stat-perdidos">0</span></div>
+                </div>
+            <!-- #endregion -->
+
+            <!-- #region ETAPA 6: TABLA PRINCIPAL, FILTROS Y BUSCADOR -->
+                <!-- 6.1 Encabezado, Sub-filtros de Papelera y Embudo -->
+                <div class="table-header" style="display: flex; flex-direction: column; align-items: flex-start; gap: 15px;">
+                    <div style="width: 100%; display: flex; justify-content: space-between; align-items: center;">
+                        <h3 id="table-title" style="margin:0; font-weight: 700; font-size: 18px;">Directorio de Clientes</h3>
+                        <div id="papelera-filters" class="hidden" style="display:flex; gap: 8px;">
+                            <button class="badge-apple btn-pap-sub active" data-sub="activos">Activos</button>
+                            <button class="badge-apple btn-pap-sub" data-sub="inactivos">Inactivos</button>
+                            <button class="badge-apple btn-pap-sub" data-sub="primer">Primer Servicio</button>
+                            <button class="badge-apple btn-pap-sub" data-sub="rezagados">Rezagados</button>
+                        </div>
+                    </div>
+                    
+                    <!-- 6.2 Botones de Pipeline (Formato Título Uniforme) -->
+                    <div id="view-filters" class="filters-container" style="display:flex; gap: 6px; flex-wrap: wrap; width: 100%;">
+                        <button id="filter-all" class="badge-apple tab-btn filter-btn active">1. Todos</button>
+                        <button id="filter-proactivos" class="badge-apple tab-btn filter-btn">2. Proactivos</button>
+                        <button id="filter-reactivos" class="badge-apple tab-btn filter-btn">3. Pendientes de Cita</button>
+                        <button id="filter-agendados" class="badge-apple tab-btn filter-btn">4. Citados Pendientes de Asistir</button>
+                        <button id="filter-efectivas" class="badge-apple tab-btn filter-btn">5. Citas Efectivas</button>
+                        <button id="filter-perdidos" class="badge-apple tab-btn filter-btn">6. Perdidos</button>
+                    </div>
+                </div>
+                
+                <!-- 6.3 Barra de Búsqueda -->
+                <div style="margin-bottom: 15px; display: flex; align-items: center; gap: 10px;">
+                    <span style="font-size: 11px; font-weight: 700; letter-spacing: 0.8px; color: #6e655c;">BUSCAR:</span>
+                    <input type="text" id="search-input" class="table-input" placeholder="Número de Orden, VIN o Nombre..." style="max-width: 350px;">
+                </div>
+                
+                <!-- 6.4 Tabla de Resultados -->
+                <div class="table-responsive">
+                    <table class="corp-table">
+                        <thead></thead>
+                        <tbody id="table-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+
+        <!-- PANEL LATERAL DERECHO: OBJETIVO DE HOY + NO CONTACTADOS (AYER) -->
+        <div class="daily-goals-dock">
+            <aside id="daily-goal-panel" class="glass-card daily-goal-sidebar">
+                <div class="daily-goal-header">
+                    <div>
+                        <span class="daily-goal-eyebrow">META DIARIA</span>
+                        <h3 class="daily-goal-title">Objetivo de Hoy</h3>
+                    </div>
+                    <span id="daily-goal-count" class="daily-goal-badge">0</span>
+                </div>
+                <p class="daily-goal-sub">Clientes con contacto programado para hoy. Clic para gestionar.</p>
+                <div id="daily-goal-list" class="daily-goal-list"></div>
+            </aside>
+
+            <aside id="missed-goal-panel" class="glass-card daily-goal-sidebar missed-goal-sidebar">
+                <div class="daily-goal-header">
+                    <div>
+                        <span class="daily-goal-eyebrow missed-eyebrow">REZAGO DIARIO</span>
+                        <h3 class="daily-goal-title">No Contactados</h3>
+                    </div>
+                    <span id="missed-goal-count" class="daily-goal-badge missed-badge">0</span>
+                </div>
+                <p id="missed-goal-sub" class="daily-goal-sub">Pendientes del día hábil anterior sin contactar. Clic para gestionar.</p>
+                <div id="missed-goal-list" class="daily-goal-list"></div>
+            </aside>
+        </div>
+        </div>
+    </div>
+    <!-- #endregion -->
+
+    <!-- #region ETAPA 7: MODAL DE GESTIÓN ESTRATÉGICA (TIMELINE) -->
+    <div id="client-modal" class="modal hidden">
+        <div class="glass-modal-content" style="max-width: 800px; position: relative;">
+            <button id="btn-close-x" style="position: absolute; top: 15px; right: 20px; background: none; border: none; font-size: 28px; cursor: pointer; transition: 0.2s;">&times;</button>
+            
+            <!-- 7.1 Datos del Cliente y Vehículo -->
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding-right:34px;">
+                <h2 style="margin-bottom:0 !important; border-bottom:none !important; padding-bottom:0 !important;">Gestión Estratégica</h2>
+                <button type="button" id="btn-modal-msg-area" class="btn-corp-outline" style="font-size:11px; padding:5px 12px;" title="Enviar mensaje con voz sobre este cliente a Refacciones, Asesores o Garantías">💬 Mensaje a Área</button>
+            </div>
+            <div style="border-bottom:1px solid var(--am-border); margin:10px 0 12px 0;"></div>
+            <h3 id="modal-client-name"></h3>
+            
+            <div id="modal-car-info" style="margin-bottom: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div><strong>Vehículo:</strong> <span id="modal-auto"></span> (<span id="modal-anio"></span>)</div>
+                <div><strong>VIN:</strong> <span id="modal-vin"></span></div>
+                <div class="modal-tel-row">
+                    <strong>Teléfono:</strong>
+                    <span id="modal-tel"></span>
+                    <button type="button" id="btn-copy-tel" class="modal-mini-btn" title="Copiar teléfono">📋</button>
+                    <button type="button" id="btn-edit-tel" class="modal-mini-btn" title="Editar teléfono">✏️</button>
+                </div>
+                <div><strong>Último Costo:</strong> <span id="modal-importe" style="font-weight: 700;"></span></div>
+                <div id="modal-fecha-venta-wrap" class="hidden" style="grid-column: span 2;"><strong>Fecha de Venta (1er Servicio):</strong> <span id="modal-fecha-venta" style="font-weight: 700; color: #002b5e;"></span></div>
+                <div style="grid-column: span 2;"><strong>Servicio Anterior:</strong> <span id="modal-ult-servicio"></span></div>
+            </div>
+
+            <!-- 7.1.5 Cotizador Automático de Paquetes (Todas las bases · 0 lecturas Firebase) -->
+            <div id="price-estimator-box" class="price-box">
+                <div class="price-box-top">
+                    <div>
+                        <span class="price-eyebrow">COTIZACIÓN ESTIMADA DE SERVICIO</span>
+                        <span id="price-km-hint" class="price-km-hint">Calculando siguiente servicio...</span>
+                    </div>
+                    <div class="price-controls">
+                        <select id="price-model-select" class="price-select" title="Versión / Modelo en catálogo"></select>
+                        <select id="price-km-select" class="price-select price-select-km" title="Kilometraje del próximo servicio"></select>
+                    </div>
+                </div>
+                <div id="price-packages-grid" class="price-packages-grid"></div>
+            </div>
+            
+            <!-- 7.2 Línea de Tiempo (7 Pasos) -->
+            <div class="timeline-wrapper">
+                <div class="timeline-track"><div id="timeline-fill" class="timeline-track-fill" style="width: 0%;"></div></div>
+                <div class="timeline-steps" id="timeline-steps-container"></div>
+            </div>
+
+            <!-- 7.2.5 Speech WhatsApp Personalizado (Primer Servicio) -->
+            <div id="speech-whatsapp-box" class="speech-box hidden">
+                <div class="speech-box-header">
+                    <div>
+                        <span class="speech-eyebrow">SPEECH WHATSAPP · PRIMER SERVICIO</span>
+                        <strong id="speech-step-label" class="speech-step-label">1er Contacto · Invitación (45 días)</strong>
+                    </div>
+                    <button type="button" id="btn-speech-reset" class="speech-reset-btn" title="Restaurar texto sugerido">↺ Restablecer</button>
+                </div>
+                <textarea id="speech-textarea" class="speech-textarea" rows="7" spellcheck="true"></textarea>
+                <div class="speech-actions">
+                    <button type="button" id="btn-copy-speech" class="btn-corp-outline">📋 Copiar Speech</button>
+                    <button type="button" id="btn-send-whatsapp" class="btn-whatsapp">💬 Enviar por WhatsApp</button>
+                </div>
+            </div>
+
+            <!-- 7.3 Panel Dinámico de Acciones -->
+            <div id="dynamic-action-panel" style="margin-top: 40px; text-align: center;">
+                <h3 id="action-title">Siguiente Acción</h3>
+                <p id="action-desc" style="margin-bottom: 15px;"></p>
+                
+                <select id="timeline-reason" class="table-select" style="margin-bottom: 10px; width: 80%; max-width: 450px; text-align: center; font-weight: 600;">
+                    <option value="">-- Seleccionar Comentario del Contacto --</option>
+                    <option value="Sin respuesta (Se dejó mensaje/WhatsApp)">Sin respuesta (Se dejó mensaje/WhatsApp)</option>
+                    <option value="Cliente se comunicará posteriormente">Cliente se comunicará posteriormente</option>
+                    <option value="Fuera de la ciudad / Viaje">Fuera de la ciudad / Viaje</option>
+                    <option value="Falta de presupuesto temporal">Falta de presupuesto temporal</option>
+                    <option value="Pide reprogramar llamada">Pide reprogramar llamada</option>
+                    <option value="Unidad en otro taller / Hojalatería">Unidad en otro taller / Hojalatería</option>
+                </select>
+
+                <input type="text" id="timeline-note" class="table-input timeline-note-input hidden" maxlength="160" placeholder="Nota adicional opcional (ej. llamar viernes 4pm, trae 8,500 km)...">
+                
+                <div id="pause-reason-container" class="hidden" style="margin-bottom: 15px;">
+                    <label style="font-size:12px; font-weight:bold; color:#722227; display:block; margin-bottom:5px;">Motivo de Pausa/Baja:</label>
+                    <select id="pause-reason" class="table-select" style="max-width: 400px; margin: 0 auto;">
+                        <option value="">-- Seleccionar Motivo --</option>
+                        <option value="Falta de Dinero / Quiere esperar">No tiene dinero / Desea postergar</option>
+                        <option value="Número Equivocado / No Existe">Número Equivocado / Buzón Permanente</option>
+                        <option value="Vendió la Unidad / Siniestro">Vendió el Auto / Pérdida Total</option>
+                        <option value="Agendó en Otro Taller">Lo llevó a taller externo / Ya le hizo servicio</option>
+                    </select>
+                </div>
+                
+                <div id="cita-date-container" class="hidden" style="margin-bottom: 15px;">
+                    <label style="font-size:12px; font-weight:bold; color:#547a53; display:block; margin-bottom:5px;">Fecha Programada de la Cita:</label>
+                    <input type="date" id="cita-date" class="table-input" style="max-width: 250px; margin: 0 auto;">
+                </div>
+
+                <div id="action-buttons" style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;"></div>
+            </div>
+
+            <!-- 7.4 Historial de Trazabilidad -->
+            <div style="margin-top: 20px;">
+                <strong style="font-size: 11px; color: #6e655c; letter-spacing: 0.6px; text-transform: uppercase;">Historial de Trazabilidad:</strong>
+                <div id="modal-history" style="font-size: 12px; margin-top: 8px; max-height: 120px; overflow-y: auto;"></div>
+            </div>
+        </div>
+    </div>
+    <!-- #endregion -->
+    
+    <!-- #region ETAPA 8: MODALES DE AUDITORÍA Y SEGURIDAD -->
+    <!-- 8.1 Modal Auditoría de Separación (KMs y Cortesías) -->
+    <div id="report-modal" class="modal hidden">
+        <div class="glass-modal-content" style="max-width: 850px; width: 100%;">
+            <h2>Auditoría de Separación</h2>
+            <p style="font-size: 13px; margin: 10px 0; color: #6e655c;">El sistema detectó servicios de cortesía u otras áreas. Selecciona los que <strong>SÍ deseas eliminar</strong> de la campaña.</p>
+            <div id="report-list" style="max-height: 400px; overflow-y: auto; background: #fcfbf8; padding: 15px; border-radius: 12px; font-size: 13px; margin-bottom: 15px; border: 1px solid rgba(84,74,63,0.15);"></div>
+            
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span id="purge-counter" style="font-size: 13px; font-weight: bold; color: #722227;">0 seleccionados</span>
+                <div style="display: flex; gap: 10px;">
+                    <button id="btn-cancel-report" class="btn-corp-outline">Cancelar Todo</button>
+                    <button id="btn-confirm-purge" class="btn-corp-danger">Confirmar Acción</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 8.2 Modal Previsualización de Carga Base -->
+    <div id="base-report-modal" class="modal hidden">
+        <div class="glass-modal-content" style="max-width: 850px; width: 100%;">
+            <h2>Previsualización de Carga</h2>
+            <p style="font-size: 13px; margin: 10px 0; color: #6e655c;">Revisa el resumen y la lista antes de confirmar la escritura en la nube.</p>
+            <div id="base-report-list" style="background: #fcfbf8; padding: 14px; border-radius: 12px; font-size: 12px; margin-bottom: 15px; border: 1px solid rgba(84,74,63,0.15);"></div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                <button id="btn-cancel-base" class="btn-corp-outline">Abortar</button>
+                <button id="btn-confirm-base" class="btn-corp-primary">Confirmar Carga</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 8.3 Modal Validación de Proactivos -->
+    <div id="proactivo-modal" class="modal hidden">
+        <div class="glass-modal-content" style="max-width: 550px; text-align: center;">
+            <h2>Validación de Proactivo</h2>
+            <p style="font-size: 14px; margin-bottom: 15px; color: #6e655c;">El sistema detectó que <strong id="proactivo-name" style="color: #231f1c;"></strong> con el VIN <strong id="proactivo-vin-text"></strong> acudió recientemente al taller.</p>
+            <p style="font-size: 14px; font-weight: 600; margin-bottom: 25px;">¿Confirmas que este cliente ya realizó un servicio de mantenimiento?</p>
+            
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <button id="btn-proactivo-yes" class="btn-corp-primary" style="width: 100%; padding: 11px;">SÍ, confirmar servicio (Pasar a Completados)</button>
+                <button id="btn-proactivo-no" class="btn-corp-danger" style="width: 100%; padding: 11px;">NO, fue un servicio menor (Regresar a Gestión)</button>
+                <button id="btn-proactivo-cancel" class="btn-corp-outline" style="width: 100%; padding: 11px;">Cerrar ventana</button>
+            </div>
+        </div>
+    </div>
+    <!-- #endregion -->
+
+    <!-- MAIN SCRIPT (CEREBRO) - CACHE BUSTER -->
+    <script type="module" src="./js/app.js?v=4.0"></script>
+</body>
+</html>

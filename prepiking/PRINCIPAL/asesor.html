@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Asesor de Servicio — Hyundai Coatzacoalcos</title>
+    <link rel="stylesheet" href="../CSS/style.css">
+</head>
+<body class="pantalla-sistema">
+
+    <div id="app-asesor-root"></div>
+
+    <script>
+        const PERFILES_ASESORES = {
+            jared: {
+                id: "JARED",
+                clave: "YCR",
+                nombreCorto: "Luis Jared",
+                nombreOficial: "01 ASE- LUIS JARED",
+                companero: "EUGENIA",
+                nombreCompaneroCorto: "Eugenia Narcia",
+                rutaDiccionario: "config_jared",
+                titulo: "Luis Jared — Asesor de Servicio"
+            },
+            eugenia: {
+                id: "EUGENIA",
+                clave: "YCR0",
+                nombreCorto: "Eugenia Narcia",
+                nombreOficial: "02 ASE- EUGENIA NARCIA",
+                companero: "JARED",
+                nombreCompaneroCorto: "Luis Jared",
+                rutaDiccionario: "config_eugenia",
+                titulo: "Eugenia Narcia — Asesora de Servicio"
+            }
+        };
+
+        const params = new URLSearchParams(window.location.search);
+        const usuario = (params.get("u") || "").toLowerCase().trim();
+        const perfil = PERFILES_ASESORES[usuario];
+
+        if (!perfil) {
+            window.location.replace("../index.html");
+        } else {
+            document.title = perfil.titulo;
+            window.CONFIG_ASESOR = perfil;
+        }
+    </script>
+    <script type="module" src="../js/asesor/motor_asesor.js"></script>
+</body>
+</html>

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hyundai Coatzacoalcos — Acceso al Sistema</title>
+    <link rel="stylesheet" href="CSS/style.css">
+</head>
+<body class="portal-fondo">
+
+    <main class="portal-caja">
+        <!-- #region 1. ENCABEZADO -->
+        <div class="portal-marca">
+            <div class="portal-logo">HYUNDAI</div>
+            <div class="portal-subtitulo">ACCESO AL SISTEMA</div>
+        </div>
+        <!-- #endregion -->
+
+        <!-- #region 2. CAPTCHA -->
+        <section id="captchaBox">
+            <p class="portal-frase" id="fraseReto"></p>
+            <div class="portal-autor" id="autorReto"></div>
+            <div class="portal-aviso" id="estadoReto"></div>
+            <div class="portal-opciones" id="opcionesReto"></div>
+        </section>
+        <!-- #endregion -->
+
+        <!-- #region 3. CONTRASEÑA DIRECTA -->
+        <section id="claveBox" class="oculto">
+            <label class="portal-etiqueta" for="inputClave">Contraseña</label>
+            <div class="portal-clave-fila">
+                <input type="password" id="inputClave" class="portal-campo" placeholder="••••" autocomplete="off">
+                <button type="button" id="btnEntrarClave" class="btn-oscuro">Entrar</button>
+            </div>
+            <div class="portal-aviso" id="estadoClave"></div>
+        </section>
+        <!-- #endregion -->
+    </main>
+
+    <!-- #region 4. LÓGICA DE ACCESO UNIFICADO (PREPIKING + CONTROL DE ÓRDENES) -->
+    <script type="module">
+        import { buscarUsuarioOrdenes, registrarAccesoOrdenes } from "./js/core/firebase-ordenes.js";
+
+        const retos = [
+            {
+                antes: "“No es que tengamos poco tiempo, sino que ",
+                despues: " mucho.”",
+                autor: "— Séneca",
+                correcta: "perdemos",
+                opciones: ["esperamos", "buscamos", "perdemos"]
+            },
+            {
+                antes: "“Una vida sin ",
+                despues: " no merece ser vivida.”",
+                autor: "— Sócrates",
+                correcta: "examen",
+                opciones: ["prisa", "examen", "duda"]
+            }
+        ];
+
+        const accesosDirectos = {
+            "YCR":  { destino: "PRINCIPAL/asesor.html?u=jared", registrarActividad: true },
+            "YCR0": { destino: "PRINCIPAL/asesor.html?u=eugenia", registrarActividad: true },
+            "YCE":  { destino: "PRINCIPAL/citas.html", registrarActividad: true },
+            "CRM":  { destino: "CRM/index.html", registrarActividad: false, esCrm: true },
+            "0520": { destino: "../index.html", registrarActividad: false }
+        };
+
+        const reto = retos[Math.floor(Math.random() * retos.length)];
+        const inputClave = document.getElementById("inputClave");
+        const btnEntrar = document.getElementById("btnEntrarClave");
+        const estadoClave = document.getElementById("estadoClave");
+        let validando = false;
+
+        function iniciarReto() {
+            document.getElementById("fraseReto").innerHTML =
+                `${reto.antes}<span class="hueco-palabra" id="huecoPalabra">________</span>${reto.despues}`;
+            document.getElementById("autorReto").innerText = reto.autor;
+
+            const cont = document.getElementById("opcionesReto");
+            cont.innerHTML = "";
+            reto.opciones.forEach(palabra => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "btn-pildora";
+                btn.innerText = palabra;
+                btn.onclick = () => comprobarPalabra(palabra);
+                cont.appendChild(btn);
+            });
+        }
+
+        function comprobarPalabra(palabra) {
+            const hueco = document.getElementById("huecoPalabra");
+            const estado = document.getElementById("estadoReto");
+            hueco.innerText = palabra;
+
+            if (palabra === reto.correcta) {
+                hueco.classList.add("correcta");
+                estado.className = "portal-aviso ok";
+                estado.innerText = "Reflexión completada.";
+                document.getElementById("opcionesReto").classList.add("oculto");
+                document.getElementById("claveBox").classList.remove("oculto");
+                setTimeout(() => inputClave.focus(), 60);
+            } else {
+                hueco.classList.remove("correcta");
+                estado.className = "portal-aviso error";
+                estado.innerText = "Esa opción no completa la frase.";
+            }
+        }
+
+        function mostrarAvisoClave(msg, tipo = "") {
+            estadoClave.className = tipo ? `portal-aviso ${tipo}` : "portal-aviso";
+            estadoClave.innerText = msg;
+        }
+
+        async function entrarPorClave() {
+            if (validando) return;
+            const claveRaw = inputClave.value.trim();
+            if (!claveRaw) {
+                inputClave.focus();
+                return;
+            }
+            const claveUpper = claveRaw.toUpperCase();
+
+            // 1. Accesos directos del portal (Asesores, Control de Citas y Main 0520)
+            const directo = accesosDirectos[claveUpper];
+            if (directo) {
+                validando = true;
+                btnEntrar.disabled = true;
+                btnEntrar.innerText = "Entrando...";
+                if (directo.registrarActividad) {
+                    await Promise.race([
+                        registrarAccesoOrdenes(claveUpper),
+                        new Promise(r => setTimeout(r, 900))
+                    ]);
+                }
+                if (directo.esCrm) {
+                    sessionStorage.setItem("crm_from_prepiking", "PORTAL");
+                }
+                window.location.href = directo.destino;
+                return;
+            }
+
+            // 2. Respaldo Súper Administrador de Órdenes (2099)
+            if (claveRaw === "2099") {
+                sessionStorage.setItem("hyundai_ordenes_sesion", JSON.stringify({
+                    clave: "2099",
+                    nombre: "Súper Administrador (2099)",
+                    rol: "Administrador",
+                    secciones: ["A", "S", "N", "V", "G", "I"],
+                    esAdmin: true,
+                    esSuperAdmin: true
+                }));
+                window.location.href = "PRINCIPAL/ordenes.html";
+                return;
+            }
+
+            // 3. Usuarios registrados en Control de Órdenes (Firebase: Miguel YCA0, Garantías, Siniestros, etc.)
+            validando = true;
+            btnEntrar.disabled = true;
+            btnEntrar.innerText = "Validando...";
+            mostrarAvisoClave("");
+
+            try {
+                const usuario = await buscarUsuarioOrdenes(claveRaw);
+                if (usuario) {
+                    await registrarAccesoOrdenes(usuario.claveReal);
+                    const esAdmin = usuario.rol === "Administrador";
+                    const esRefacciones = usuario.rol === "Refacciones" || String(usuario.claveReal).toUpperCase() === "YCD0";
+                    sessionStorage.setItem("hyundai_ordenes_sesion", JSON.stringify({
+                        clave: usuario.claveReal,
+                        nombre: usuario.nombre || usuario.claveReal,
+                        rol: esRefacciones ? "Refacciones" : (usuario.rol || "Asesor"),
+                        secciones: Array.isArray(usuario.secciones) ? usuario.secciones : [],
+                        esAdmin,
+                        esRefacciones,
+                        esSuperAdmin: false
+                    }));
+                    window.location.href = "PRINCIPAL/ordenes.html";
+                    return;
+                }
+
+                mostrarAvisoClave("Contraseña no reconocida.", "error");
+                inputClave.value = "";
+                inputClave.focus();
+            } catch (err) {
+                console.error("Error validando clave en Firebase:", err);
+                mostrarAvisoClave("Error de conexión al validar la clave.", "error");
+            } finally {
+                validando = false;
+                btnEntrar.disabled = false;
+                btnEntrar.innerText = "Entrar";
+            }
+        }
+
+        btnEntrar.addEventListener("click", entrarPorClave);
+        inputClave.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") entrarPorClave();
+        });
+
+        iniciarReto();
+    </script>
+    <!-- #endregion -->
+</body>
+</html>
