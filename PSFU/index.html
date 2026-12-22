@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PSFU · Seguimiento Post-Servicio — Hyundai Coatzacoalcos</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+    <!-- Autocompletado dinámico para campos CRM / PFSU -->
+    <datalist id="list-pfsu"></datalist>
+    <datalist id="list-mejora"></datalist>
+    <datalist id="list-comentarios1"></datalist>
+    <datalist id="list-comentarios2"></datalist>
+
+    <!-- Input oculto para carga de Excel DMS -->
+    <input type="file" id="excelUpload" accept=".xls,.xlsx" style="display: none;">
+
+    <!-- #region 1. MENÚ LATERAL RETRAÍBLE (ESTILO MAIN / PREPIKING) -->
+    <aside class="dock-flotante-izq" id="dockMenu" aria-label="Menú PSFU">
+        <div class="dock-columna">
+            <div class="action-wrap">
+                <button type="button" class="action activa" data-view="objetivo" style="position:relative;">
+                    <span class="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                    </span>
+                    <span id="badgePendientesDock" class="badge-menu-rojo oculto">0</span>
+                    <span class="action-content" data-content="Objetivo Diario"></span>
+                </button>
+
+                <button type="button" class="action" data-view="cortes" style="position:relative;">
+                    <span class="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg>
+                    </span>
+                    <span id="badgeFaltantesDock" class="badge-menu-rojo oculto">0</span>
+                    <span class="action-content" data-content="Cortes Quincenales (1-15 / 16-31)"></span>
+                </button>
+
+                <button type="button" class="action" data-view="tabla">
+                    <span class="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9" x2="9" y2="21"/></svg>
+                    </span>
+                    <span class="action-content" data-content="Tabla Completa / JD Power"></span>
+                </button>
+
+                <button type="button" class="action" data-view="ocultos" style="position:relative;">
+                    <span class="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                    </span>
+                    <span id="badgeOcultosDock" class="badge-menu-gris oculto">0</span>
+                    <span class="action-content" data-content="Registros Ocultos"></span>
+                </button>
+
+                <span class="dock-sep"></span>
+
+                <button type="button" class="action" id="btnDockCargarExcel">
+                    <span class="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    </span>
+                    <span class="action-content" data-content="Cargar Excel DMS"></span>
+                </button>
+
+                <button type="button" class="action" id="btnDockExportar">
+                    <span class="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    </span>
+                    <span class="action-content" data-content="Exportar JD Power"></span>
+                </button>
+
+                <button type="button" class="action" id="btnDockAdmin">
+                    <span class="action-icon" id="dockAdminIcon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                    </span>
+                    <span class="action-content" id="dockAdminTooltip" data-content="Modo Admin (PIN)"></span>
+                </button>
+            </div>
+        </div>
+
+        <div class="dock-flecha-wrap">
+            <button type="button" class="dock-flecha-btn" id="btnToggleDock" title="Ocultar / Mostrar barra">
+                <div class="button-box">
+                    <span class="button-elem"><svg viewBox="0 0 46 40" xmlns="http://www.w3.org/2000/svg"><path d="M46 20.038c0-.7-.3-1.5-.8-2.1l-16-17c-1.1-1-3.2-1.4-4.4-.3-1.2 1.1-1.2 3.3 0 4.4l11.3 11.9H3c-1.7 0-3 1.3-3 3s1.3 3 3 3h33.1l-11.3 11.9c-1 1-1.2 3.3 0 4.4 1.2 1.1 3.3.8 4.4-.3l16-17c.5-.5.8-1.1.8-1.9z" transform="rotate(180 23 20)"></path></svg></span>
+                    <span class="button-elem"><svg viewBox="0 0 46 40" xmlns="http://www.w3.org/2000/svg"><path d="M46 20.038c0-.7-.3-1.5-.8-2.1l-16-17c-1.1-1-3.2-1.4-4.4-.3-1.2 1.1-1.2 3.3 0 4.4l11.3 11.9H3c-1.7 0-3 1.3-3 3s1.3 3 3 3h33.1l-11.3 11.9c-1 1-1.2 3.3 0 4.4 1.2 1.1 3.3.8 4.4-.3l16-17c.5-.5.8-1.1.8-1.9z" transform="rotate(180 23 20)"></path></svg></span>
+                </div>
+            </button>
+        </div>
+    </aside>
+    <!-- #endregion -->
+
+    <!-- #region 2. ÁREA DE TRABAJO GLOBAL -->
+    <main class="area-trabajo" id="areaTrabajo">
+
+        <!-- #region 2.1 BARRA SUPERIOR STICKY -->
+        <header class="admin-topbar">
+            <div>
+                <h1 class="titulo-seccion" id="tituloVista">PSFU · Objetivo Diario</h1>
+                <div class="subtitulo-centrado" id="subtituloSync">
+                    <span class="sync-dot" id="syncDot"></span>
+                    <span id="syncTexto">Conectando con Hyundai Coatzacoalcos...</span>
+                </div>
+            </div>
+
+            <div class="admin-controles">
+                <button type="button" id="btnTopAdmin" class="btn-pildora">🔒 Modo Admin</button>
+                <button type="button" id="btnTopExcel" class="btn-pildora">📄 Cargar Excel DMS</button>
+                <button type="button" id="exportExcelBtn" class="btn-oscuro">⬇ Exportar JD Power</button>
+            </div>
+        </header>
+        <!-- #endregion -->
+
+        <!-- Estado de carga inicial -->
+        <div id="loader" class="psfu-loader-card">
+            <div class="psfu-spinner"></div>
+            <p id="loaderText">Sincronizando entregas de servicio en tiempo real...</p>
+        </div>
+
+        <!-- #region 2.2 VISTA 1: OBJETIVO DIARIO (ESTILO MAIN DE PREPIKING) -->
+        <section id="vista-objetivo" class="oculto">
+            <!-- Barra de filtros diarios -->
+            <div class="tarjeta-panel" style="margin-bottom:14px;">
+                <div class="psfu-filtros-bar">
+                    <div class="psfu-filtros-izq">
+                        <label for="psfu-fecha" class="psfu-label-inline">Entrega:</label>
+                        <input type="date" id="psfu-fecha" class="admin-input">
+                        <button type="button" id="btnPsfuHoy" class="btn-pildora">Hoy</button>
+                        <button type="button" id="btnPsfuAyer" class="btn-pildora">Ayer</button>
+                        <button type="button" id="btnPsfuUltimoDia" class="btn-pildora" title="Ir al último día con entregas registradas">Último día</button>
+                        <button type="button" id="btnPsfuMes" class="btn-pildora">Todo el mes</button>
+                        <select id="psfu-filtro-asesor" class="admin-select" aria-label="Filtrar por asesor">
+                            <option value="ALL">Todos los asesores</option>
+                        </select>
+                    </div>
+                    <input type="text" id="psfu-buscar" class="admin-input psfu-search-box" placeholder="Buscar cliente, VIN, orden, teléfono...">
+                </div>
+            </div>
+
+            <!-- Tarjetas KPI clickeables (igual a vista-prepiking) -->
+            <div class="admin-grid-5">
+                <div class="admin-kpi-box clickable kpi-activo" id="kpiPsfuTotal" data-psfu-filter="all" title="Ver todas las entregas del periodo">
+                    <div class="admin-kpi-lbl">Objetivo del Periodo</div>
+                    <div class="admin-kpi-val">
+                        <span id="kpi-avance">0 / 0</span><span id="kpi-avance-pct" class="kpi-pct-pill pct-ok">0%</span>
+                    </div>
+                    <div class="psfu-progress-track">
+                        <div class="psfu-progress-fill" id="kpi-progress-fill" style="width:0%;"></div>
+                    </div>
+                </div>
+
+                <div class="admin-kpi-box clickable" id="kpiPsfuPendientes" data-psfu-filter="pendientes" title="Filtrar clientes pendientes de contactar">
+                    <div class="admin-kpi-lbl">Pendientes Hoy</div>
+                    <div class="admin-kpi-val" id="kpi-pendientes" style="color:var(--color-alerta);">0</div>
+                    <div class="admin-kpi-sub" id="kpi-pendientes-sub">Clic para gestionar</div>
+                </div>
+
+                <div class="admin-kpi-box clickable kpi-split" id="kpiPsfuContactados" data-psfu-filter="contactados" title="Filtrar registros ya gestionados">
+                    <div class="kpi-split-izq">
+                        <div class="admin-kpi-lbl">Gestionados</div>
+                        <div class="admin-kpi-val" id="kpi-contactados" style="color:var(--color-ok);">0</div>
+                    </div>
+                    <ul class="kpi-mini-lista">
+                        <li>Sí contact.: <strong id="kpi-cont-si" style="color:var(--color-ok);">0</strong></li>
+                        <li>No contestó: <strong id="kpi-cont-no" style="color:var(--color-error);">0</strong></li>
+                    </ul>
+                </div>
+
+                <div class="admin-kpi-box clickable kpi-split" id="kpiPsfuAlertas" data-psfu-filter="alertas" title="Filtrar clientes Molestos, NPS bajo o Lavado/Atención Mala">
+                    <div class="kpi-split-izq">
+                        <div class="admin-kpi-lbl">NPS / Alertas</div>
+                        <div class="admin-kpi-val" id="kpi-nps-prom">—</div>
+                    </div>
+                    <ul class="kpi-mini-lista">
+                        <li>Molesto: <strong id="kpi-alert-molesto" style="color:var(--color-error);">0</strong></li>
+                        <li>NPS ≤ 6: <strong id="kpi-alert-nps" style="color:var(--color-error);">0</strong></li>
+                        <li>Lav/At. Mala: <strong id="kpi-alert-serv" style="color:var(--color-alerta);">0</strong></li>
+                    </ul>
+                </div>
+
+                <div class="admin-kpi-box clickable" id="kpiPsfuSinExcel" data-psfu-filter="sin_excel" title="Filtrar entregas sin cruce de Excel DMS (sin orden o teléfono)">
+                    <div class="admin-kpi-lbl">Sin Excel DMS</div>
+                    <div class="admin-kpi-val" id="kpi-sin-excel">0</div>
+                    <div class="admin-kpi-sub">Faltan de cruzar</div>
+                </div>
+            </div>
+
+            <!-- Barra de análisis inteligente -->
+            <div class="prep-analisis-bar" id="psfu-analisis-bar">
+                <div class="prep-analisis-meta" id="psfu-analisis-resumen">
+                    <span class="status-pill">Seguimiento PSFU</span>
+                    <span>Cargando resumen del día...</span>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" id="btnComenzarPendientes" class="btn-oscuro">▶ Empezar Pendientes</button>
+                </div>
+            </div>
+
+            <!-- Lista compacta del día -->
+            <div class="tarjeta-panel">
+                <div class="tabla-scroll">
+                    <table id="tabla-objetivo-diario">
+                        <thead>
+                            <tr>
+                                <th>Entrega</th>
+                                <th style="text-align:left;">Asesor</th>
+                                <th>Orden / VIN</th>
+                                <th style="text-align:left;">Cliente / Contacto</th>
+                                <th style="text-align:left;">Vehículo / Servicio</th>
+                                <th>Calif. Asesor</th>
+                                <th>Estado PSFU</th>
+                                <th>NPS</th>
+                                <th>Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-objetivo-diario">
+                            <tr><td colspan="9" style="padding:24px; color:var(--texto-secundario);">Cargando entregas...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+        <!-- #endregion -->
+
+        <!-- #region 2.2b VISTA 1B: CORTES QUINCENALES (1-15 / 16-31) Y CONCILIACIÓN -->
+        <section id="vista-cortes" class="oculto">
+            <div class="tarjeta-panel" style="margin-bottom:14px;">
+                <div class="psfu-filtros-bar">
+                    <div class="psfu-filtros-izq">
+                        <label class="psfu-label-inline">Periodo:</label>
+                        <select id="corteMes" class="admin-select" aria-label="Mes del corte">
+                            <option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option>
+                            <option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option>
+                            <option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option>
+                            <option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
+                        </select>
+                        <select id="corteAnio" class="admin-select" aria-label="Año del corte">
+                            <option value="2025">2025</option><option value="2026">2026</option><option value="2027">2027</option>
+                        </select>
+                        <button type="button" id="btnCorteQ1" class="btn-pildora pildora-activa">1 al 15 (Envío 16)</button>
+                        <button type="button" id="btnCorteQ2" class="btn-pildora">16 al 31 (Envío 1)</button>
+                        <button type="button" id="btnCorteMesFull" class="btn-pildora">Mes completo</button>
+                    </div>
+                    <div class="psfu-filtros-der">
+                        <input type="text" id="corteBuscar" class="admin-input psfu-search-box" placeholder="Buscar orden, factura, cliente, VIN...">
+                        <button type="button" id="btnExportarCorte" class="btn-oscuro">⬇ Exportar Solo Servicios</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="admin-grid-5">
+                <div class="admin-kpi-box clickable kpi-activo" id="kpiCorteMeta" data-corte-filter="servicios" title="Ver todos los servicios de mantenimiento del corte">
+                    <div class="admin-kpi-lbl">Servicios del Corte</div>
+                    <div class="admin-kpi-val">
+                        <span id="corte-kpi-meta">0</span><span id="corte-kpi-pct" class="kpi-pct-pill pct-ok">0%</span>
+                    </div>
+                    <div class="psfu-progress-track">
+                        <div class="psfu-progress-fill" id="corte-progress-fill" style="width:0%;"></div>
+                    </div>
+                </div>
+
+                <div class="admin-kpi-box clickable" id="kpiCorteListos" data-corte-filter="listos" title="Servicios facturados ya contactados en PSFU">
+                    <div class="admin-kpi-lbl">Servicios Contactados</div>
+                    <div class="admin-kpi-val" id="corte-kpi-contactados" style="color:var(--color-ok);">0</div>
+                    <div class="admin-kpi-sub" id="corte-kpi-pendientes">0 pendientes en PSFU</div>
+                </div>
+
+                <div class="admin-kpi-box clickable" id="kpiCorteFaltantes" data-corte-filter="faltan_psfu" title="Servicios facturados en Sábana + ordenes.xls que aún no están en PSFU">
+                    <div class="admin-kpi-lbl">Faltan en PSFU</div>
+                    <div class="admin-kpi-val" id="corte-kpi-faltantes" style="color:var(--color-error);">0</div>
+                    <div class="admin-kpi-sub">Facturados sin entrega</div>
+                </div>
+
+                <div class="admin-kpi-box clickable" id="kpiCorteSinFacturar" data-corte-filter="sin_facturar" title="Clientes entregados en PSFU que aún no salen en ordenes.xls">
+                    <div class="admin-kpi-lbl">Sin Facturar Aún</div>
+                    <div class="admin-kpi-val" id="corte-kpi-sinfact" style="color:var(--color-alerta);">0</div>
+                    <div class="admin-kpi-sub">Entregados sin factura</div>
+                </div>
+
+                <div class="admin-kpi-box clickable" id="kpiCorteNoMto" data-corte-filter="no_mto" title="Órdenes facturadas/entregadas que no son mantenimiento (reparaciones, garantías)">
+                    <div class="admin-kpi-lbl">No Mantenimiento</div>
+                    <div class="admin-kpi-val" id="corte-kpi-nomto">0</div>
+                    <div class="admin-kpi-sub">Excluidos de base 16 / 1</div>
+                </div>
+            </div>
+
+            <div class="prep-analisis-bar">
+                <div class="prep-analisis-meta" id="corte-analisis-resumen">
+                    <span class="status-pill">Sincronizando Sábana y Órdenes de Main...</span>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" id="btnAgregarTodosFaltantes" class="btn-oscuro oculto">+ Agregar todos los faltantes a PSFU</button>
+                </div>
+            </div>
+
+            <div class="tarjeta-panel">
+                <div class="tabla-scroll">
+                    <table id="tabla-cortes">
+                        <thead>
+                            <tr>
+                                <th>F. Factura / Entr.</th>
+                                <th>Orden / Factura</th>
+                                <th style="text-align:left;">Asesor</th>
+                                <th style="text-align:left;">Cliente / Contacto</th>
+                                <th style="text-align:left;">Vehículo / Servicio</th>
+                                <th>Conciliación</th>
+                                <th>Estado PSFU</th>
+                                <th>NPS</th>
+                                <th>Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-cortes">
+                            <tr><td colspan="9" style="padding:26px; color:var(--texto-secundario);">Cargando conciliación quincenal...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+        <!-- #endregion -->
+
+        <!-- #region 2.3 VISTA 2: TABLA COMPLETA / JD POWER -->
+        <section id="vista-tabla" class="oculto">
+            <div class="tarjeta-panel" style="margin-bottom:14px;">
+                <div class="psfu-filtros-bar">
+                    <div class="psfu-filtros-izq">
+                        <select id="tablaTipoFecha" class="admin-select" aria-label="Tipo de fecha">
+                            <option value="cierre">Por F. Factura (Cierre)</option>
+                            <option value="entrega">Por F. Entrega Prepiking</option>
+                        </select>
+                        <label for="startDate" class="psfu-label-inline">Desde:</label>
+                        <input type="date" id="startDate" class="admin-input">
+                        <label for="endDate" class="psfu-label-inline">Hasta:</label>
+                        <input type="date" id="endDate" class="admin-input">
+                        <button type="button" id="resetBtn" class="btn-pildora oculto">Limpiar fechas</button>
+                    </div>
+                    <div class="psfu-filtros-der">
+                        <input type="text" id="searchInput" class="admin-input psfu-search-box" placeholder="Buscar global (VIN, Orden, Nombre...)">
+                        <button type="button" id="toggleColsBtn" class="btn-pildora">Ocultar No Importantes</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="prep-analisis-bar" style="margin-bottom:14px;">
+                <div class="prep-analisis-meta">
+                    <span class="status-pill" id="tablaContadorPill">0 registros visibles</span>
+                    <span class="status-pill" style="color:var(--color-info);">Ventana activa: últimos 45 días</span>
+                    <span id="tablaAdminHint">La exportación JD Power respetará exactamente los registros filtrados aquí.</span>
+                </div>
+                <button type="button" id="btnExportarDesdeTabla" class="btn-oscuro">⬇ Exportar esta vista (38 cols)</button>
+            </div>
+
+            <div class="tarjeta-panel">
+                <div class="tabla-scroll" id="tableContainer">
+                    <table id="dataSheetTable" class="tabla-completa-jd">
+                        <thead>
+                            <tr id="tableHeaders">
+                                <th>Acción</th>
+                                <th class="col-no-importante">Código Dealer</th>
+                                <th class="col-no-importante">Nombre Dealer</th>
+                                <th class="col-no-importante">Ciudad/Estado</th>
+                                <th>VIN</th>
+                                <th class="col-no-importante">Tipo Orden</th>
+                                <th class="col-no-importante">Tipo Operación</th>
+                                <th>ORDEN</th>
+                                <th>Nombre</th>
+                                <th>Apellido</th>
+                                <th>Nombre (DMS)</th>
+                                <th>Teléfono</th>
+                                <th class="col-no-importante">Teléfono 2</th>
+                                <th class="col-no-importante">Teléfono 3</th>
+                                <th class="col-no-importante">E-mail</th>
+                                <th>Asesor</th>
+                                <th class="col-no-importante">RFC Asesor</th>
+                                <th>Modelo Auto</th>
+                                <th class="col-no-importante">Subsidiario</th>
+                                <th class="col-no-importante">Marca</th>
+                                <th class="col-no-importante">Fecha Envío</th>
+                                <th class="col-no-importante">Cód. Región</th>
+                                <th class="col-no-importante">Cód. Dealer</th>
+                                <th>Y / N</th>
+                                <th>Año</th>
+                                <th>F. Factura</th>
+                                <th>Total</th>
+                                <th>F. Cita</th>
+                                <th>Motivo</th>
+                                <th>Calificación</th>
+                                <th>Observaciones</th>
+                                <th class="crm-header">CONTACTADO</th>
+                                <th class="crm-header">Comentario PFSU</th>
+                                <th class="crm-header">Calif. Lavado</th>
+                                <th class="crm-header">Área de Mejora</th>
+                                <th class="crm-header">Atención y Entrega</th>
+                                <th class="crm-header">Comentarios Atenc.</th>
+                                <th class="crm-header">NPS</th>
+                                <th class="crm-header">Comentarios NPS</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+        <!-- #endregion -->
+
+        <!-- #region 2.4 VISTA 3: REGISTROS OCULTOS / DESCARTADOS -->
+        <section id="vista-ocultos" class="oculto">
+            <div class="tarjeta-panel" style="margin-bottom:14px;">
+                <div class="psfu-filtros-bar">
+                    <div class="psfu-filtros-izq">
+                        <span class="status-pill" id="ocultosContadorPill">0 registros ocultos</span>
+                        <span style="font-size:0.8rem; color:var(--texto-secundario);">Los registros descartados no aparecen en el Objetivo Diario ni en la exportación JD Power.</span>
+                    </div>
+                    <input type="text" id="ocultosBuscar" class="admin-input psfu-search-box" placeholder="Buscar en ocultos...">
+                </div>
+            </div>
+
+            <div class="tarjeta-panel">
+                <div class="tabla-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Entrega</th>
+                                <th style="text-align:left;">Asesor</th>
+                                <th>Orden / VIN</th>
+                                <th style="text-align:left;">Cliente</th>
+                                <th style="text-align:left;">Vehículo / Servicio</th>
+                                <th>Calif.</th>
+                                <th>Contactado</th>
+                                <th>Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-ocultos"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+        <!-- #endregion -->
+
+    </main>
+    <!-- #endregion -->
+
+    <!-- #region 3. CAJÓN LATERAL DESLIZABLE DE ENCUESTA PSFU (ESTILO ÓRDENES AL DÍA) -->
+    <div id="drawerBackdrop" class="drawer-backdrop"></div>
+
+    <aside id="psfuDrawer" class="admin-drawer" aria-label="Ficha de seguimiento PSFU">
+        <div class="drawer-head">
+            <div>
+                <div class="drawer-eyebrow" id="drawerEyebrow">SEGUIMIENTO PSFU</div>
+                <h2 id="drawerCliente" class="drawer-titulo">Cliente</h2>
+                <div id="drawerSub" class="drawer-sub">Vehículo · Orden · Asesor</div>
+            </div>
+            <button type="button" class="btn-pildora" id="btnCerrarDrawer" title="Cerrar (Esc)">✕</button>
+        </div>
+
+        <!-- Ficha de contexto del servicio y contacto rápido -->
+        <div class="drawer-info-card">
+            <div class="drawer-contacto-row">
+                <div>
+                    <div class="portal-etiqueta" style="margin-top:0;">Teléfono DMS</div>
+                    <div id="drawerTelefonoTxt" class="drawer-tel-val">Sin teléfono</div>
+                </div>
+                <div class="drawer-contacto-btns" id="drawerContactoBtns"></div>
+            </div>
+
+            <div class="drawer-meta-grid" id="drawerMetaGrid"></div>
+
+            <div class="drawer-obs-box" id="drawerObsBox">
+                <div class="portal-etiqueta" style="margin-top:0;">Observaciones de Entrega (Asesor)</div>
+                <div id="drawerObsTxt" style="font-size:0.83rem; color:var(--texto-principal);">Sin observaciones.</div>
+            </div>
+
+            <div class="drawer-speech-box" id="drawerSpeechBox">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+                    <span class="portal-etiqueta" id="drawerSpeechLabel" style="margin:0;">Speech WhatsApp personalizado</span>
+                    <button type="button" id="btnCopiarSpeech" class="btn-link-suave">📋 Copiar mensaje</button>
+                </div>
+                <div id="drawerSpeechPreview" class="drawer-speech-text"></div>
+            </div>
+        </div>
+
+        <!-- Formulario CRM / PFSU (8 campos oficiales) -->
+        <form id="psfuForm" class="drawer-form" autocomplete="off">
+            <div class="drawer-section-title">Encuesta Post-Servicio (PFSU)</div>
+
+            <!-- 1. Contactado -->
+            <div class="drawer-field">
+                <label class="portal-etiqueta" style="margin-top:0;">1. ¿Fue contactado?</label>
+                <div class="chip-group" data-chip-field="Contactado">
+                    <button type="button" class="chip-opt chip-ok" data-val="Si">✓ Sí contactado</button>
+                    <button type="button" class="chip-opt chip-err" data-val="No">✕ No contestó</button>
+                    <button type="button" class="chip-opt" data-val="">Sin definir</button>
+                </div>
+            </div>
+
+            <!-- 2. Comentario de PFSU -->
+            <div class="drawer-field">
+                <label class="portal-etiqueta" for="fComentarioPFSU">2. Comentario de PFSU</label>
+                <input type="text" id="fComentarioPFSU" class="drawer-input" list="list-pfsu" placeholder="Ej. Cliente satisfecho, buzón de voz, volver a llamar...">
+            </div>
+
+            <!-- 3. Calificación de lavado -->
+            <div class="drawer-field">
+                <label class="portal-etiqueta">3. Calificación de Lavado</label>
+                <div class="chip-group" data-chip-field="Calificacion_Lavado">
+                    <button type="button" class="chip-opt chip-ok" data-val="Bueno">Bueno</button>
+                    <button type="button" class="chip-opt chip-err" data-val="Malo">Malo</button>
+                    <button type="button" class="chip-opt" data-val="">Sin calificar</button>
+                </div>
+            </div>
+
+            <!-- 4. Área de mejora -->
+            <div class="drawer-field">
+                <label class="portal-etiqueta" for="fAreaMejora">4. Área de Mejora</label>
+                <input type="text" id="fAreaMejora" class="drawer-input" list="list-mejora" placeholder="Ej. Lavado interior, tiempo de entrega, ninguna...">
+            </div>
+
+            <!-- 5. Atención y entrega -->
+            <div class="drawer-field">
+                <label class="portal-etiqueta">5. Atención y Entrega</label>
+                <div class="chip-group" data-chip-field="Atencion_Entrega">
+                    <button type="button" class="chip-opt chip-ok" data-val="Buena">Buena</button>
+                    <button type="button" class="chip-opt chip-err" data-val="Mala">Mala</button>
+                    <button type="button" class="chip-opt" data-val="">Sin calificar</button>
+                </div>
+            </div>
+
+            <!-- 6. Comentarios de Atención -->
+            <div class="drawer-field">
+                <label class="portal-etiqueta" for="fComentariosAtencion">6. Comentarios de Atención</label>
+                <input type="text" id="fComentariosAtencion" class="drawer-input" list="list-comentarios1" placeholder="Comentarios sobre el trato del asesor y entrega...">
+            </div>
+
+            <!-- 7. NPS (0 a 10) -->
+            <div class="drawer-field">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <label class="portal-etiqueta" style="margin-top:0;">7. Calificación NPS (0 – 10)</label>
+                    <button type="button" id="btnLimpiarNPS" class="btn-link-suave">Limpiar NPS</button>
+                </div>
+                <div class="nps-scale" id="npsScale">
+                    <button type="button" class="nps-btn nps-det" data-nps="0">0</button>
+                    <button type="button" class="nps-btn nps-det" data-nps="1">1</button>
+                    <button type="button" class="nps-btn nps-det" data-nps="2">2</button>
+                    <button type="button" class="nps-btn nps-det" data-nps="3">3</button>
+                    <button type="button" class="nps-btn nps-det" data-nps="4">4</button>
+                    <button type="button" class="nps-btn nps-det" data-nps="5">5</button>
+                    <button type="button" class="nps-btn nps-det" data-nps="6">6</button>
+                    <button type="button" class="nps-btn nps-pas" data-nps="7">7</button>
+                    <button type="button" class="nps-btn nps-pas" data-nps="8">8</button>
+                    <button type="button" class="nps-btn nps-pro" data-nps="9">9</button>
+                    <button type="button" class="nps-btn nps-pro" data-nps="10">10</button>
+                </div>
+            </div>
+
+            <!-- 8. Comentarios NPS -->
+            <div class="drawer-field">
+                <label class="portal-etiqueta" for="fComentariosNPS">8. Comentarios NPS</label>
+                <input type="text" id="fComentariosNPS" class="drawer-input" list="list-comentarios2" placeholder="Motivo de la calificación NPS...">
+            </div>
+
+            <!-- Sección Admin dentro del Drawer (solo visible si Admin está desbloqueado) -->
+            <div id="drawerAdminBox" class="drawer-admin-box oculto">
+                <div class="drawer-section-title" style="color:var(--color-alerta);">🔓 Edición de Base de Datos (Admin)</div>
+                <div class="drawer-admin-grid">
+                    <div>
+                        <label class="portal-etiqueta" for="admOrden">Orden Reparación</label>
+                        <input type="text" id="admOrden" class="drawer-input">
+                    </div>
+                    <div>
+                        <label class="portal-etiqueta" for="admVIN">VIN</label>
+                        <input type="text" id="admVIN" class="drawer-input">
+                    </div>
+                    <div>
+                        <label class="portal-etiqueta" for="admCliente">Cliente (Prepiking)</label>
+                        <input type="text" id="admCliente" class="drawer-input">
+                    </div>
+                    <div>
+                        <label class="portal-etiqueta" for="admNombreExcel">Nombre Completo (DMS)</label>
+                        <input type="text" id="admNombreExcel" class="drawer-input">
+                    </div>
+                    <div>
+                        <label class="portal-etiqueta" for="admTel">Teléfono (DMS)</label>
+                        <input type="text" id="admTel" class="drawer-input">
+                    </div>
+                    <div>
+                        <label class="portal-etiqueta" for="admEmail">Email (DMS)</label>
+                        <input type="text" id="admEmail" class="drawer-input">
+                    </div>
+                    <div>
+                        <label class="portal-etiqueta" for="admVehiculo">Vehículo</label>
+                        <input type="text" id="admVehiculo" class="drawer-input">
+                    </div>
+                    <div>
+                        <label class="portal-etiqueta" for="admAnio">Año</label>
+                        <input type="text" id="admAnio" class="drawer-input">
+                    </div>
+                    <div>
+                        <label class="portal-etiqueta" for="admFechaCierre">F. Factura (Cierre)</label>
+                        <input type="text" id="admFechaCierre" class="drawer-input">
+                    </div>
+                    <div>
+                        <label class="portal-etiqueta" for="admMonto">Monto Total</label>
+                        <input type="text" id="admMonto" class="drawer-input">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Barra de acciones fija al pie del cajón -->
+            <div class="drawer-footer">
+                <button type="button" id="btnDrawerDescartar" class="btn-pildora btn-peligro-suave">Ocultar registro</button>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-left:auto;">
+                    <button type="submit" id="btnDrawerGuardar" class="btn-pildora">Guardar</button>
+                    <button type="button" id="btnDrawerGuardarSig" class="btn-oscuro">Guardar y Siguiente →</button>
+                </div>
+            </div>
+        </form>
+    </aside>
+    <!-- #endregion -->
+
+    <!-- #region 4. MODALES (PIN ADMIN Y CONFIRMACIÓN) + TOAST -->
+    <div id="modalAdminPin" class="fondo-modal">
+        <div class="caja-modal" style="max-width:390px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h3 style="margin:0; font-size:1.15rem;">🔒 Desbloquear Modo Admin</h3>
+                <button type="button" class="btn-pildora" id="btnCerrarModalPin">✕</button>
+            </div>
+            <p style="margin:0 0 12px 0; font-size:0.84rem; color:var(--texto-secundario);">
+                Ingresa el PIN de administrador para habilitar la edición directa de datos base (VIN, Orden, Teléfono, Fechas).
+            </p>
+            <input type="password" id="inputAdminPin" class="drawer-input" placeholder="••••" autocomplete="off" style="text-align:center; letter-spacing:0.25em; font-size:1.05rem;">
+            <div id="adminPinError" style="min-height:20px; margin-top:6px; font-size:0.8rem; color:var(--color-error); font-weight:600;"></div>
+            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+                <button type="button" class="btn-pildora" id="btnCancelarPin">Cancelar</button>
+                <button type="button" class="btn-oscuro" id="btnConfirmarPin">Desbloquear</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modalConfirmar" class="fondo-modal">
+        <div class="caja-modal" style="max-width:380px;">
+            <h3 id="confirmTitulo" style="margin:0 0 8px 0; font-size:1.1rem;">Confirmar acción</h3>
+            <p id="confirmMensaje" style="margin:0 0 18px 0; font-size:0.86rem; color:var(--texto-secundario); line-height:1.45;"></p>
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" class="btn-pildora" id="btnConfirmCancelar">Cancelar</button>
+                <button type="button" class="btn-oscuro" id="btnConfirmAceptar">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modalValidacionExcel" class="fondo-modal">
+        <div class="caja-modal" style="max-width:680px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+                <div>
+                    <h3 style="margin:0; font-size:1.18rem;">📊 Validación de Excel DMS y Facturados</h3>
+                    <div id="valExcelSub" style="font-size:0.76rem; color:var(--texto-secundario); margin-top:2px;">Resultado del cruce con PSFU y Main</div>
+                </div>
+                <button type="button" class="btn-pildora" id="btnCerrarModalValExcel">✕</button>
+            </div>
+            <div id="valExcelResumen" class="val-excel-grid"></div>
+            <div id="valExcelListas" style="max-height:310px; overflow-y:auto; margin-top:12px;"></div>
+            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+                <button type="button" class="btn-pildora" id="btnValExcelCerrarFoot">Cerrar</button>
+                <button type="button" class="btn-oscuro" id="btnValExcelIrCortes">Ver Cortes Quincenales →</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toastAviso" class="toast-aviso" role="status" aria-live="polite"></div>
+    <!-- #endregion -->
+
+    <script type="module" src="app.js"></script>
+</body>
+</html>
