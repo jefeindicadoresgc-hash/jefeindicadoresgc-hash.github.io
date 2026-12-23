@@ -175,19 +175,24 @@
 
         const esRechazo = msg.tipoAlerta === "rechazo_prepiking";
         const esConfirm = msg.tipoAlerta === "confirmacion_prepiking";
+        const esGrupo = Boolean(msg.esGrupoUnidad || msg.tipoAlerta === "aviso_unidad_simultaneo");
 
         card.classList.toggle("tipo-ok", esConfirm);
         const tag = document.getElementById("lepaAdminTag");
         if (tag) {
-            tag.style.background = esConfirm ? "#256d47" : "#b83227";
-            tag.textContent = esConfirm
-                ? (colaPendientes.length > 1 ? `✅ REFACCIÓN CONSEGUIDA (1 DE ${colaPendientes.length})` : "✅ REFACCIÓN CONSEGUIDA")
-                : (colaPendientes.length > 1 ? `⚠️ RECHAZO PREPIKING (1 DE ${colaPendientes.length})` : "⚠️ RECHAZO PREPIKING · REPROGRAMAR");
+            tag.style.background = esConfirm ? "#256d47" : (esGrupo ? "#002c5f" : "#b83227");
+            tag.textContent = esGrupo
+                ? (colaPendientes.length > 1 ? `📡 EQUIPO UNIDAD (1 DE ${colaPendientes.length})` : "📡 CONVERSACIÓN SIMULTÁNEA · UNIDAD")
+                : (esConfirm
+                    ? (colaPendientes.length > 1 ? `✅ REFACCIÓN CONSEGUIDA (1 DE ${colaPendientes.length})` : "✅ REFACCIÓN CONSEGUIDA")
+                    : (colaPendientes.length > 1 ? `⚠️ RECHAZO PREPIKING (1 DE ${colaPendientes.length})` : "⚠️ RECHAZO PREPIKING · REPROGRAMAR"));
         }
 
-        document.getElementById("lepaAdminTitulo").textContent = esRechazo
-            ? `Refacciones rechazó el Folio ${msg.folio || "—"}`
-            : (msg.deNombre || "Aviso LEPA");
+        document.getElementById("lepaAdminTitulo").textContent = esGrupo
+            ? `${msg.deNombre || "Equipo"} · Folio ${msg.folio || "—"}`
+            : (esRechazo
+                ? `Refacciones rechazó el Folio ${msg.folio || "—"}`
+                : (msg.deNombre || "Aviso LEPA"));
 
         const metaPartes = [
             msg.fechaCita ? `Cita: ${msg.fechaCita}${msg.horaCita ? ` ${msg.horaCita}` : ""}` : "",
@@ -207,8 +212,8 @@
         vehEl.classList.toggle("oculto", !infoVeh);
 
         const txtEl = document.getElementById("lepaAdminTexto");
-        txtEl.style.background = esConfirm ? "#e4f2e8" : "#fff2f1";
-        txtEl.style.borderColor = esConfirm ? "#b7dfc4" : "#f3c4be";
+        txtEl.style.background = esConfirm ? "#e4f2e8" : (esGrupo ? "#eef4fc" : "#fff2f1");
+        txtEl.style.borderColor = esConfirm ? "#b7dfc4" : (esGrupo ? "#bfd4f2" : "#f3c4be");
         txtEl.textContent = msg.texto || "";
 
         card.classList.add("abierto");
@@ -286,12 +291,24 @@
         const btnFloat = document.getElementById("lepaAdminEnterado");
         if (btnFloat && alertaActiva?.id === id) btnFloat.disabled = true;
 
-        window.appPython.database().ref(`mensajes_lepa/${id}`).update({
-            estado: "atendido",
-            atendidoTs: Date.now(),
-            atendidoHora: horaAhora(),
-            respuestaTexto: "Enterado (Administrador)"
-        }).catch(err => {
+        const msgObj = mensajesCache.find(m => m.id === id);
+        const now = Date.now();
+        const hora = horaAhora();
+        const updates = {
+            [`mensajes_lepa/${id}/estado`]: "atendido",
+            [`mensajes_lepa/${id}/atendidoTs`]: now,
+            [`mensajes_lepa/${id}/atendidoHora`]: hora,
+            [`mensajes_lepa/${id}/respuestaTexto`]: "Enterado (Administrador)"
+        };
+        if (msgObj?.unidadKey && msgObj?.conversacionMsgId) {
+            updates[`conversaciones_unidad/${msgObj.unidadKey}/mensajes/${msgObj.conversacionMsgId}/leidoPor/admin:main`] = {
+                nombre: "Erick · KPI (Escritorio)",
+                hora,
+                ts: now
+            };
+        }
+
+        window.appPython.database().ref().update(updates).catch(err => {
             console.error("Error marcando alerta LEPA atendida:", err);
         }).finally(() => {
             idsAtendiendo.delete(id);

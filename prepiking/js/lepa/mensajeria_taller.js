@@ -130,6 +130,7 @@ let miNombre = "";
 let miRol = "asesor"; // citas | asesor | refacciones | garantias | siniestros | admin
 let modoFlotante = true; // true = aviso flotante no bloqueante con sonido; false = bloqueante solo para Taller->Asesor
 let mensajesCache = [];
+let conversacionesCache = {};
 let colaPendientes = [];
 let mensajeActivo = null;
 let sonidoTocado = new Set();
@@ -138,6 +139,7 @@ let domMontado = false;
 let reconocimientoActivo = null;
 let badgeCallback = null;
 let unsubscribeMensajes = null;
+let unsubscribeConversaciones = null;
 
 function esc(str) {
     return String(str ?? "")
@@ -154,6 +156,17 @@ function horaAhora() {
 
 function nombreDestino(id) {
     return DESTINATARIOS.find(d => d.id === id)?.nombre || id;
+}
+
+function nombreCorto(id) {
+    if (id === "admin:main") return "Erick · KPI";
+    return nombreDestino(id).split("·")[0].trim();
+}
+
+function sanitizarUnidadKey(cita) {
+    const fol = String(cita?.Folio || cita?.folio || cita?.orden || "").trim();
+    const base = fol ? `U_${fol}` : `P_${String(cita?.Placas || cita?.placas || cita?.vin || Date.now()).trim()}`;
+    return base.toUpperCase().replace(/[^A-Z0-9_-]/g, "_").replace(/_+/g, "_").slice(0, 64);
 }
 
 function paletaUsuarioActual() {
@@ -289,6 +302,12 @@ function inyectarEstilosBase() {
         .lp-float-texto { padding:11px 12px; border-radius:12px; background:#fff9eb; border:1px solid #e6c675; font-size:13.5px; font-weight:700; line-height:1.42; }
         .lp-float-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
         .lp-float-min { background:none; border:none; font-size:15px; cursor:pointer; color:#6e655c; padding:2px 6px; }
+        .lp-equipo-bar { display:flex; flex-wrap:wrap; gap:5px; padding:7px 9px; border-radius:10px; background:#eef4fc; border:1px solid #c7daf5; font-size:11px; font-weight:700; color:#002c5f; }
+        .lp-equipo-pill { padding:2px 7px; border-radius:999px; background:#fff; border:1px solid #c7daf5; }
+        .lp-hilo-box { max-height:135px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; padding:7px; border-radius:10px; background:#f2efe8; border:1px solid rgba(84,74,63,0.14); }
+        .lp-hilo-row { padding:6px 9px; border-radius:9px; background:#fff; border-left:3px solid #231f1c; font-size:12px; line-height:1.35; }
+        .lp-hilo-row.propio { border-left-color:#256d47; background:#f3faf5; }
+        .lp-hilo-head { display:flex; justify-content:space-between; font-size:10.5px; color:#6e655c; margin-bottom:2px; }
         @keyframes lpFloatIn { 0% { opacity:0; transform:translateY(18px) scale(0.96); } 100% { opacity:1; transform:translateY(0) scale(1); } }
     `;
     document.head.appendChild(st);
@@ -360,6 +379,8 @@ function montarDom() {
             </div>
 
             <div id="lpFloatVeh" class="lp-float-veh oculto"></div>
+            <div id="lpFloatEquipo" class="lp-equipo-bar oculto"></div>
+            <div id="lpFloatHilo" class="lp-hilo-box oculto"></div>
             <div id="lpFloatTexto" class="lp-float-texto"></div>
 
             <div>
@@ -380,7 +401,7 @@ function montarDom() {
             </div>
         </div>
 
-        <!-- Ventana Central Bloqueante (conservada para avisos urgentes Taller -> Asesor) -->
+        <!-- Ventana Central Bloqueante (conservada para avisos urgentes Taller -> Asesor y Conversación Simultánea) -->
         <div id="modalLepaAsesorBloqueo" class="lp-bloq-overlay" role="alertdialog" aria-modal="true">
             <div class="lp-bloq-card">
                 <div class="lp-bloq-head">
@@ -393,6 +414,8 @@ function montarDom() {
                 </div>
 
                 <div id="lpBloqVehiculo" class="lp-bloq-veh oculto"></div>
+                <div id="lpBloqEquipo" class="lp-equipo-bar oculto"></div>
+                <div id="lpBloqHilo" class="lp-hilo-box oculto"></div>
                 <div id="lpBloqTexto" class="lp-bloq-texto"></div>
 
                 <div>
@@ -507,7 +530,97 @@ function montarDom() {
     });
 }
 
+function construirEquipoUnidadArea(cita) {
+    const set = new Set(["admin:main", "taller:jefe"]);
+    const tec = String(cita?.tecnico || "").trim().toLowerCase();
+    if (tec && DESTINATARIOS.some(d => d.id === `taller:${tec}`)) set.add(`taller:${tec}`);
+    const ase = String(cita?.Asesor || cita?.asesor || "").toUpperCase();
+    if (ase.includes("JARED")) set.add("asesor:jared");
+    else if (ase.includes("EUGENIA")) set.add("asesor:eugenia");
+    if (miId) set.add(miId);
+    return Array.from(set);
+}
+
+async function enviarMensajeGrupoUnidadArea({ participantes, texto, cita = null, unidadKeyForzada = "", esRespuestaDe = "" }) {
+    const uKey = unidadKeyForzada || sanitizarUnidadKey(cita);
+    const ahora = Date.now();
+    const hora = horaAhora();
+    const todos = Array.from(new Set([...(participantes || []), miId].filter(Boolean)));
+    const destinos = todos.filter(p => p !== miId);
+
+    const msgRef = push(ref(dbRef, `conversaciones_unidad/${uKey}/mensajes`));
+    const msgId = msgRef.key;
+    const prevMeta = conversacionesCache[uKey]?.meta || {};
+
+    const updates = {};
+    updates[`conversaciones_unidad/${uKey}/meta`] = {
+        ...prevMeta,
+        unidadKey: uKey,
+        folio: String(cita?.Folio || cita?.folio || cita?.orden || prevMeta.folio || ""),
+        cliente: String(cita?.Cliente || cita?.cliente || prevMeta.cliente || ""),
+        vehiculo: String(cita?.Vehiculo || cita?.vehiculo || cita?.auto || prevMeta.vehiculo || ""),
+        placas: String(cita?.Placas || cita?.placas || cita?.vin || prevMeta.placas || ""),
+        participantes: todos,
+        ultimoTexto: texto,
+        ultimoDe: miId,
+        ultimoDeNombre: miNombre,
+        ultimoTs: ahora,
+        ultimaHora: hora
+    };
+
+    updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = {
+        id: msgId,
+        de: miId,
+        deNombre: miNombre,
+        rol: miRol,
+        texto,
+        ts: ahora,
+        hora,
+        esAlerta: true,
+        destinatarios: destinos,
+        leidoPor: {
+            [miId]: { nombre: miNombre, hora, ts: ahora }
+        }
+    };
+
+    const nombresDest = destinos.map(nombreCorto).join(", ");
+    destinos.forEach(destId => {
+        const lRef = push(ref(dbRef, "mensajes_lepa"));
+        updates[`mensajes_lepa/${lRef.key}`] = {
+            id: lRef.key,
+            de: miId,
+            deNombre: miNombre,
+            para: destId,
+            paraNombre: nombreDestino(destId),
+            folio: String(cita?.Folio || cita?.folio || cita?.orden || prevMeta.folio || ""),
+            vehiculo: String(cita?.Vehiculo || cita?.vehiculo || cita?.auto || prevMeta.vehiculo || ""),
+            placas: String(cita?.Placas || cita?.placas || cita?.vin || prevMeta.placas || ""),
+            cliente: String(cita?.Cliente || cita?.cliente || prevMeta.cliente || ""),
+            texto,
+            esRespuestaDe,
+            unidadKey: uKey,
+            conversacionMsgId: msgId,
+            esGrupoUnidad: true,
+            alertaUrgente: true,
+            tipoAlerta: "aviso_unidad_simultaneo",
+            participantes: todos,
+            participantesNombres: nombresDest,
+            estado: "pendiente",
+            ts: ahora,
+            hora,
+            atendidoTs: null,
+            respuestaTexto: ""
+        };
+    });
+
+    await update(ref(dbRef), updates);
+}
+
 async function enviarMensaje({ para, texto, cita = null, esRespuestaDe = "" }) {
+    if (para === "equipo:unidad") {
+        const equipo = construirEquipoUnidadArea(cita);
+        return enviarMensajeGrupoUnidadArea({ participantes: equipo, texto, cita, esRespuestaDe });
+    }
     const newRef = push(ref(dbRef, "mensajes_lepa"));
     await set(newRef, {
         id: newRef.key,
@@ -529,6 +642,49 @@ async function enviarMensaje({ para, texto, cita = null, esRespuestaDe = "" }) {
     });
 }
 
+function renderHiloArea(msg, eqId, hiloId) {
+    const eqEl = document.getElementById(eqId);
+    const hiloEl = document.getElementById(hiloId);
+    if (!eqEl || !hiloEl) return;
+
+    const esGrupo = Boolean(msg?.esGrupoUnidad || msg?.unidadKey);
+    if (!esGrupo) {
+        eqEl.classList.add("oculto");
+        hiloEl.classList.add("oculto");
+        return;
+    }
+
+    const conv = msg.unidadKey ? conversacionesCache[msg.unidadKey] : null;
+    const parts = Array.isArray(conv?.meta?.participantes) && conv.meta.participantes.length
+        ? conv.meta.participantes
+        : (Array.isArray(msg.participantes) ? msg.participantes : []);
+
+    if (parts.length) {
+        eqEl.classList.remove("oculto");
+        eqEl.innerHTML = `<span>📡 Equipo en conversación:</span>` +
+            parts.map(p => `<span class="lp-equipo-pill">${esc(nombreCorto(p))}</span>`).join("");
+    } else {
+        eqEl.classList.add("oculto");
+    }
+
+    const msgs = conv?.mensajes
+        ? Object.values(conv.mensajes).filter(Boolean).sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(-6)
+        : [];
+    if (msgs.length > 1) {
+        hiloEl.classList.remove("oculto");
+        hiloEl.innerHTML = msgs.map(m => {
+            const propio = m.de === miId;
+            return `<div class="lp-hilo-row ${propio ? "propio" : ""}">
+                <div class="lp-hilo-head"><strong>${esc(m.deNombre || nombreCorto(m.de))}</strong><span>${esc(m.hora || "")}</span></div>
+                <div>${esc(m.texto || "")}</div>
+            </div>`;
+        }).join("");
+        hiloEl.scrollTop = hiloEl.scrollHeight;
+    } else {
+        hiloEl.classList.add("oculto");
+    }
+}
+
 function mostrarSiguientePendiente(forzarMostrar = false) {
     const ovBloq = document.getElementById("modalLepaAsesorBloqueo");
     const cardFloat = document.getElementById("lpFloatAviso");
@@ -545,9 +701,10 @@ function mostrarSiguientePendiente(forzarMostrar = false) {
     const msg = colaPendientes[0];
     const esNuevo = !sonidoTocado.has(msg.id);
     mensajeActivo = msg;
+    const esGrupo = Boolean(msg.esGrupoUnidad || msg.unidadKey);
 
-    // Si es un aviso de Taller hacia Asesor y modoFlotante está en false -> bloqueante; todo lo demás -> flotante no bloqueante
-    const usarBloqueante = !modoFlotante && String(msg.de || "").startsWith("taller:");
+    // Aviso de Taller o Aviso Simultáneo de Unidad hacia Asesor (modoFlotante=false) -> ventana destacada; demás áreas -> flotante
+    const usarBloqueante = !modoFlotante && (String(msg.de || "").startsWith("taller:") || (esGrupo && msg.alertaUrgente !== false));
 
     const infoVeh = [
         msg.vehiculo ? `<strong>${esc(msg.vehiculo)}</strong>` : "",
@@ -559,36 +716,48 @@ function mostrarSiguientePendiente(forzarMostrar = false) {
     if (usarBloqueante) {
         cardFloat.classList.remove("abierto");
         document.getElementById("lpBloqAvatar").innerHTML = avatarLepaMsg(true);
-        document.getElementById("lpBloqCola").textContent = colaPendientes.length > 1
-            ? `MENSAJE OFICIAL DE LEPA (${colaPendientes.length} PENDIENTES) · TALLER`
-            : "MENSAJE OFICIAL DE LEPA · TALLER";
+        document.getElementById("lpBloqCola").textContent = esGrupo
+            ? (colaPendientes.length > 1
+                ? `📡 AVISO SIMULTÁNEO DE UNIDAD (${colaPendientes.length} PENDIENTES) · EQUIPO`
+                : "📡 AVISO SIMULTÁNEO DE UNIDAD · JEFE / TÉCNICO / ASESOR")
+            : (colaPendientes.length > 1
+                ? `MENSAJE OFICIAL DE LEPA (${colaPendientes.length} PENDIENTES) · TALLER`
+                : "MENSAJE OFICIAL DE LEPA · TALLER");
         document.getElementById("lpBloqTitulo").textContent = msg.esRespuestaDe
             ? `Respuesta de ${msg.deNombre || msg.de}`
             : `Aviso de ${msg.deNombre || msg.de}`;
-        document.getElementById("lpBloqMeta").textContent = `Enviado a las ${msg.hora || "-"}`;
+        document.getElementById("lpBloqMeta").textContent = esGrupo
+            ? `Enviado a las ${msg.hora || "-"} · Tu respuesta la verán todos en la unidad`
+            : `Enviado a las ${msg.hora || "-"}`;
 
         const veh = document.getElementById("lpBloqVehiculo");
         veh.classList.toggle("oculto", !infoVeh);
         if (infoVeh) veh.innerHTML = infoVeh;
 
+        renderHiloArea(msg, "lpBloqEquipo", "lpBloqHilo");
+
         document.getElementById("lpBloqTexto").textContent = msg.texto || "";
         document.getElementById("lpBloqResp").value = "";
         document.getElementById("lpBloqEst").textContent = "";
+        const btnR = document.getElementById("lpBtnResponder");
+        if (btnR) btnR.textContent = esGrupo ? "Responder a Todo el Equipo" : "Enviar Respuesta y Cerrar";
         ovBloq.classList.add("abierto");
     } else {
         ovBloq.classList.remove("abierto");
         if (!esNuevo && !forzarMostrar && !cardFloat.classList.contains("abierto")) return;
         const esRechazoPre = msg.tipoAlerta === "rechazo_prepiking";
         const esConfirmPre = msg.tipoAlerta === "confirmacion_prepiking";
-        cardFloat.style.borderTopColor = esRechazoPre ? "#b83227" : (esConfirmPre ? "#256d47" : "#c98a1c");
+        cardFloat.style.borderTopColor = esRechazoPre ? "#b83227" : (esConfirmPre ? "#256d47" : (esGrupo ? "#002c5f" : "#c98a1c"));
         document.getElementById("lpFloatAvatar").innerHTML = avatarLepaMsg(!esConfirmPre);
         const tagEl = document.getElementById("lpFloatCola");
-        tagEl.style.background = esRechazoPre ? "#b83227" : (esConfirmPre ? "#256d47" : "#c98a1c");
-        tagEl.textContent = esRechazoPre
-            ? (colaPendientes.length > 1 ? `⚠️ RECHAZO PREPIKING · REPROGRAMAR (1 DE ${colaPendientes.length})` : "⚠️ RECHAZO PREPIKING · REPROGRAMAR")
-            : (esConfirmPre
-                ? (colaPendientes.length > 1 ? `✅ REFACCIÓN CONSEGUIDA (1 DE ${colaPendientes.length})` : "✅ REFACCIÓN CONSEGUIDA · PREPIKING")
-                : (colaPendientes.length > 1 ? `MENSAJE LEPA (1 DE ${colaPendientes.length})` : "MENSAJE LEPA"));
+        tagEl.style.background = esRechazoPre ? "#b83227" : (esConfirmPre ? "#256d47" : (esGrupo ? "#002c5f" : "#c98a1c"));
+        tagEl.textContent = esGrupo
+            ? (colaPendientes.length > 1 ? `📡 EQUIPO UNIDAD (1 DE ${colaPendientes.length})` : "📡 AVISO SIMULTÁNEO DE UNIDAD")
+            : (esRechazoPre
+                ? (colaPendientes.length > 1 ? `⚠️ RECHAZO PREPIKING · REPROGRAMAR (1 DE ${colaPendientes.length})` : "⚠️ RECHAZO PREPIKING · REPROGRAMAR")
+                : (esConfirmPre
+                    ? (colaPendientes.length > 1 ? `✅ REFACCIÓN CONSEGUIDA (1 DE ${colaPendientes.length})` : "✅ REFACCIÓN CONSEGUIDA · PREPIKING")
+                    : (colaPendientes.length > 1 ? `MENSAJE LEPA (1 DE ${colaPendientes.length})` : "MENSAJE LEPA")));
         document.getElementById("lpFloatTitulo").textContent = msg.esRespuestaDe
             ? `Respuesta de ${msg.deNombre || msg.de}`
             : `De: ${msg.deNombre || msg.de}`;
@@ -600,12 +769,16 @@ function mostrarSiguientePendiente(forzarMostrar = false) {
         veh.classList.toggle("oculto", !infoVeh);
         if (infoVeh) veh.innerHTML = infoVeh;
 
+        renderHiloArea(msg, "lpFloatEquipo", "lpFloatHilo");
+
         const txtBox = document.getElementById("lpFloatTexto");
-        txtBox.style.background = esRechazoPre ? "#fff2f1" : (esConfirmPre ? "#e4f2e8" : "#fff9eb");
-        txtBox.style.borderColor = esRechazoPre ? "#f3c4be" : (esConfirmPre ? "#b7dfc4" : "#e6c675");
+        txtBox.style.background = esRechazoPre ? "#fff2f1" : (esConfirmPre ? "#e4f2e8" : (esGrupo ? "#eef4fc" : "#fff9eb"));
+        txtBox.style.borderColor = esRechazoPre ? "#f3c4be" : (esConfirmPre ? "#b7dfc4" : (esGrupo ? "#bfd4f2" : "#e6c675"));
         txtBox.textContent = msg.texto || "";
         document.getElementById("lpFloatResp").value = "";
         document.getElementById("lpFloatEst").textContent = "";
+        const btnRF = document.getElementById("lpBtnFloatResponder");
+        if (btnRF) btnRF.textContent = esGrupo ? "Responder al Equipo" : "Responder";
         cardFloat.classList.add("abierto");
     }
 
@@ -632,19 +805,45 @@ async function atenderActivo(conRespuesta, desdeFlotante) {
 
     b1.disabled = true; b2.disabled = true;
     try {
-        await update(ref(dbRef, `mensajes_lepa/${msg.id}`), {
-            estado: "atendido",
-            atendidoTs: Date.now(),
-            atendidoHora: horaAhora(),
-            respuestaTexto: conRespuesta ? resp : "Enterado / Atendido"
-        });
-        if (conRespuesta && resp && msg.de && msg.de !== miId) {
-            await enviarMensaje({
-                para: msg.de,
-                texto: resp,
-                cita: { Folio: msg.folio, Vehiculo: msg.vehiculo, Placas: msg.placas, Cliente: msg.cliente },
-                esRespuestaDe: msg.id
-            });
+        const ahora = Date.now();
+        const hora = horaAhora();
+        const updatesAtender = {
+            [`mensajes_lepa/${msg.id}/estado`]: "atendido",
+            [`mensajes_lepa/${msg.id}/atendidoTs`]: ahora,
+            [`mensajes_lepa/${msg.id}/atendidoHora`]: hora,
+            [`mensajes_lepa/${msg.id}/respuestaTexto`]: conRespuesta ? resp : "Enterado / Atendido"
+        };
+        if (msg.unidadKey && msg.conversacionMsgId) {
+            updatesAtender[`conversaciones_unidad/${msg.unidadKey}/mensajes/${msg.conversacionMsgId}/leidoPor/${miId}`] = {
+                nombre: miNombre,
+                hora,
+                ts: ahora
+            };
+        }
+        await update(ref(dbRef), updatesAtender);
+
+        if (conRespuesta && resp) {
+            const esGrupo = Boolean(msg.esGrupoUnidad || msg.unidadKey);
+            if (esGrupo && msg.unidadKey) {
+                const convParts = conversacionesCache[msg.unidadKey]?.meta?.participantes;
+                const participantes = Array.isArray(convParts) && convParts.length
+                    ? convParts
+                    : (Array.isArray(msg.participantes) && msg.participantes.length ? msg.participantes : [msg.de, "admin:main", "taller:jefe"]);
+                await enviarMensajeGrupoUnidadArea({
+                    participantes,
+                    texto: resp,
+                    cita: { Folio: msg.folio, Vehiculo: msg.vehiculo, Placas: msg.placas, Cliente: msg.cliente },
+                    unidadKeyForzada: msg.unidadKey,
+                    esRespuestaDe: msg.id
+                });
+            } else if (msg.de && msg.de !== miId) {
+                await enviarMensaje({
+                    para: msg.de,
+                    texto: resp,
+                    cita: { Folio: msg.folio, Vehiculo: msg.vehiculo, Placas: msg.placas, Cliente: msg.cliente },
+                    esRespuestaDe: msg.id
+                });
+            }
         }
         colaPendientes = colaPendientes.filter(m => m.id !== msg.id);
         mostrarSiguientePendiente(true);
@@ -681,10 +880,11 @@ function renderBandeja() {
         const est = m.estado === "atendido"
             ? `✓ Atendido ${m.atendidoHora || ""}${m.respuestaTexto ? ` · "${m.respuestaTexto}"` : ""}`
             : "⏳ Pendiente de atender";
+        const tagGrupo = m.esGrupoUnidad ? ` <span style="background:#e8f0fe; color:#002c5f; padding:1px 6px; border-radius:999px; font-size:0.66rem; font-weight:800;">📡 Equipo</span>` : "";
         return `
             <div class="lp-bandeja-it ${propio ? "propio" : "recibido"}">
                 <div style="display:flex; justify-content:space-between; font-size:0.78rem;">
-                    <span>${propio ? `Para: <strong>${esc(m.paraNombre || m.para)}</strong>` : `De: <strong>${esc(m.deNombre || m.de)}</strong>`}</span>
+                    <span>${propio ? `Para: <strong>${esc(m.paraNombre || m.para)}</strong>` : `De: <strong>${esc(m.deNombre || m.de)}</strong>`}${tagGrupo}</span>
                     <span style="color:#6e655c;">${esc(m.hora || "")}</span>
                 </div>
                 ${(m.vehiculo || m.placas || m.cliente) ? `<div style="font-size:0.74rem; color:#6e655c;">${esc([m.cliente, m.vehiculo, m.placas].filter(Boolean).join(" · "))}</div>` : ""}
@@ -703,7 +903,10 @@ export function abrirModalMensajeAsesor(cita = null, destinoSugerido = "") {
 
     const sel = document.getElementById("lpEnvDestino");
     const opts = DESTINATARIOS.filter(d => d.id !== miId);
-    sel.innerHTML = opts.map(d => `<option value="${d.id}">${esc(d.nombre)}</option>`).join("");
+    const optEquipo = cita
+        ? `<option value="equipo:unidad">📡 Todo el equipo de esta unidad (Gerencia · Jefe · Técnico · Asesor)</option>`
+        : "";
+    sel.innerHTML = optEquipo + opts.map(d => `<option value="${d.id}">${esc(d.nombre)}</option>`).join("");
 
     if (destinoSugerido && opts.some(o => o.id === destinoSugerido)) {
         sel.value = destinoSugerido;
@@ -801,9 +1004,21 @@ export function iniciarMensajeriaArea({ db, canalId, nombreVisible, rol = "citas
         try { unsubscribeMensajes(); } catch { /* noop */ }
         unsubscribeMensajes = null;
     }
+    if (typeof unsubscribeConversaciones === "function") {
+        try { unsubscribeConversaciones(); } catch { /* noop */ }
+        unsubscribeConversaciones = null;
+    }
 
-    // Bajo consumo RTDB: solo los últimos 60 mensajes
-    const qMensajes = query(ref(dbRef, "mensajes_lepa"), limitToLast(60));
+    unsubscribeConversaciones = onValue(query(ref(dbRef, "conversaciones_unidad"), limitToLast(40)), (snap) => {
+        conversacionesCache = snap.val() || {};
+        if (mensajeActivo && mensajeActivo.unidadKey) {
+            renderHiloArea(mensajeActivo, "lpBloqEquipo", "lpBloqHilo");
+            renderHiloArea(mensajeActivo, "lpFloatEquipo", "lpFloatHilo");
+        }
+    }, (err) => console.error("Error escuchando conversaciones_unidad:", err));
+
+    // Bajo consumo RTDB: últimos 120 mensajes para soportar avisos simultáneos de equipo
+    const qMensajes = query(ref(dbRef, "mensajes_lepa"), limitToLast(120));
     unsubscribeMensajes = onValue(qMensajes, (snap) => {
         const raw = snap.val() || {};
         mensajesCache = Object.entries(raw)

@@ -7,6 +7,7 @@
 import { ref, onValue, push, set, update } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
 
 const DESTINATARIOS = [
+    { id: "admin:main",     nombre: "Erick · Gerencia KPI", grupo: "Gerencia" },
     { id: "asesor:jared",   nombre: "Luis Jared · Asesor de Servicio", grupo: "Asesores de Servicio" },
     { id: "asesor:eugenia", nombre: "Eugenia Narcia · Asesora de Servicio", grupo: "Asesores de Servicio" },
     { id: "taller:jefe",    nombre: "Jefe de Taller · Asesor Técnico", grupo: "Taller" },
@@ -37,8 +38,10 @@ let miNombre = "";
 let esJefe = false;
 let onToastCb = null;
 let unsubMensajes = null;
+let unsubConversaciones = null;
 
 let mensajesCache = [];
+let conversacionesCache = {};
 let colaBloqueo = [];
 let mensajeBloqueoActivo = null;
 let sonidoYaTocadoIds = new Set();
@@ -69,6 +72,17 @@ function detectarAsesorId(asesorTexto) {
 
 function nombreDestinoPorId(id) {
     return DESTINATARIOS.find(d => d.id === id)?.nombre || id;
+}
+
+function nombreCortoPorId(id) {
+    const n = nombreDestinoPorId(id);
+    return n.split("·")[0].trim();
+}
+
+function sanitizarUnidadKey(cita) {
+    const fol = String(cita?.Folio || cita?.folio || "").trim();
+    const base = fol ? `U_${fol}` : `P_${String(cita?.Placas || cita?.placas || Date.now()).trim()}`;
+    return base.toUpperCase().replace(/[^A-Z0-9_-]/g, "_").replace(/_+/g, "_").slice(0, 64);
 }
 
 // #region 1. SONIDO SUAVE (WEB AUDIO API) Y LEPA SVG
@@ -253,6 +267,8 @@ function montarDomMensajeria() {
                 </div>
 
                 <div class="lepa-bloqueo-vehiculo oculto" id="lepaBloqVehiculo"></div>
+                <div class="lepa-bloq-equipo oculto" id="lepaBloqEquipo"></div>
+                <div class="lepa-bloq-hilo oculto" id="lepaBloqHilo"></div>
 
                 <div class="lepa-bloqueo-texto" id="lepaBloqTexto"></div>
 
@@ -425,8 +441,103 @@ function montarDomMensajeria() {
 // #endregion
 
 // #region 4. ENVÍO, RECEPCIÓN BLOQUEANTE Y BANDEJA
+function construirEquipoUnidad(cita) {
+    const set = new Set(["admin:main", "taller:jefe"]);
+    if (cita?.tecnico) {
+        const tId = `taller:${String(cita.tecnico).trim().toLowerCase()}`;
+        if (DESTINATARIOS.some(d => d.id === tId)) set.add(tId);
+    }
+    if (cita?.Asesor || cita?.asesor) {
+        set.add(detectarAsesorId(cita.Asesor || cita.asesor));
+    }
+    if (miId) set.add(miId);
+    return Array.from(set);
+}
+
+async function enviarMensajeGrupoUnidad({ participantes, texto, cita = null, unidadKeyForzada = "", esRespuestaDe = "" }) {
+    if (!dbRef || !miId) throw new Error("Sin sesión activa");
+    const uKey = unidadKeyForzada || sanitizarUnidadKey(cita);
+    const ahora = Date.now();
+    const hora = horaAhora();
+    const todos = Array.from(new Set([...(participantes || []), miId].filter(Boolean)));
+    const destinos = todos.filter(p => p !== miId);
+    const rolActual = esJefe ? "jefe" : "tecnico";
+
+    const msgRef = push(ref(dbRef, `conversaciones_unidad/${uKey}/mensajes`));
+    const msgId = msgRef.key;
+    const prevMeta = conversacionesCache[uKey]?.meta || {};
+
+    const updates = {};
+    updates[`conversaciones_unidad/${uKey}/meta`] = {
+        ...prevMeta,
+        unidadKey: uKey,
+        folio: String(cita?.Folio || cita?.folio || prevMeta.folio || ""),
+        cliente: String(cita?.Cliente || cita?.cliente || prevMeta.cliente || ""),
+        vehiculo: String(cita?.Vehiculo || cita?.vehiculo || prevMeta.vehiculo || ""),
+        placas: String(cita?.Placas || cita?.placas || prevMeta.placas || ""),
+        participantes: todos,
+        ultimoTexto: texto,
+        ultimoDe: miId,
+        ultimoDeNombre: miNombre,
+        ultimoTs: ahora,
+        ultimaHora: hora
+    };
+
+    updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = {
+        id: msgId,
+        de: miId,
+        deNombre: miNombre,
+        rol: rolActual,
+        texto,
+        ts: ahora,
+        hora,
+        esAlerta: true,
+        destinatarios: destinos,
+        leidoPor: {
+            [miId]: { nombre: miNombre, hora, ts: ahora }
+        }
+    };
+
+    const nombresDest = destinos.map(nombreCortoPorId).join(", ");
+    destinos.forEach(destId => {
+        const lRef = push(ref(dbRef, "mensajes_lepa"));
+        updates[`mensajes_lepa/${lRef.key}`] = {
+            id: lRef.key,
+            de: miId,
+            deNombre: miNombre,
+            para: destId,
+            paraNombre: nombreDestinoPorId(destId),
+            folio: String(cita?.Folio || cita?.folio || prevMeta.folio || ""),
+            vehiculo: String(cita?.Vehiculo || cita?.vehiculo || prevMeta.vehiculo || ""),
+            placas: String(cita?.Placas || cita?.placas || prevMeta.placas || ""),
+            cliente: String(cita?.Cliente || cita?.cliente || prevMeta.cliente || ""),
+            texto,
+            esRespuestaDe,
+            unidadKey: uKey,
+            conversacionMsgId: msgId,
+            esGrupoUnidad: true,
+            alertaUrgente: true,
+            tipoAlerta: "aviso_unidad_simultaneo",
+            participantes: todos,
+            participantesNombres: nombresDest,
+            estado: "pendiente",
+            ts: ahora,
+            hora,
+            atendidoTs: null,
+            respuestaTexto: ""
+        };
+    });
+
+    await update(ref(dbRef), updates);
+    return msgId;
+}
+
 async function enviarMensajeOficial({ para, texto, cita = null, esRespuestaDe = "" }) {
     if (!dbRef || !miId) throw new Error("Sin sesión activa");
+    if (para === "equipo:unidad") {
+        const equipo = construirEquipoUnidad(cita);
+        return enviarMensajeGrupoUnidad({ participantes: equipo, texto, cita, esRespuestaDe });
+    }
     const newRef = push(ref(dbRef, "mensajes_lepa"));
     const id = newRef.key;
     const payload = {
@@ -451,6 +562,49 @@ async function enviarMensajeOficial({ para, texto, cita = null, esRespuestaDe = 
     return id;
 }
 
+function renderHiloEnBloqueo(msg) {
+    const eqBox = document.getElementById("lepaBloqEquipo");
+    const hiloBox = document.getElementById("lepaBloqHilo");
+    if (!eqBox || !hiloBox) return;
+
+    const esGrupo = Boolean(msg?.esGrupoUnidad || msg?.unidadKey);
+    if (!esGrupo) {
+        eqBox.classList.add("oculto");
+        hiloBox.classList.add("oculto");
+        return;
+    }
+
+    const conv = msg.unidadKey ? conversacionesCache[msg.unidadKey] : null;
+    const parts = Array.isArray(conv?.meta?.participantes) && conv.meta.participantes.length
+        ? conv.meta.participantes
+        : (Array.isArray(msg.participantes) ? msg.participantes : []);
+
+    if (parts.length) {
+        eqBox.classList.remove("oculto");
+        eqBox.innerHTML = `<span>📡 Conversación simultánea:</span>` +
+            parts.map(p => `<span class="lepa-bloq-eq-pill">${esc(nombreCortoPorId(p))}</span>`).join("");
+    } else {
+        eqBox.classList.add("oculto");
+    }
+
+    const msgs = conv?.mensajes
+        ? Object.values(conv.mensajes).filter(Boolean).sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(-6)
+        : [];
+    if (msgs.length > 1) {
+        hiloBox.classList.remove("oculto");
+        hiloBox.innerHTML = msgs.map(m => {
+            const propio = m.de === miId;
+            return `<div class="lepa-hilo-item ${propio ? "propio" : ""}">
+                <div class="lepa-hilo-meta"><strong>${esc(m.deNombre || nombreCortoPorId(m.de))}</strong><span>${esc(m.hora || "")}</span></div>
+                <div>${esc(m.texto || "")}</div>
+            </div>`;
+        }).join("");
+        hiloBox.scrollTop = hiloBox.scrollHeight;
+    } else {
+        hiloBox.classList.add("oculto");
+    }
+}
+
 function mostrarSiguienteBloqueo() {
     const overlay = document.getElementById("modalLepaBloqueo");
     if (!overlay) return;
@@ -464,17 +618,23 @@ function mostrarSiguienteBloqueo() {
 
     const msg = colaBloqueo[0];
     mensajeBloqueoActivo = msg;
+    const esGrupo = Boolean(msg.esGrupoUnidad || msg.unidadKey);
 
-    document.getElementById("lepaBloqCola").textContent =
-        colaBloqueo.length > 1
+    document.getElementById("lepaBloqCola").textContent = esGrupo
+        ? (colaBloqueo.length > 1
+            ? `🚨 AVISO SIMULTÁNEO DE UNIDAD (${colaBloqueo.length} PENDIENTES) · EQUIPO`
+            : "🚨 AVISO SIMULTÁNEO DE UNIDAD · JEFE / TÉCNICO / ASESOR")
+        : (colaBloqueo.length > 1
             ? `MENSAJE OFICIAL DE LEPA (${colaBloqueo.length} PENDIENTES) · REQUIERE ATENCIÓN`
-            : "MENSAJE OFICIAL DE LEPA · REQUIERE ATENCIÓN";
+            : "MENSAJE OFICIAL DE LEPA · REQUIERE ATENCIÓN");
 
     document.getElementById("lepaBloqTitulo").textContent = msg.esRespuestaDe
         ? `Respuesta de ${msg.deNombre || msg.de}`
         : `Mensaje de ${msg.deNombre || msg.de}`;
 
-    document.getElementById("lepaBloqMeta").textContent = `Enviado a las ${msg.hora || "-"}`;
+    document.getElementById("lepaBloqMeta").textContent = esGrupo
+        ? `Enviado a las ${msg.hora || "-"} · Tu respuesta la verán todos en la unidad`
+        : `Enviado a las ${msg.hora || "-"}`;
 
     const vehBox = document.getElementById("lepaBloqVehiculo");
     if (msg.vehiculo || msg.placas || msg.folio) {
@@ -489,9 +649,16 @@ function mostrarSiguienteBloqueo() {
         vehBox.classList.add("oculto");
     }
 
+    renderHiloEnBloqueo(msg);
+
     document.getElementById("lepaBloqTexto").textContent = msg.texto || "";
     document.getElementById("lepaBloqRespInput").value = "";
     document.getElementById("lepaBloqVozEstado").textContent = "";
+
+    const btnRes = document.getElementById("btnLepaResponder");
+    if (btnRes) {
+        btnRes.textContent = esGrupo ? "Responder a Todo el Equipo" : "Enviar Respuesta y Cerrar";
+    }
 
     overlay.classList.add("abierto");
 
@@ -519,32 +686,59 @@ async function atenderMensajeActivo(conRespuesta) {
     btnRes.disabled = true;
 
     try {
-        await update(ref(dbRef, `mensajes_lepa/${msg.id}`), {
-            estado: "atendido",
-            atendidoTs: Date.now(),
-            atendidoHora: horaAhora(),
-            respuestaTexto: conRespuesta ? respTexto : "Enterado / Atendido"
-        });
+        const ahora = Date.now();
+        const hora = horaAhora();
+        const updatesAtender = {
+            [`mensajes_lepa/${msg.id}/estado`]: "atendido",
+            [`mensajes_lepa/${msg.id}/atendidoTs`]: ahora,
+            [`mensajes_lepa/${msg.id}/atendidoHora`]: hora,
+            [`mensajes_lepa/${msg.id}/respuestaTexto`]: conRespuesta ? respTexto : "Enterado / Atendido"
+        };
 
-        // Si respondió con texto, disparar aviso oficial de vuelta al remitente original
-        if (conRespuesta && respTexto && msg.de && msg.de !== miId) {
-            await enviarMensajeOficial({
-                para: msg.de,
-                texto: respTexto,
-                cita: {
-                    Folio: msg.folio,
-                    Vehiculo: msg.vehiculo,
-                    Placas: msg.placas,
-                    Cliente: msg.cliente
-                },
-                esRespuestaDe: msg.id
-            });
+        // Registrar palomita de lectura en la conversación simultánea de la unidad
+        if (msg.unidadKey && msg.conversacionMsgId) {
+            updatesAtender[`conversaciones_unidad/${msg.unidadKey}/mensajes/${msg.conversacionMsgId}/leidoPor/${miId}`] = {
+                nombre: miNombre,
+                hora,
+                ts: ahora
+            };
+        }
+        await update(ref(dbRef), updatesAtender);
+
+        // Si respondió con texto: si es conversación simultánea, avisar a TODOS los participantes; si no, devolver al remitente
+        if (conRespuesta && respTexto) {
+            const esGrupo = Boolean(msg.esGrupoUnidad || msg.unidadKey);
+            if (esGrupo && msg.unidadKey) {
+                const convParts = conversacionesCache[msg.unidadKey]?.meta?.participantes;
+                const participantes = Array.isArray(convParts) && convParts.length
+                    ? convParts
+                    : (Array.isArray(msg.participantes) && msg.participantes.length ? msg.participantes : [msg.de, "admin:main", "taller:jefe"]);
+                await enviarMensajeGrupoUnidad({
+                    participantes,
+                    texto: respTexto,
+                    cita: { Folio: msg.folio, Vehiculo: msg.vehiculo, Placas: msg.placas, Cliente: msg.cliente },
+                    unidadKeyForzada: msg.unidadKey,
+                    esRespuestaDe: msg.id
+                });
+            } else if (msg.de && msg.de !== miId) {
+                await enviarMensajeOficial({
+                    para: msg.de,
+                    texto: respTexto,
+                    cita: {
+                        Folio: msg.folio,
+                        Vehiculo: msg.vehiculo,
+                        Placas: msg.placas,
+                        Cliente: msg.cliente
+                    },
+                    esRespuestaDe: msg.id
+                });
+            }
         }
 
         colaBloqueo = colaBloqueo.filter(m => m.id !== msg.id);
         mostrarSiguienteBloqueo();
         if (typeof onToastCb === "function") {
-            onToastCb(conRespuesta ? "Respuesta oficial enviada." : "Mensaje marcado como atendido.", "ok");
+            onToastCb(conRespuesta ? "Respuesta oficial enviada al equipo." : "Mensaje marcado como atendido.", "ok");
         }
     } catch (err) {
         console.error("Error atendiendo mensaje:", err);
@@ -575,10 +769,11 @@ function renderizarBandeja() {
         const estTxt = m.estado === "atendido"
             ? `Atendido ${m.atendidoHora || ""}${m.respuestaTexto ? ` · "${m.respuestaTexto}"` : ""}`
             : "Pendiente de leer";
+        const tagGrupo = m.esGrupoUnidad ? `<span class="status-pill" style="margin-left:4px; background:#e8f0fe; color:#1d4ed8;">📡 Equipo</span>` : "";
         return `
             <div class="lepa-bandeja-item ${enviadoPorMi ? "propio" : "recibido"}">
                 <div class="lepa-bandeja-top">
-                    <span>${enviadoPorMi ? `Para: <strong>${esc(m.paraNombre || m.para)}</strong>` : `De: <strong>${esc(m.deNombre || m.de)}</strong>`}</span>
+                    <span>${enviadoPorMi ? `Para: <strong>${esc(m.paraNombre || m.para)}</strong>` : `De: <strong>${esc(m.deNombre || m.de)}</strong>`}${tagGrupo}</span>
                     <span class="kpi-sub-txt">${esc(m.hora || "")}</span>
                 </div>
                 ${(m.vehiculo || m.placas) ? `<div class="kpi-sub-txt">${esc(m.vehiculo)} · ${esc(m.placas)} ${m.folio ? `· Fol ${esc(m.folio)}` : ""}</div>` : ""}
@@ -597,7 +792,10 @@ export function abrirModalMensajeLepa(cita = null) {
 
     const sel = document.getElementById("lepaEnvDestino");
     const opciones = DESTINATARIOS.filter(d => d.id !== miId);
-    sel.innerHTML = opciones.map(d => `<option value="${d.id}">${esc(d.nombre)}</option>`).join("");
+    const optEquipo = cita
+        ? `<option value="equipo:unidad">📡 Todo el equipo de esta unidad (Gerencia · Jefe · Técnico · Asesor)</option>`
+        : "";
+    sel.innerHTML = optEquipo + opciones.map(d => `<option value="${d.id}">${esc(d.nombre)}</option>`).join("");
 
     // Pre-seleccionar destinatario inteligente según el vehículo
     if (cita) {
@@ -637,14 +835,14 @@ export function abrirGuiaFasePrueba(forzar = false) {
 
     const pasos = esJefe
         ? [
-            { num: "1", tit: "Mensajería Oficial con Asesores y Técnicos", txt: "En cualquier unidad (Recepción o Bahías) toca 'Mensaje' para enviar un aviso oficial al Asesor del carro (Jared / Eugenia) o directo al Técnico." },
-            { num: "2", tit: "Ventana bloqueante garantizada", txt: "Cuando te envíen un mensaje desde Prepiking o Bahía, aparecerá una ventana grande al centro con sonido suave hasta que la atiendas o respondas." },
+            { num: "1", tit: "Mensajería Oficial y Avisos Simultáneos", txt: "En cualquier unidad toca 'Mensaje' para avisar al Asesor, al Técnico o a todo el equipo simultáneamente (incluyendo Gerencia KPI)." },
+            { num: "2", tit: "Ventana bloqueante garantizada", txt: "Cuando te envíen un mensaje o aviso simultáneo de unidad, aparecerá una ventana grande al centro con sonido suave y el historial en vivo del vehículo." },
             { num: "3", tit: "Dictado por Voz + Historial", txt: "Usa el botón de micrófono para dictar sin escribir y revisa todo el historial desde el botón de Mensajes o desde mi panel." }
         ]
         : [
-            { num: "1", tit: "Avisa al Asesor sin salir de bahía", txt: "En el carro que estás trabajando (o por aceptar) toca 'Mensaje al Asesor'. Al asesor le saldrá una ventana grande en su pantalla hasta que lo lea y te responda." },
+            { num: "1", tit: "Avisa al Asesor o al Equipo sin salir de bahía", txt: "En el carro que estás trabajando toca 'Mensaje'. Cuando Gerencia, Jefe de Taller o Asesor manden un aviso simultáneo, te saldrá alerta en pantalla y tu respuesta la verán todos." },
             { num: "2", tit: "Dictado por Voz (manos libres)", txt: "Toca el botón 'Dictar por voz' 🎤 y habla claro: lo que digas se convierte en texto automáticamente para que no tengas que teclear con las manos sucias." },
-            { num: "3", tit: "Respuestas rápidas y Mi Pago Semanal", txt: "Cuando el asesor o Jefe de Taller te escriba, puedes responder con 1 toque o con voz. Además revisa tu pago semanal y reta al equipo en Juegos con Lepa." }
+            { num: "3", tit: "Respuestas rápidas y Mi Pago Semanal", txt: "Cuando te escriban, responde con 1 toque o con voz. Además revisa tu pago semanal y reta al equipo en Juegos con Lepa." }
         ];
 
     document.getElementById("lepaGuiaContenido").innerHTML = pasos.map(p => `
@@ -669,6 +867,13 @@ export function iniciarMensajeriaLepa({ db, userRole, userName, esJefeTaller, on
     onToastCb = onToast;
 
     montarDomMensajeria();
+
+    unsubConversaciones = onValue(ref(dbRef, "conversaciones_unidad"), (snap) => {
+        conversacionesCache = snap.val() || {};
+        if (mensajeBloqueoActivo && mensajeBloqueoActivo.unidadKey) {
+            renderHiloEnBloqueo(mensajeBloqueoActivo);
+        }
+    }, (err) => console.error("Error escuchando conversaciones_unidad:", err));
 
     unsubMensajes = onValue(ref(dbRef, "mensajes_lepa"), (snap) => {
         const raw = snap.val() || {};
@@ -701,7 +906,12 @@ export function detenerMensajeriaLepa() {
         try { unsubMensajes(); } catch { /* noop */ }
         unsubMensajes = null;
     }
+    if (unsubConversaciones) {
+        try { unsubConversaciones(); } catch { /* noop */ }
+        unsubConversaciones = null;
+    }
     mensajesCache = [];
+    conversacionesCache = {};
     colaBloqueo = [];
     mensajeBloqueoActivo = null;
     miId = "";

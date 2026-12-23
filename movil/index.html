@@ -59,6 +59,19 @@
     <!-- #region APP SHELL -->
     <div id="appShell" class="app-shell oculto">
 
+        <!-- NOTIFICACIÓN PUSH IN-APP (RESPUESTAS Y ALERTAS EN VIVO) -->
+        <button type="button" id="mPushBanner" class="m-push-banner" aria-live="polite">
+            <span class="m-push-ico">📡</span>
+            <div class="m-push-body">
+                <div class="m-push-top">
+                    <strong id="mPushTitle">Respuesta del equipo</strong>
+                    <span class="m-push-pill">EN VIVO</span>
+                </div>
+                <div class="m-push-sub" id="mPushSub">Unidad en taller</div>
+                <div class="m-push-text" id="mPushText">Toca para abrir conversación</div>
+            </div>
+        </button>
+
         <!-- BARRA SUPERIOR FIJA -->
         <header class="m-header">
             <div class="m-header-top">
@@ -70,6 +83,10 @@
                     </div>
                 </div>
                 <div class="m-header-actions">
+                    <button type="button" class="m-icon-btn m-icon-btn-chat" id="btnHeaderChat" title="Aviso simultáneo / Chat por unidad" aria-label="Aviso simultáneo">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>
+                        <span class="hdr-badge oculto" id="hdrChatBadge">0</span>
+                    </button>
                     <button type="button" class="m-icon-btn" id="btnRefresh" title="Actualizar datos" aria-label="Actualizar">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
                     </button>
@@ -100,8 +117,14 @@
             <div id="subTabsBar" class="subtabs-bar oculto" role="tablist"></div>
         </header>
 
+        <!-- INDICADOR PULL-TO-REFRESH NATIVO -->
+        <div id="ptrIndicator" class="ptr-indicator" aria-hidden="true">
+            <span class="ptr-spinner"></span>
+            <span id="ptrText">Desliza para actualizar</span>
+        </div>
+
         <!-- CONTENIDO PRINCIPAL -->
-        <main class="m-main">
+        <main class="m-main" id="mMainContent">
 
             <!-- ==================== 1. INICIO (PULSO 30 DÍAS) ==================== -->
             <section id="view-inicio" class="m-view activa">
@@ -412,10 +435,22 @@
 
                 <!-- 3A. CITAS Y RETENCIÓN -->
                 <div id="sub-cit-citas" class="sub-view activa">
-                    <div class="chip-scroll" id="citasFiltroTipo">
-                        <button type="button" class="chip activa" data-tipo="todos">Todas</button>
-                        <button type="button" class="chip" data-tipo="mantenimiento">Solo Mant.</button>
-                        <button type="button" class="chip" data-tipo="diagrep">Diag. y Rep.</button>
+                    <div class="seg-control seg-3" id="citasFiltroTipo" role="tablist" aria-label="Filtrar tipo de cita">
+                        <button type="button" class="seg-btn activa" data-tipo="todos">
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                            <span>Todas</span>
+                            <em class="seg-cnt" id="cntCitTodos">0</em>
+                        </button>
+                        <button type="button" class="seg-btn" data-tipo="mantenimiento">
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                            <span>Mant.</span>
+                            <em class="seg-cnt" id="cntCitMant">0</em>
+                        </button>
+                        <button type="button" class="seg-btn" data-tipo="diagrep">
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/></svg>
+                            <span>Diag/Rep</span>
+                            <em class="seg-cnt" id="cntCitDr">0</em>
+                        </button>
                     </div>
 
                     <div class="kpi-grid-2">
@@ -452,13 +487,50 @@
 
                 <!-- 3B. PREPIKING EN VIVO -->
                 <div id="sub-cit-prepiking" class="sub-view">
-                    <div class="chip-scroll" id="prepMobFiltro">
-                        <button type="button" class="chip activa" data-prepf="hoy">Hoy</button>
-                        <button type="button" class="chip" data-prepf="manana">Próximo día</button>
-                        <button type="button" class="chip" data-prepf="mes">Mes</button>
-                        <button type="button" class="chip" data-prepf="noshow">No Show</button>
+                    <div class="prep-filter-grid" id="prepMobFiltro" role="tablist" aria-label="Periodo Prepiking">
+                        <button type="button" class="prep-fbtn activa" data-prepf="hoy">
+                            <span class="prep-fbtn-top">
+                                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+                                <strong id="cntPrepHoy">0</strong>
+                            </span>
+                            <span class="prep-fbtn-lbl">Hoy</span>
+                        </button>
+                        <button type="button" class="prep-fbtn" data-prepf="manana">
+                            <span class="prep-fbtn-top">
+                                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><path d="M9 14l2 2 4-4"/></svg>
+                                <strong id="cntPrepMan">0</strong>
+                            </span>
+                            <span class="prep-fbtn-lbl">Próx. día</span>
+                        </button>
+                        <button type="button" class="prep-fbtn" data-prepf="mes">
+                            <span class="prep-fbtn-top">
+                                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="22"/></svg>
+                                <strong id="cntPrepMes">0</strong>
+                            </span>
+                            <span class="prep-fbtn-lbl">Mes</span>
+                        </button>
+                        <button type="button" class="prep-fbtn prep-fbtn-err" data-prepf="noshow">
+                            <span class="prep-fbtn-top">
+                                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                                <strong id="cntPrepNs">0</strong>
+                            </span>
+                            <span class="prep-fbtn-lbl">No Show</span>
+                        </button>
                     </div>
-                    <input type="search" id="prepMobBuscar" class="m-search-inp" placeholder="Buscar cliente, placas, folio o asesor…">
+
+                    <div class="ref-filter-pills" id="prepRefFiltro" role="group" aria-label="Estado de Refacciones">
+                        <button type="button" class="ref-pill activa" data-reff="all">Todas</button>
+                        <button type="button" class="ref-pill ref-ok" data-reff="ok">✅ Ref. OK <em id="cntRefOk">0</em></button>
+                        <button type="button" class="ref-pill ref-err" data-reff="rechazada">❌ Rechaz. <em id="cntRefRech">0</em></button>
+                        <button type="button" class="ref-pill ref-warn" data-reff="pendiente">⏳ Pend. <em id="cntRefPend">0</em></button>
+                    </div>
+
+                    <div class="m-search-wrap">
+                        <svg class="m-search-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <input type="search" id="prepMobBuscar" class="m-search-inp" placeholder="Buscar cliente, placas, folio o asesor…">
+                        <button type="button" id="prepMobBuscarClear" class="m-search-clear oculto" aria-label="Limpiar búsqueda">✕</button>
+                    </div>
+
                     <div class="metric-row-3" style="margin-bottom:10px;">
                         <div class="metric-mini"><span>Total</span><strong id="mPrepTot">0</strong></div>
                         <div class="metric-mini"><span>Asistieron</span><strong id="mPrepAsis" class="txt-ok">0</strong></div>
@@ -622,8 +694,15 @@
 
         </main>
 
-        <!-- BARRA DE NAVEGACIÓN INFERIOR (5 PESTAÑAS) -->
-        <nav class="bottom-nav" aria-label="Navegación principal">
+        <!-- BOTÓN FLOTANTE DE AVISO SIMULTÁNEO POR UNIDAD -->
+        <button type="button" id="btnFabChat" class="m-fab-chat" title="Aviso simultáneo sobre unidades" aria-label="Aviso simultáneo sobre unidades">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+            <span class="fab-badge oculto" id="fabChatBadge">0</span>
+        </button>
+
+        <!-- BARRA DE NAVEGACIÓN INFERIOR (5 PESTAÑAS CON INDICADOR DESLIZABLE) -->
+        <nav class="bottom-nav" id="bottomNav" aria-label="Navegación principal">
+            <div class="nav-active-pill" id="navActivePill" aria-hidden="true"></div>
             <button type="button" class="nav-item activa" data-view="inicio">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 0 0 1 1h3m10-11l2 2m-2-2v10a1 1 0 0 1-1 1h-3m-6 0a1 1 0 0 0 1-1v-4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1m-6 0h6"/></svg>
                 <span>Inicio</span>
@@ -653,7 +732,7 @@
 
     <!-- #region BOTTOM SHEET DETALLE -->
     <div id="sheetBackdrop" class="sheet-backdrop oculto" role="dialog" aria-modal="true">
-        <div class="sheet-panel">
+        <div class="sheet-panel" id="sheetPanel">
             <div class="sheet-handle"></div>
             <div class="sheet-head">
                 <div>
@@ -663,6 +742,72 @@
                 <button type="button" class="sheet-close" id="btnCloseSheet" aria-label="Cerrar">✕</button>
             </div>
             <div id="sheetBody" class="sheet-body"></div>
+            <div id="sheetFooter" class="sheet-footer oculto"></div>
+        </div>
+    </div>
+    <!-- #endregion -->
+
+    <!-- #region HUB DE AVISOS SIMULTÁNEOS Y CARROS EN TALLER -->
+    <div id="hubChatBackdrop" class="sheet-backdrop oculto" role="dialog" aria-modal="true" aria-labelledby="hubChatTitle">
+        <div class="sheet-panel sheet-panel-tall">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+                <div>
+                    <h3 id="hubChatTitle">📡 Avisos y Conversaciones</h3>
+                    <div class="sheet-sub">Selecciona un carro para hablar al mismo tiempo con Jefe, Técnico y Asesor</div>
+                </div>
+                <button type="button" class="sheet-close" id="btnCloseHubChat" aria-label="Cerrar">✕</button>
+            </div>
+            <div class="seg-control seg-2" id="hubChatTabs" style="margin-bottom:10px;">
+                <button type="button" class="seg-btn activa" data-hubtab="activos">🔧 Carros en Taller</button>
+                <button type="button" class="seg-btn" data-hubtab="hilos">💬 Conversaciones</button>
+            </div>
+            <div class="m-search-wrap">
+                <svg class="m-search-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="search" id="hubChatBuscar" class="m-search-inp" placeholder="Buscar carro, placas, cliente o técnico…">
+            </div>
+            <div id="hubChatLista" class="card-list" style="margin-bottom:0;"></div>
+        </div>
+    </div>
+    <!-- #endregion -->
+
+    <!-- #region CHAT / AVISO SIMULTÁNEO POR UNIDAD -->
+    <div id="chatSheetBackdrop" class="sheet-backdrop oculto" role="dialog" aria-modal="true" aria-labelledby="chatSheetTitle">
+        <div class="sheet-panel sheet-panel-chat">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head" style="margin-bottom:8px;">
+                <div style="min-width:0;">
+                    <h3 id="chatSheetTitle">Unidad</h3>
+                    <div id="chatSheetSub" class="sheet-sub"></div>
+                </div>
+                <button type="button" class="sheet-close" id="btnCloseChatSheet" aria-label="Cerrar">✕</button>
+            </div>
+
+            <div class="chat-dest-box">
+                <div class="chat-dest-head">
+                    <span class="chat-dest-lbl">DESTINATARIOS SIMULTÁNEOS</span>
+                    <label class="chat-alert-switch" title="El técnico y Jefe de Taller recibirán ventana de alerta en pantalla">
+                        <input type="checkbox" id="chatAlertaToggle" checked>
+                        <span>🚨 Alerta Técnico</span>
+                    </label>
+                </div>
+                <div id="chatDestChips" class="dest-chips-wrap"></div>
+                <div id="chatDestResumen" class="chat-dest-resumen"></div>
+            </div>
+
+            <div id="chatThreadList" class="chat-thread-list"></div>
+
+            <div id="chatQuickChips" class="chat-quick-scroll"></div>
+
+            <form id="formChatUnidad" class="chat-compose" autocomplete="off">
+                <button type="button" id="btnVozChatUnidad" class="chat-voz-btn" title="Dictar por voz" aria-label="Dictar por voz">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                </button>
+                <input type="text" id="chatMsgInput" class="chat-input" placeholder="Escribe o dicta aviso simultáneo…" maxlength="450">
+                <button type="submit" id="btnEnviarChatUnidad" class="chat-send-btn" aria-label="Enviar aviso">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                </button>
+            </form>
         </div>
     </div>
     <!-- #endregion -->
@@ -670,6 +815,7 @@
     <div id="mToast" class="m-toast" role="status" aria-live="polite"></div>
 
     <script src="./app.js" defer></script>
+    <script src="./mod_comunicacion.js" defer></script>
     <script src="./mod_operativo.js" defer></script>
     <script src="./mod_taller_calidad.js" defer></script>
 </body>

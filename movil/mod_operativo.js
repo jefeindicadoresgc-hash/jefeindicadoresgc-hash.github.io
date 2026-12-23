@@ -441,12 +441,29 @@
             const techNom = u.tecnico ? String(u.tecnico).charAt(0).toUpperCase() + String(u.tecnico).slice(1).toLowerCase() : '';
             const pausaTag = u.estado_taller === 'pausado' ? ` · ⏸ ${u.pausa_motivo || 'Pausado'}` : (u.estado_taller === 'confirmado' ? ' · 🔧 En bahía' : '');
             const vozCom = String(u.ultimo_comentario_tecnico || '').trim();
-            return `<button type="button" class="unit-card ${sev}" data-sl-idx="${idx}">
-                <div class="unit-top"><span class="unit-title">${M.esc(u.cliente)}</span><span class="unit-tag ${sev}">${u._dias} ${u._dias === 1 ? 'día' : 'días'}</span></div>
-                <div class="unit-sub">${M.esc(M.modeloCorto(u.vehiculo))} · ${M.esc(u.placas)} · ${M.esc(techNom ? `${techNom}${pausaTag}` : u.asesor)}</div>
-                <div class="unit-desc">${M.esc(vozCom ? `🎙️ ${vozCom}` : u.servicio)}</div>
-            </button>`;
+            const uKey = M.construirUnidadKey ? M.construirUnidadKey(u) : '';
+            const stChat = M.obtenerConteoConversacion ? M.obtenerConteoConversacion(uKey) : { total: 0, noLeidos: 0 };
+            const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(u) : '📡 Aviso Equipo';
+            return `<div class="unit-card unit-card-wrap ${sev}">
+                <button type="button" class="unit-card-main" data-sl-idx="${idx}">
+                    <div class="unit-top"><span class="unit-title">${M.esc(u.cliente)}</span><span class="unit-tag ${sev}">${u._dias} ${u._dias === 1 ? 'día' : 'días'}</span></div>
+                    <div class="unit-sub">${M.esc(M.modeloCorto(u.vehiculo))} · ${M.esc(u.placas)} · ${M.esc(techNom ? `${techNom}${pausaTag}` : u.asesor)}</div>
+                    <div class="unit-desc">${M.esc(vozCom ? `🎙️ ${vozCom}` : u.servicio)}</div>
+                </button>
+                <div class="unit-footer-actions">
+                    <button type="button" class="btn-unit-chat ${stChat.noLeidos > 0 ? 'has-unread' : ''}" data-sl-chat="${idx}">${M.esc(chatLbl)}</button>
+                    <button type="button" class="btn-unit-det" data-sl-idx="${idx}">Ver detalle ›</button>
+                </div>
+            </div>`;
         }).join('');
+
+        cont.querySelectorAll('[data-sl-chat]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const u = list[parseInt(btn.dataset.slChat, 10)];
+                if (u) M.abrirChatUnidad?.(u);
+            });
+        });
 
         cont.querySelectorAll('[data-sl-idx]').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -469,7 +486,11 @@
                         { label: 'A qué llegó (Servicio)', value: u.servicio },
                         { label: '🎙️ Reporte y Bitácora Técnica', value: bitTxt },
                         { label: 'Comentarios Asesor / Seguimiento', value: u.comentarios || u.observaciones || u.comentario || '' }
-                    ]
+                    ],
+                    action: {
+                        label: '📡 Enviar Aviso Simultáneo (Jefe · Técnico · Asesor)',
+                        onClick: () => M.abrirChatUnidad?.(u)
+                    }
                 });
             });
         });
@@ -477,7 +498,14 @@
 
     function renderCitas() {
         const M = getM();
-        const c = calcularCitas(M.state.filtroCitasTipo);
+        const cAll = calcularCitas('todos');
+        const cMant = calcularCitas('mantenimiento');
+        const cDr = calcularCitas('diagrep');
+        M.setTxt('cntCitTodos', String(cAll.totalCitas));
+        M.setTxt('cntCitMant', String(cMant.totalCitas));
+        M.setTxt('cntCitDr', String(cDr.totalCitas));
+
+        const c = M.state.filtroCitasTipo === 'mantenimiento' ? cMant : (M.state.filtroCitasTipo === 'diagrep' ? cDr : cAll);
         const r = M.calcularRentabilidad();
         const mantFact = obtenerTotalServiciosAsesores();
         const diasHab = Math.max(1, M.parseNum(r.retCfg.diasLV) + M.parseNum(r.retCfg.diasSab) * 0.5);
@@ -534,7 +562,7 @@
                     ]
                 },
                 options: {
-                    responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
+                    responsive: true, maintainAspectRatio: false, animation: { duration: 240 },
                     plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
                     scales: {
                         x: { ticks: { font: { size: 9 } }, grid: { display: false } },
@@ -548,13 +576,30 @@
     // #endregion
 
     // #region 4. PREPIKING EN VIVO
+    function horaAMinutos(hStr) {
+        const m = String(hStr || '').match(/(\d{1,2}):(\d{2})/);
+        if (!m) return 9999;
+        return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    }
+
+    function obtenerEstadoRefPrepiking(c) {
+        const raw = String(c?.refacciones_prepiking?.estatus || c?.estado_refacciones || c?.estatus_refacciones || '').toLowerCase().trim();
+        if (raw.includes('rechaz')) return 'rechazada';
+        if (raw.includes('confirm') || raw === 'ok') return 'ok';
+        return 'pendiente';
+    }
+
     function renderPrepiking() {
         const M = getM();
         const hoy = M.hoyDate();
         const hoyInt = M.dateToInt(hoy);
         const mesNum = parseInt(M.state.mes, 10), anioNum = parseInt(M.state.anio, 10);
-        const q = (M.$('prepMobBuscar')?.value || '').trim().toLowerCase();
+        const inpBuscar = M.$('prepMobBuscar');
+        const q = (inpBuscar?.value || '').trim().toLowerCase();
+        M.$('prepMobBuscarClear')?.classList.toggle('oculto', !q);
+
         const modo = M.state.filtroPrep;
+        const modoRef = M.state.filtroPrepRef || 'all';
 
         // Buscar próxima fecha hábil con citas futuras
         const futuras = [];
@@ -563,22 +608,36 @@
             const d = M.parseFecha(c.Fecha, anioNum);
             const fInt = M.dateToInt(d);
             if (fInt > hoyInt) futuras.push(fInt);
-            return { key: k, ...c, _d: d, _fInt: fInt };
+            return { key: k, ...c, _d: d, _fInt: fInt, _refEstado: obtenerEstadoRefPrepiking(c) };
         }).filter(Boolean);
 
         const proxInt = futuras.length ? Math.min(...futuras) : hoyInt + 1;
 
-        const filt = all.filter(c => {
-            if (modo === 'hoy' && c._fInt !== hoyInt) return false;
-            if (modo === 'manana' && c._fInt !== proxInt) return false;
-            if (modo === 'mes' && (!c._d || (c._d.getMonth() + 1) !== mesNum || c._d.getFullYear() !== anioNum)) return false;
-            if (modo === 'noshow' && (!M.esNoShow(c) || !c._d || (c._d.getMonth() + 1) !== mesNum || c._d.getFullYear() !== anioNum)) return false;
+        // Contadores en vivo para los 4 botones principales
+        const cHoy = all.filter(c => c._fInt === hoyInt);
+        const cMan = all.filter(c => c._fInt === proxInt);
+        const cMes = all.filter(c => c._d && (c._d.getMonth() + 1) === mesNum && c._d.getFullYear() === anioNum);
+        const cNs = cMes.filter(c => M.esNoShow(c));
+        M.setTxt('cntPrepHoy', String(cHoy.length));
+        M.setTxt('cntPrepMan', String(cMan.length));
+        M.setTxt('cntPrepMes', String(cMes.length));
+        M.setTxt('cntPrepNs', String(cNs.length));
+
+        const baseModo = modo === 'hoy' ? cHoy : (modo === 'manana' ? cMan : (modo === 'noshow' ? cNs : cMes));
+
+        // Contadores en vivo de Refacciones para el periodo activo
+        M.setTxt('cntRefOk', String(baseModo.filter(c => c._refEstado === 'ok').length));
+        M.setTxt('cntRefRech', String(baseModo.filter(c => c._refEstado === 'rechazada').length));
+        M.setTxt('cntRefPend', String(baseModo.filter(c => c._refEstado === 'pendiente').length));
+
+        const filt = baseModo.filter(c => {
+            if (modoRef !== 'all' && c._refEstado !== modoRef) return false;
             if (q) {
-                const hay = `${c.Cliente || ''} ${c.Placas || ''} ${c.Folio || ''} ${c.Asesor || ''} ${c.Vehiculo || ''} ${c.Servicio || ''}`.toLowerCase();
+                const hay = `${c.Cliente || ''} ${c.Placas || ''} ${c.Folio || ''} ${c.Asesor || ''} ${c.Vehiculo || ''} ${c.Servicio || ''} ${c.tecnico || ''}`.toLowerCase();
                 if (!hay.includes(q)) return false;
             }
             return true;
-        }).sort((a, b) => (b._fInt - a._fInt) || String(a.Hora || '').localeCompare(String(b.Hora || '')));
+        }).sort((a, b) => (b._fInt - a._fInt) || (horaAMinutos(a.Hora) - horaAMinutos(b.Hora)));
 
         const asis = filt.filter(c => M.esRecibidoCita(c)).length;
         const ns = filt.filter(c => M.esNoShow(c)).length;
@@ -594,21 +653,41 @@
         }
         cont.innerHTML = filt.slice(0, 50).map((c, idx) => {
             const isNs = M.esNoShow(c), isRec = M.esRecibidoCita(c);
-            const sev = isNs ? 'err' : (isRec ? 'ok' : 'info');
+            const sev = isNs ? 'err' : (c._refEstado === 'rechazada' ? 'err' : (isRec ? 'ok' : 'info'));
             const tag = isNs ? 'NO SHOW' : (isRec ? 'ASISTIÓ' : (c.Hora || 'PEND.'));
-            const refEst = String(c.estado_refacciones || c.estatus_refacciones || '').toUpperCase();
-            const refTxt = refEst.includes('RECHAZ') ? ' · ❌ Ref. Rechazada' : (refEst.includes('CONFIRM') ? ' · ✅ Ref. OK' : '');
-            return `<button type="button" class="unit-card ${sev}" data-prep-idx="${idx}">
-                <div class="unit-top"><span class="unit-title">${M.esc(c.Cliente || 'Cliente')}</span><span class="unit-tag ${sev}">${M.esc(tag)}</span></div>
-                <div class="unit-sub">${M.esc(c.Fecha || '')} ${M.esc(c.Hora || '')} · ${M.esc(M.modeloCorto(c.Vehiculo))} (${M.esc(c.Placas || 'S/P')}) · ${M.esc(M.normAsesor(c.Asesor))}${M.esc(refTxt)}</div>
-                <div class="unit-desc">${M.esc(c.Servicio || 'Sin servicio')}</div>
-            </button>`;
+            const refTxt = c._refEstado === 'rechazada' ? ' · ❌ Ref. Rechazada' : (c._refEstado === 'ok' ? ' · ✅ Ref. OK' : ' · ⏳ Ref. Pend.');
+            const techNom = c.tecnico ? ` · 🔧 ${String(c.tecnico).charAt(0).toUpperCase() + String(c.tecnico).slice(1).toLowerCase()}` : '';
+            const uKey = M.construirUnidadKey ? M.construirUnidadKey(c) : '';
+            const stChat = M.obtenerConteoConversacion ? M.obtenerConteoConversacion(uKey) : { total: 0, noLeidos: 0 };
+            const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(c) : '📡 Aviso Equipo';
+            return `<div class="unit-card unit-card-wrap ${sev}">
+                <button type="button" class="unit-card-main" data-prep-idx="${idx}">
+                    <div class="unit-top"><span class="unit-title">${M.esc(c.Cliente || 'Cliente')}</span><span class="unit-tag ${sev}">${M.esc(tag)}</span></div>
+                    <div class="unit-sub">${M.esc(c.Fecha || '')} ${M.esc(c.Hora || '')} · ${M.esc(M.modeloCorto(c.Vehiculo))} (${M.esc(c.Placas || 'S/P')}) · ${M.esc(M.normAsesor(c.Asesor))}${M.esc(techNom)}${M.esc(refTxt)}</div>
+                    <div class="unit-desc">${M.esc(c.Servicio || 'Sin servicio')}</div>
+                </button>
+                <div class="unit-footer-actions">
+                    <button type="button" class="btn-unit-chat ${stChat.noLeidos > 0 ? 'has-unread' : ''}" data-prep-chat="${idx}">${M.esc(chatLbl)}</button>
+                    <button type="button" class="btn-unit-det" data-prep-idx="${idx}">Ver detalle ›</button>
+                </div>
+            </div>`;
         }).join('');
+
+        cont.querySelectorAll('[data-prep-chat]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const c = filt[parseInt(btn.dataset.prepChat, 10)];
+                if (c) M.abrirChatUnidad?.(c);
+            });
+        });
 
         cont.querySelectorAll('[data-prep-idx]').forEach(btn => {
             btn.addEventListener('click', () => {
                 const c = filt[parseInt(btn.dataset.prepIdx, 10)];
                 if (!c) return;
+                const refObj = c.refacciones_prepiking || {};
+                const refLabel = c._refEstado === 'ok' ? '✅ Confirmada' : (c._refEstado === 'rechazada' ? '❌ Rechazada' : '⏳ Pendiente');
+                const refDet = [refObj.motivo, refObj.comentario].filter(Boolean).join(' · ');
                 M.openSheet({
                     title: c.Cliente || 'Cita Prepiking',
                     sub: `${c.Fecha || ''} ${c.Hora || ''} · Folio ${c.Folio || c.key}`,
@@ -616,12 +695,17 @@
                         { label: 'Vehículo', value: c.Vehiculo || '—' },
                         { label: 'Placas / VIN', value: `${c.Placas || 'S/P'} ${c.VIN || c.Serie ? '· ' + (c.VIN || c.Serie) : ''}` },
                         { label: 'Asesor', value: M.normAsesor(c.Asesor) },
-                        { label: 'Refacciones', value: c.estado_refacciones || c.estatus_refacciones || 'Sin confirmar' }
+                        { label: 'Refacciones', value: refLabel }
                     ],
                     blocks: [
                         { label: 'Servicio', value: c.Servicio || '—' },
+                        { label: 'Detalle Refacciones', value: refDet },
                         { label: 'Motivo / Comentarios', value: c.motivo || c.comentarios || c.observaciones || '' }
-                    ]
+                    ],
+                    action: {
+                        label: '📡 Enviar Aviso Simultáneo (Jefe · Técnico · Asesor)',
+                        onClick: () => M.abrirChatUnidad?.(c)
+                    }
                 });
             });
         });
@@ -742,18 +826,33 @@
         const M = getM();
         if (!M) return;
 
-        document.querySelectorAll('#citasFiltroTipo .chip').forEach(ch => ch.addEventListener('click', () => {
-            document.querySelectorAll('#citasFiltroTipo .chip').forEach(x => x.classList.remove('activa'));
+        document.querySelectorAll('#citasFiltroTipo .seg-btn').forEach(ch => ch.addEventListener('click', () => {
+            M.haptic?.(8);
+            document.querySelectorAll('#citasFiltroTipo .seg-btn').forEach(x => x.classList.remove('activa'));
             ch.classList.add('activa'); M.state.filtroCitasTipo = ch.dataset.tipo; renderCitas();
         }));
 
-        document.querySelectorAll('#prepMobFiltro .chip').forEach(ch => ch.addEventListener('click', () => {
-            document.querySelectorAll('#prepMobFiltro .chip').forEach(x => x.classList.remove('activa'));
+        document.querySelectorAll('#prepMobFiltro .prep-fbtn').forEach(ch => ch.addEventListener('click', () => {
+            M.haptic?.(8);
+            document.querySelectorAll('#prepMobFiltro .prep-fbtn').forEach(x => x.classList.remove('activa'));
             ch.classList.add('activa'); M.state.filtroPrep = ch.dataset.prepf; renderPrepiking();
         }));
+
+        document.querySelectorAll('#prepRefFiltro .ref-pill').forEach(ch => ch.addEventListener('click', () => {
+            M.haptic?.(8);
+            document.querySelectorAll('#prepRefFiltro .ref-pill').forEach(x => x.classList.remove('activa'));
+            ch.classList.add('activa'); M.state.filtroPrepRef = ch.dataset.reff; renderPrepiking();
+        }));
+
         M.$('prepMobBuscar')?.addEventListener('input', renderPrepiking);
+        M.$('prepMobBuscarClear')?.addEventListener('click', () => {
+            const inp = M.$('prepMobBuscar');
+            if (inp) { inp.value = ''; inp.focus(); }
+            renderPrepiking();
+        });
 
         document.querySelectorAll('#vpMobFiltro .chip').forEach(ch => ch.addEventListener('click', () => {
+            M.haptic?.(8);
             document.querySelectorAll('#vpMobFiltro .chip').forEach(x => x.classList.remove('activa'));
             ch.classList.add('activa'); M.state.filtroVp = ch.dataset.vpf; renderVentasPerdidas();
         }));

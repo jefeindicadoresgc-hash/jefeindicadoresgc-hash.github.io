@@ -113,6 +113,7 @@
         subVista: { finanzas: 'rentabilidad', citas: 'citas', taller: 'vivo', calidad: 'psfu' },
         filtroCitasTipo: 'todos',
         filtroPrep: 'hoy',
+        filtroPrepRef: 'all',
         filtroVp: 'ALL',
         filtroTallerCorte: 'mes',
         filtroTallerTiempos: 'tecnico',
@@ -278,7 +279,9 @@
         return arr;
     }
 
-    function openSheet({ title, sub, cells = [], blocks = [] }) {
+    const VISTA_ORDEN = ['inicio', 'finanzas', 'citas', 'taller', 'calidad'];
+
+    function openSheet({ title, sub, cells = [], blocks = [], action = null }) {
         setTxt('sheetTitle', title || 'Detalle');
         setTxt('sheetSub', sub || '');
         let html = '';
@@ -290,6 +293,22 @@
             html += `<div class="sheet-block"><div class="sheet-block-lbl">${esc(b.label)}</div><div class="sheet-block-txt">${esc(b.value)}</div></div>`;
         });
         $('sheetBody').innerHTML = html;
+
+        const foot = $('sheetFooter');
+        if (foot) {
+            if (action && action.label && typeof action.onClick === 'function') {
+                foot.innerHTML = `<button type="button" class="btn-sheet-cta" id="btnSheetCta">${esc(action.label)}</button>`;
+                foot.classList.remove('oculto');
+                $('btnSheetCta')?.addEventListener('click', () => {
+                    window.MKPI?.haptic?.(12);
+                    action.onClick();
+                });
+            } else {
+                foot.innerHTML = '';
+                foot.classList.add('oculto');
+            }
+        }
+        window.MKPI?.haptic?.(10);
         $('sheetBackdrop').classList.remove('oculto');
     }
 
@@ -307,6 +326,13 @@
     // #endregion
 
     // #region 3. NAVEGACIÓN 5 PESTAÑAS + SUB-PILLS
+    function actualizarNavPill(vista) {
+        const pill = $('navActivePill');
+        if (!pill) return;
+        const idx = Math.max(0, VISTA_ORDEN.indexOf(vista));
+        pill.style.transform = `translateX(${idx * 100}%)`;
+    }
+
     function renderSubtabs(vista) {
         const bar = $('subTabsBar');
         const cfg = SUBTABS_CONFIG[vista];
@@ -329,17 +355,28 @@
 
     function cambiarVista(vista, subForzada = null) {
         if (!SUBTABS_CONFIG[vista]) return;
+        const prevIdx = VISTA_ORDEN.indexOf(state.vista);
+        const nextIdx = VISTA_ORDEN.indexOf(vista);
+        const dirCls = prevIdx === nextIdx ? '' : (nextIdx > prevIdx ? 'dir-right' : 'dir-left');
+
         state.vista = vista;
         if (subForzada && SUBTABS_CONFIG[vista].tabs.some(t => t.id === subForzada)) {
             state.subVista[vista] = subForzada;
         }
         setTxt('headerTitle', SUBTABS_CONFIG[vista].titulo);
+        window.MKPI?.haptic?.(8);
 
-        document.querySelectorAll('.m-view').forEach(sec => sec.classList.toggle('activa', sec.id === `view-${vista}`));
+        document.querySelectorAll('.m-view').forEach(sec => {
+            const esAct = sec.id === `view-${vista}`;
+            sec.classList.remove('dir-left', 'dir-right');
+            sec.classList.toggle('activa', esAct);
+            if (esAct && dirCls) sec.classList.add(dirCls);
+        });
         document.querySelectorAll('.nav-item').forEach(btn => btn.classList.toggle('activa', btn.dataset.view === vista));
+        actualizarNavPill(vista);
 
         renderSubtabs(vista);
-        window.scrollTo({ top: 0, behavior: 'instant' });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         dispararRenderVistaActiva();
     }
 
@@ -497,12 +534,14 @@
             if (state.vista === 'citas') window.MKPI.renderCitas?.();
         });
 
-        fb.dbPython.ref('mensajes_lepa').limitToLast(60).on('value', s => {
+        fb.dbPython.ref('mensajes_lepa').limitToLast(120).on('value', s => {
             const raw = s.val() || {};
             state.mensajesLepa = Object.entries(raw).map(([k, v]) => (v ? { ...v, id: v.id || k } : null)).filter(Boolean);
             renderInicio();
             if (state.vista === 'calidad') window.MKPI.renderCalidad?.();
         });
+
+        window.MKPI.iniciarComunicacionRealtime?.();
 
         fb.dbOrdenes.ref('notas').on('value', s => {
             state.notasOrdenes = s.val() || {};
@@ -673,6 +712,26 @@
         };
     }
 
+    function animarDinero(id, destino) {
+        const el = $(id);
+        if (!el) return;
+        const target = Math.round(Number(destino) || 0);
+        const prev = Number(el.dataset.valNum || 0);
+        if (prev === target) { el.textContent = fmtMoney.format(target); return; }
+        el.dataset.valNum = String(target);
+        if (el._raf) cancelAnimationFrame(el._raf);
+        const dur = 420;
+        const t0 = performance.now();
+        const step = (now) => {
+            const p = Math.min(1, (now - t0) / dur);
+            const ease = 1 - Math.pow(1 - p, 3);
+            el.textContent = fmtMoney.format(Math.round(prev + (target - prev) * ease));
+            if (p < 1) el._raf = requestAnimationFrame(step);
+            else { el.textContent = fmtMoney.format(target); el._raf = null; }
+        };
+        el._raf = requestAnimationFrame(step);
+    }
+
     function renderInicio() {
         const r = calcularRentabilidad();
         const c = window.MKPI.calcularCitas ? window.MKPI.calcularCitas('todos') : { totalCitas: 0, recibidas: 0, pctRec: 0, noShowPct: 0, noShowTotal: 0, noShowReag: 0, sleepMant: [], sleepDr: [] };
@@ -680,7 +739,7 @@
         const p = window.MKPI.calcularPsfu ? window.MKPI.calcularPsfu() : { pctAvance: 0, npsProm: '—', totalOmisiones: 0 };
         const lepa = obtenerLepaAdmin();
 
-        setTxt('homeVentaTotal', fmtMoney.format(r.ventaSinIva));
+        animarDinero('homeVentaTotal', r.ventaSinIva);
         setTxt('homeObjetivoTxt', `Obj: ${fmtMoney.format(r.objGlobal)}`);
         setTxt('homeFaltanteTxt', r.faltante > 0 ? `Falta: ${fmtMoney.format(r.faltante)}` : '¡Meta cumplida!');
         setTxt('homeUtilidadGlobal', fmtMoney.format(r.utilGlobal));
@@ -1143,21 +1202,40 @@
     };
     // #endregion
 
-    // #region 7. PIN GATE Y ARRANQUE
+    // #region 7. PIN GATE, EFECTOS APP NATIVA Y ARRANQUE
     let pinBuf = '';
     const updDots = () => document.querySelectorAll('#pinDots span').forEach((s, i) => s.classList.toggle('filled', i < pinBuf.length));
-    function unlockApp() {
+    function unlockApp(inmediato = false) {
         localStorage.setItem(PIN_STORAGE_KEY, '1');
-        $('pinGate').classList.add('oculto');
-        $('appShell').classList.remove('oculto');
-        iniciarFirebase();
+        const gate = $('pinGate');
+        const shell = $('appShell');
+        if (inmediato) {
+            gate?.classList.add('oculto');
+            shell?.classList.remove('oculto');
+            actualizarNavPill(state.vista);
+            iniciarFirebase();
+            return;
+        }
+        window.MKPI?.haptic?.([12, 24, 14]);
+        gate?.classList.add('unlocking');
+        setTimeout(() => {
+            gate?.classList.add('oculto');
+            gate?.classList.remove('unlocking');
+            shell?.classList.remove('oculto');
+            shell?.classList.add('entering');
+            actualizarNavPill(state.vista);
+            iniciarFirebase();
+            setTimeout(() => shell?.classList.remove('entering'), 420);
+        }, 240);
     }
     function handleDigit(d) {
         if (pinBuf.length >= 4) return;
+        window.MKPI?.haptic?.(8);
         pinBuf += String(d); setTxt('pinError', ''); updDots();
         if (pinBuf.length === 4) {
-            if (VALID_PINS.includes(pinBuf)) unlockApp();
+            if (VALID_PINS.includes(pinBuf)) unlockApp(false);
             else {
+                window.MKPI?.haptic?.([30, 40, 30]);
                 const el = $('pinDots'); el?.classList.remove('shake'); void el?.offsetWidth; el?.classList.add('shake');
                 setTxt('pinError', 'PIN incorrecto');
                 setTimeout(() => { pinBuf = ''; updDots(); }, 300);
@@ -1165,10 +1243,125 @@
         }
     }
 
+    function ejecutarActualizacionManual() {
+        const b = $('btnRefresh');
+        b?.classList.add('spin');
+        window.MKPI?.haptic?.(10);
+        cargarDatosMes();
+        if (state.vista === 'finanzas' && state.subVista.finanzas === 'refacciones') cargarAlmacenLazy(true);
+        if (state.vista === 'citas' && state.subVista.citas === 'auditoria') window.MKPI.cargarAuditoria?.(null);
+        setTimeout(() => b?.classList.remove('spin'), 650);
+        showToast('Datos actualizados en vivo');
+    }
+
+    function iniciarEfectosAppNativa() {
+        // 1. Touch Ripple suave en botones y tarjetas
+        document.addEventListener('pointerdown', (e) => {
+            const target = e.target.closest('.kpi-tile:not(.static), .prep-fbtn, .seg-btn, .btn-dark-sm, .btn-unit-chat, .btn-sheet-cta, .m-fab-chat, .hero-card');
+            if (!target) return;
+            const rect = target.getBoundingClientRect();
+            const size = Math.max(rect.width, rect.height) * 0.7;
+            const rip = document.createElement('span');
+            rip.className = 'm-ripple';
+            rip.style.width = rip.style.height = `${size}px`;
+            rip.style.left = `${e.clientX - rect.left - size / 2}px`;
+            rip.style.top = `${e.clientY - rect.top - size / 2}px`;
+            target.appendChild(rip);
+            setTimeout(() => rip.remove(), 500);
+        }, { passive: true });
+
+        // 2. Pull-to-Refresh nativo en la parte superior
+        const ptr = $('ptrIndicator');
+        const ptrTxt = $('ptrText');
+        let ptrStartY = 0, ptrPulling = false, ptrDist = 0;
+        document.addEventListener('touchstart', (e) => {
+            if (window.scrollY > 4) return;
+            if (e.target.closest('.sheet-backdrop:not(.oculto)')) return;
+            ptrStartY = e.touches[0].clientY;
+            ptrPulling = true;
+            ptrDist = 0;
+        }, { passive: true });
+
+        document.addEventListener('touchmove', (e) => {
+            if (!ptrPulling || !ptr) return;
+            const dy = e.touches[0].clientY - ptrStartY;
+            if (dy <= 0 || window.scrollY > 4) { ptrPulling = false; return; }
+            ptrDist = Math.min(72, dy * 0.45);
+            ptr.classList.add('pulling');
+            ptr.style.height = `${ptrDist}px`;
+            ptr.style.opacity = String(Math.min(1, ptrDist / 48));
+            const listo = ptrDist >= 54;
+            ptr.classList.toggle('ready', listo);
+            if (ptrTxt) ptrTxt.textContent = listo ? 'Suelta para actualizar' : 'Desliza para actualizar';
+        }, { passive: true });
+
+        document.addEventListener('touchend', () => {
+            if (!ptrPulling || !ptr) return;
+            ptrPulling = false;
+            ptr.classList.remove('pulling', 'ready');
+            if (ptrDist >= 54) {
+                ptr.classList.add('refreshing');
+                if (ptrTxt) ptrTxt.textContent = 'Actualizando…';
+                ejecutarActualizacionManual();
+                setTimeout(() => {
+                    ptr.classList.remove('refreshing');
+                    ptr.style.height = '0';
+                    ptr.style.opacity = '0';
+                }, 650);
+            } else {
+                ptr.style.height = '0';
+                ptr.style.opacity = '0';
+            }
+            ptrDist = 0;
+        }, { passive: true });
+
+        // 3. Arrastrar hacia abajo para cerrar cualquier Bottom Sheet
+        [
+            { backdropId: 'sheetBackdrop', onClose: closeSheet },
+            { backdropId: 'hubChatBackdrop', onClose: () => window.MKPI.cerrarHubComunicacion?.() },
+            { backdropId: 'chatSheetBackdrop', onClose: () => window.MKPI.cerrarChatUnidad?.() }
+        ].forEach(({ backdropId, onClose }) => {
+            const bd = $(backdropId);
+            const panel = bd?.querySelector('.sheet-panel');
+            if (!bd || !panel) return;
+            let startY = 0, curDy = 0, dragging = false;
+
+            panel.addEventListener('touchstart', (e) => {
+                const enHandle = Boolean(e.target.closest('.sheet-handle, .sheet-head'));
+                if (!enHandle && panel.scrollTop > 2) return;
+                startY = e.touches[0].clientY;
+                curDy = 0;
+                dragging = true;
+                panel.style.transition = 'none';
+            }, { passive: true });
+
+            panel.addEventListener('touchmove', (e) => {
+                if (!dragging) return;
+                const dy = e.touches[0].clientY - startY;
+                if (dy < 0) { curDy = 0; panel.style.transform = ''; return; }
+                curDy = dy;
+                panel.style.transform = `translateY(${dy}px)`;
+            }, { passive: true });
+
+            panel.addEventListener('touchend', () => {
+                if (!dragging) return;
+                dragging = false;
+                panel.style.transition = '';
+                panel.style.transform = '';
+                if (curDy > 95) {
+                    window.MKPI?.haptic?.(8);
+                    onClose();
+                }
+                curDy = 0;
+            }, { passive: true });
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         if ($('homeLepaIcon')) $('homeLepaIcon').innerHTML = LEPA_SVG;
         if ($('lepaViewAvatar')) $('lepaViewAvatar').innerHTML = LEPA_SVG;
         montarGridComprasMovil();
+        iniciarEfectosAppNativa();
 
         if ($('selMes')) $('selMes').value = state.mes;
         if ($('selAnio')) $('selAnio').value = state.anio;
@@ -1201,14 +1394,7 @@
         });
         $('btnMobSyncAlmacen')?.addEventListener('click', () => cargarAlmacenLazy(true));
 
-        $('btnRefresh')?.addEventListener('click', () => {
-            const b = $('btnRefresh'); b.classList.add('spin');
-            cargarDatosMes();
-            if (state.vista === 'finanzas' && state.subVista.finanzas === 'refacciones') cargarAlmacenLazy(true);
-            if (state.vista === 'citas' && state.subVista.citas === 'auditoria') window.MKPI.cargarAuditoria?.(true);
-            setTimeout(() => b.classList.remove('spin'), 650);
-            showToast('Actualizado');
-        });
+        $('btnRefresh')?.addEventListener('click', ejecutarActualizacionManual);
         $('btnLock')?.addEventListener('click', () => {
             localStorage.removeItem(PIN_STORAGE_KEY); pinBuf = ''; updDots();
             $('appShell').classList.add('oculto'); $('pinGate').classList.remove('oculto');
@@ -1219,7 +1405,7 @@
         if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
             navigator.serviceWorker.register('./sw.js').catch(() => {});
         }
-        if (localStorage.getItem(PIN_STORAGE_KEY) === '1') unlockApp();
+        if (localStorage.getItem(PIN_STORAGE_KEY) === '1') unlockApp(true);
     });
     // #endregion
 })();

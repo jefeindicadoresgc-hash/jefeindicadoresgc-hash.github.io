@@ -2203,6 +2203,62 @@ body {
     word-break: break-word;
 }
 
+.lepa-bloq-equipo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 8px 10px;
+    border-radius: 11px;
+    background: #eef4fc;
+    border: 1px solid #c7daf5;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #002c5f;
+}
+
+.lepa-bloq-eq-pill {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1px solid #c7daf5;
+    color: #002c5f;
+}
+
+.lepa-bloq-hilo {
+    max-height: 155px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 12px;
+    background: var(--fondo-pagina);
+    border: 1px solid var(--borde-suave);
+}
+
+.lepa-hilo-item {
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1px solid var(--borde-suave);
+    border-left: 3px solid #181818;
+    font-size: 0.78rem;
+    line-height: 1.35;
+}
+
+.lepa-hilo-item.propio {
+    border-left-color: #256d47;
+    background: #f3faf5;
+}
+
+.lepa-hilo-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.68rem;
+    color: var(--texto-secundario);
+    margin-bottom: 2px;
+}
+
 .lepa-bloqueo-actions {
     display: grid;
     grid-template-columns: 1fr 1fr;

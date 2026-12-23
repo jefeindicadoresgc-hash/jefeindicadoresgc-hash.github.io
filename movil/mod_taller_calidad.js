@@ -220,12 +220,29 @@
             actEl.innerHTML = vivo.activos.length ? vivo.activos.slice(0, 25).map((it, idx) => {
                 const sev = it.tipo === 'adicional' ? 'err' : (it.tipo === 'pausado' ? 'warn' : (it.tipo === 'bahia' ? 'info' : 'warn'));
                 const tag = it.tipo === 'adicional' ? '⚡ ADIC' : (it.tipo === 'pausado' ? '⏸ PAUSADO' : (it.tipo === 'bahia' ? 'EN BAHÍA' : 'ESPERA'));
-                return `<button type="button" class="unit-card ${sev}" data-tv-idx="${idx}">
-                    <div class="unit-top"><span class="unit-title">${M.esc(it.titulo)}</span><span class="unit-tag ${sev}">${tag}</span></div>
-                    <div class="unit-sub">${M.esc(it.vehiculo)} · ${M.esc(it.placas)} · ${M.esc(it.tecnico)}</div>
-                    <div class="unit-desc">${M.esc(it.servicio)}</div>
-                </button>`;
+                const uKey = M.construirUnidadKey ? M.construirUnidadKey(it.raw || it) : '';
+                const stChat = M.obtenerConteoConversacion ? M.obtenerConteoConversacion(uKey) : { total: 0, noLeidos: 0 };
+                const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(it.raw || it) : '📡 Aviso Equipo';
+                return `<div class="unit-card unit-card-wrap ${sev}">
+                    <button type="button" class="unit-card-main" data-tv-idx="${idx}">
+                        <div class="unit-top"><span class="unit-title">${M.esc(it.titulo)}</span><span class="unit-tag ${sev}">${tag}</span></div>
+                        <div class="unit-sub">${M.esc(it.vehiculo)} · ${M.esc(it.placas)} · ${M.esc(it.tecnico)}</div>
+                        <div class="unit-desc">${M.esc(it.servicio)}</div>
+                    </button>
+                    <div class="unit-footer-actions">
+                        <button type="button" class="btn-unit-chat ${stChat.noLeidos > 0 ? 'has-unread' : ''}" data-tv-chat="${idx}">${M.esc(chatLbl)}</button>
+                        <button type="button" class="btn-unit-det" data-tv-idx="${idx}">Ver detalle ›</button>
+                    </div>
+                </div>`;
             }).join('') : `<div class="empty-state">Sin unidades activas en bahía en este momento.</div>`;
+
+            actEl.querySelectorAll('[data-tv-chat]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const it = vivo.activos[parseInt(btn.dataset.tvChat, 10)];
+                    if (it) M.abrirChatUnidad?.(it.raw || it);
+                });
+            });
 
             actEl.querySelectorAll('[data-tv-idx]').forEach(btn => {
                 btn.addEventListener('click', () => {
@@ -237,7 +254,11 @@
                         title: it.titulo,
                         sub: `${it.vehiculo} · ${it.placas}`,
                         cells: [{ label: 'Técnico', value: it.tecnico }, { label: 'Asesor', value: it.asesor }, { label: 'Hora', value: it.hora }, { label: 'Estatus', value: it.tipo.toUpperCase() }],
-                        blocks: [{ label: 'Servicio / Trabajo', value: it.servicio }, { label: '🎙️ Bitácora Técnica', value: bitTxt }]
+                        blocks: [{ label: 'Servicio / Trabajo', value: it.servicio }, { label: '🎙️ Bitácora Técnica', value: bitTxt }],
+                        action: {
+                            label: '📡 Enviar Aviso Simultáneo (Jefe · Técnico · Asesor)',
+                            onClick: () => M.abrirChatUnidad?.(it.raw || it)
+                        }
                     });
                 });
             });
@@ -529,19 +550,29 @@
         const lCont = M.$('alertasLista');
         if (lCont) {
             const src = M.state.filtroAlertasTab === 'pendientes' ? lepa.pendientes : lepa.mios.slice(0, 35);
-            lCont.innerHTML = src.length ? src.map(m => {
+            lCont.innerHTML = src.length ? src.map((m, idx) => {
                 const pend = m.estado === 'pendiente';
                 const esConf = m.tipoAlerta === 'confirmacion_prepiking';
-                const sev = pend ? (esConf ? 'ok' : 'err') : 'info';
-                const tag = pend ? (esConf ? 'CONSEGUIDA' : 'PENDIENTE') : `✓ ${m.atendidoHora || 'Enterado'}`;
+                const esGrupo = Boolean(m.esGrupoUnidad || m.unidadKey);
+                const sev = pend ? (esConf ? 'ok' : (esGrupo ? 'info' : 'err')) : 'info';
+                const tag = pend ? (esConf ? 'CONSEGUIDA' : (esGrupo ? '💬 EQUIPO' : 'PENDIENTE')) : `✓ ${m.atendidoHora || 'Enterado'}`;
                 return `<div class="unit-card ${sev}" style="cursor:default;">
                     <div class="unit-top"><span class="unit-title">${M.esc(m.deNombre || 'Refacciones')} · Folio ${M.esc(m.folio || '—')}</span><span class="unit-tag ${sev}">${M.esc(tag)}</span></div>
                     <div class="unit-sub">${M.esc([m.cliente, M.modeloCorto(m.vehiculo), m.placas, m.hora].filter(Boolean).join(' · '))}</div>
                     <div class="unit-desc" style="-webkit-line-clamp:4;">${M.esc(m.texto || '')}</div>
-                    ${pend ? `<div class="unit-actions"><button type="button" class="btn-dark-sm" data-ent-id="${M.esc(m.id)}">✓ Marcar Enterado</button></div>` : ''}
+                    <div class="unit-actions">
+                        ${esGrupo ? `<button type="button" class="btn-soft-sm" data-chat-lepa-idx="${idx}">💬 Abrir Chat</button>` : ''}
+                        ${pend ? `<button type="button" class="btn-dark-sm" data-ent-id="${M.esc(m.id)}">✓ Marcar Enterado</button>` : ''}
+                    </div>
                 </div>`;
             }).join('') : `<div class="empty-state">${M.state.filtroAlertasTab === 'pendientes' ? '¡Todo al corriente! Sin alertas pendientes.' : 'Sin historial LEPA.'}</div>`;
 
+            lCont.querySelectorAll('[data-chat-lepa-idx]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const m = src[parseInt(btn.dataset.chatLepaIdx, 10)];
+                    if (m) M.abrirChatUnidad?.({ unidadKey: m.unidadKey, folio: m.folio, cliente: m.cliente, vehiculo: m.vehiculo, placas: m.placas });
+                });
+            });
             lCont.querySelectorAll('[data-ent-id]').forEach(btn => {
                 btn.addEventListener('click', () => marcarEnterado(btn.dataset.entId, btn));
             });
@@ -569,12 +600,22 @@
         if (!id || !M.fb.dbPython || idsAtendiendo.has(id)) return;
         idsAtendiendo.add(id);
         if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
-        M.fb.dbPython.ref(`mensajes_lepa/${id}`).update({
-            estado: 'atendido',
-            atendidoTs: Date.now(),
-            atendidoHora: M.horaAhora(),
-            respuestaTexto: 'Enterado (Administrador Móvil)'
-        }).then(() => M.showToast('Alerta marcada como Enterado'))
+        const msgObj = (M.state.mensajesLepa || []).find(m => m.id === id);
+        const now = Date.now();
+        const hora = M.horaAhora();
+        const updates = {
+            [`mensajes_lepa/${id}/estado`]: 'atendido',
+            [`mensajes_lepa/${id}/atendidoTs`]: now,
+            [`mensajes_lepa/${id}/atendidoHora`]: hora,
+            [`mensajes_lepa/${id}/respuestaTexto`]: 'Enterado (Administrador Móvil)'
+        };
+        if (msgObj?.unidadKey && msgObj?.conversacionMsgId) {
+            updates[`conversaciones_unidad/${msgObj.unidadKey}/mensajes/${msgObj.conversacionMsgId}/leidoPor/admin:main`] = {
+                nombre: 'Erick · KPI', hora, ts: now
+            };
+        }
+        M.fb.dbPython.ref().update(updates)
+            .then(() => { M.haptic?.(12); M.showToast('Alerta marcada como Enterado'); })
             .catch(() => { M.showToast('Error al actualizar'); if (btn) { btn.disabled = false; btn.textContent = '✓ Marcar Enterado'; } })
             .finally(() => idsAtendiendo.delete(id));
     }
