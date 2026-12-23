@@ -689,6 +689,13 @@ window.procesarDatosCitas = function () {
             cita.nota
         ].filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' · ');
 
+        const techRaw = String(cita.tecnico || cita.tecnico_ultimo_comentario || '').trim();
+        const techNom = techRaw ? techRaw.charAt(0).toUpperCase() + techRaw.slice(1).toLowerCase() : '';
+        const bitacora = Array.isArray(cita.bitacora_taller) ? cita.bitacora_taller : [];
+        const ultBit = bitacora.length > 0 ? bitacora[bitacora.length - 1] : null;
+        const ultComTec = String(cita.ultimo_comentario_tecnico || ultBit?.comentario || '').trim();
+        const minsNeto = Math.round(Number(cita.tiempo_trabajado_ms || 0) / 60000);
+
         mapaSleepUnico.set(clave, {
             clave,
             folio: folio || '—',
@@ -700,6 +707,14 @@ window.procesarDatosCitas = function () {
             placas: String(cita.Placas || cita.placas || 'S/P').toUpperCase(),
             servicio: String(cita.Servicio || cita.servicio || '—'),
             observaciones: obsRaw,
+            tecnico: techNom,
+            estadoTaller: String(cita.estado_taller || '').toLowerCase(),
+            pausaMotivo: String(cita.pausa_motivo || '').trim(),
+            pausaHora: String(cita.pausa_hora || '').trim(),
+            ultimoComentarioTecnico: ultComTec,
+            ultimaHoraComentario: String(cita.ultima_hora_comentario || (ultBit ? `${ultBit.fecha || ''} ${ultBit.hora || ''}`.trim() : '')).trim(),
+            minsTrabajadosNeto: minsNeto,
+            bitacoraTaller: bitacora,
             grupo,
             tipoRec,
             estado,
@@ -914,9 +929,15 @@ window.abrirModalDetalleUnidad = function (clave) {
             { lbl: 'Cliente', val: u.cliente || 'Sin cliente' },
             { lbl: 'Asesor', val: u.asesor || 'Sin asignar' }
         ];
+        if (u.tecnico) chips.push({ lbl: 'Técnico en Taller', val: u.tecnico });
         if (u.fechaTxt) chips.push({ lbl: 'Fecha / Ingreso', val: u.fechaTxt });
         if (u.estatusTxt) chips.push({ lbl: 'Estatus / Permanencia', val: u.estatusTxt });
         if (u.tipoTxt) chips.push({ lbl: 'Tipo', val: u.tipoTxt });
+        if (u.minsTrabajadosNeto > 0) {
+            const h = Math.floor(u.minsTrabajadosNeto / 60);
+            const m = u.minsTrabajadosNeto % 60;
+            chips.push({ lbl: 'Tiempo Neto Trabajado', val: h > 0 ? `${h}h ${m}m` : `${m} min` });
+        }
         if (u.telefono) chips.push({ lbl: 'Teléfono', val: u.telefono });
         meta.innerHTML = chips.map(c =>
             `<div class="unidad-meta-chip"><span>${window.escapeHTML(c.lbl)}</span><strong>${window.escapeHTML(c.val)}</strong></div>`
@@ -924,6 +945,41 @@ window.abrirModalDetalleUnidad = function (clave) {
     }
 
     if (serv) serv.innerText = u.servicio || 'Sin descripción de servicio registrada.';
+
+    // Bloque dedicado de Control de Taller y Bitácora por Voz del Técnico
+    const tallerWrap = document.getElementById('unidad-modal-taller-wrap');
+    const tallerEl = document.getElementById('unidad-modal-taller');
+    if (tallerWrap && tallerEl) {
+        const bit = Array.isArray(u.bitacoraTaller) ? u.bitacoraTaller : [];
+        if (u.tecnico || u.ultimoComentarioTecnico || bit.length > 0) {
+            let estadoBadge = 'Sin asignar';
+            if (u.estadoTaller === 'pausado') estadoBadge = `⏸ Pausado${u.pausaMotivo ? ` (${u.pausaMotivo})` : ''}`;
+            else if (u.estadoTaller === 'confirmado') estadoBadge = '🔧 Trabajando en bahía';
+            else if (u.estadoTaller === 'asignado') estadoBadge = '⏳ Asignado (por aceptar)';
+            else if (u.estadoTaller === 'terminado') estadoBadge = '✓ Trabajo terminado';
+
+            let htmlT = `<div style="font-size:0.78rem; margin-bottom:8px;"><strong>Técnico:</strong> ${window.escapeHTML(u.tecnico || 'Sin asignar')} · <strong>Estado:</strong> ${window.escapeHTML(estadoBadge)}</div>`;
+            if (bit.length > 0) {
+                htmlT += `<div class="taller-bitacora-list">${bit.slice().reverse().map(b => {
+                    const icono = b.tipo === 'pausa' ? '⏸' : (b.tipo === 'termino' ? '✓' : '▶');
+                    const mot = b.motivo ? ` · <strong>${window.escapeHTML(b.motivo)}</strong>` : '';
+                    const neto = b.minutos_acumulados > 0 ? ` · Neto: ${b.minutos_acumulados}m` : '';
+                    return `<div class="taller-bitacora-item">
+                        <div class="tbi-head">${icono} ${window.escapeHTML(b.tecnico || u.tecnico || 'Técnico')}${mot} <span style="color:var(--texto-secundario);">(${window.escapeHTML(b.fecha || '')} ${window.escapeHTML(b.hora || '')}${neto})</span></div>
+                        <div class="tbi-body">${window.escapeHTML(b.comentario || '')}</div>
+                    </div>`;
+                }).join('')}</div>`;
+            } else if (u.ultimoComentarioTecnico) {
+                htmlT += `<div class="taller-bitacora-item"><div class="tbi-head">🎙️ Reporte técnico ${u.ultimaHoraComentario ? `(${window.escapeHTML(u.ultimaHoraComentario)})` : ''}</div><div class="tbi-body">${window.escapeHTML(u.ultimoComentarioTecnico)}</div></div>`;
+            } else {
+                htmlT += `<div style="font-size:0.76rem; color:var(--texto-secundario);">Aún sin comentario por voz registrado por el técnico.</div>`;
+            }
+            tallerEl.innerHTML = htmlT;
+            tallerWrap.classList.remove('oculto');
+        } else {
+            tallerWrap.classList.add('oculto');
+        }
+    }
 
     // Buscar también comentarios compartidos del tablero de órdenes si coincide el folio
     let obsFinal = u.observaciones || '';
@@ -968,6 +1024,13 @@ window.renderizarTablasSleepingOver = function () {
             placas: u.placas,
             servicio: u.servicio,
             observaciones: u.observaciones || '',
+            tecnico: u.tecnico || '',
+            estadoTaller: u.estadoTaller || '',
+            pausaMotivo: u.pausaMotivo || '',
+            ultimoComentarioTecnico: u.ultimoComentarioTecnico || '',
+            ultimaHoraComentario: u.ultimaHoraComentario || '',
+            minsTrabajadosNeto: u.minsTrabajadosNeto || 0,
+            bitacoraTaller: u.bitacoraTaller || [],
             fechaTxt: `Ingresó ${u.ingresoTxt}`,
             estatusTxt: `🔴 Sigue en taller · ${u.diasEstancia} ${u.diasEstancia === 1 ? 'día' : 'días'}`,
             tipoTxt: tipoLbl
@@ -994,33 +1057,79 @@ window.renderizarTablasSleepingOver = function () {
     const dashGrid = document.getElementById('dashSleepGrid');
     if (dashGrid) dashGrid.classList.toggle('oculto', abiertas.length === 0);
 
-    const generarFilas = (arr, vacioMsg) => {
+    const generarFilas = (arr, vacioMsg, mostrarTecnicoVoz = false) => {
+        const cols = mostrarTecnicoVoz ? 5 : 4;
         if (arr.length === 0) {
-            return `<tr><td colspan="4" style="padding:14px; color:var(--texto-secundario);">${vacioMsg}</td></tr>`;
+            return `<tr><td colspan="${cols}" style="padding:14px; color:var(--texto-secundario);">${vacioMsg}</td></tr>`;
         }
         return arr.map(u => {
             const clsDias = u.diasEstancia >= 3 ? 'd-err' : (u.diasEstancia === 2 ? 'd-warn' : 'd-ok');
             const keyModal = `sleep_${u.clave}`;
+
+            if (!mostrarTecnicoVoz) {
+                return `<tr>
+                    <td style="text-align:left;">
+                        <button type="button" class="sleep-link-btn" data-unidad-key="${window.escapeHTML(keyModal)}" title="Clic para ver a qué llegó esta unidad">
+                            <strong>${window.escapeHTML(u.vehiculoCorto)}</strong>
+                            <span style="font-size:0.69rem; color:var(--texto-secundario);">${window.escapeHTML(u.placas)} · #${window.escapeHTML(u.folio)}</span>
+                        </button>
+                    </td>
+                    <td style="text-align:left;">
+                        <button type="button" class="sleep-link-btn" data-unidad-key="${window.escapeHTML(keyModal)}" title="Clic para ver a qué llegó esta unidad">
+                            <span class="sleep-cli-nom" style="font-weight:600; font-size:0.76rem;">${window.escapeHTML(u.cliente)}</span>
+                            <span style="font-size:0.68rem; color:var(--texto-secundario);">${window.escapeHTML(u.asesor)}</span>
+                        </button>
+                    </td>
+                    <td style="font-size:0.74rem; white-space:nowrap;">${window.escapeHTML(u.ingresoTxt)}</td>
+                    <td><span class="sleep-dias-pill ${clsDias}">${u.diasEstancia} ${u.diasEstancia === 1 ? 'día' : 'días'}</span></td>
+                </tr>`;
+            }
+
+            let estPill = `<span class="tec-est-pill est-sin">⏳ Sin asignar</span>`;
+            if (u.estadoTaller === 'pausado') {
+                estPill = `<span class="tec-est-pill est-pausa" title="${window.escapeHTML(u.pausaMotivo || 'Pausado')}">⏸ ${window.escapeHTML(u.pausaMotivo || 'Pausado')}</span>`;
+            } else if (u.estadoTaller === 'confirmado') {
+                estPill = `<span class="tec-est-pill est-trab">🔧 Trabajando</span>`;
+            } else if (u.estadoTaller === 'asignado') {
+                estPill = `<span class="tec-est-pill est-asig">🕒 Por aceptar</span>`;
+            } else if (u.estadoTaller === 'terminado') {
+                estPill = `<span class="tec-est-pill est-fin">✓ Terminado</span>`;
+            }
+
+            const comTxt = u.ultimoComentarioTecnico
+                ? (u.ultimoComentarioTecnico.length > 68 ? u.ultimoComentarioTecnico.slice(0, 68) + '…' : u.ultimoComentarioTecnico)
+                : '';
+
             return `<tr>
                 <td style="text-align:left;">
-                    <button type="button" class="sleep-link-btn" data-unidad-key="${window.escapeHTML(keyModal)}" title="Clic para ver a qué llegó esta unidad">
+                    <button type="button" class="sleep-link-btn" data-unidad-key="${window.escapeHTML(keyModal)}" title="Clic para ver bitácora completa del técnico">
                         <strong>${window.escapeHTML(u.vehiculoCorto)}</strong>
-                        <span style="font-size:0.69rem; color:var(--texto-secundario);">${window.escapeHTML(u.placas)} · #${window.escapeHTML(u.folio)}</span>
+                        <span style="font-size:0.69rem; color:var(--texto-secundario);">${window.escapeHTML(u.placas)} · Ing. ${window.escapeHTML(u.ingresoTxt)}</span>
                     </button>
                 </td>
                 <td style="text-align:left;">
-                    <button type="button" class="sleep-link-btn" data-unidad-key="${window.escapeHTML(keyModal)}" title="Clic para ver a qué llegó esta unidad">
-                        <span class="sleep-cli-nom" style="font-weight:600; font-size:0.76rem;">${window.escapeHTML(u.cliente)}</span>
+                    <button type="button" class="sleep-link-btn" data-unidad-key="${window.escapeHTML(keyModal)}">
+                        <span class="sleep-cli-nom" style="font-weight:600; font-size:0.75rem;">${window.escapeHTML(u.cliente)}</span>
                         <span style="font-size:0.68rem; color:var(--texto-secundario);">${window.escapeHTML(u.asesor)}</span>
                     </button>
                 </td>
-                <td style="font-size:0.74rem; white-space:nowrap;">${window.escapeHTML(u.ingresoTxt)}</td>
+                <td style="text-align:left;">
+                    <div style="font-weight:700; font-size:0.75rem;">${window.escapeHTML(u.tecnico || 'Sin asignar')}</div>
+                    <div>${estPill}</div>
+                </td>
+                <td style="text-align:left; max-width:210px;">
+                    <button type="button" class="sleep-link-btn" data-unidad-key="${window.escapeHTML(keyModal)}" title="${window.escapeHTML(u.ultimoComentarioTecnico || 'Sin comentario aún')}">
+                        ${comTxt
+                            ? `<span style="font-size:0.73rem; color:var(--texto-principal); line-height:1.3;">🎙️ ${window.escapeHTML(comTxt)}</span>`
+                            : `<span style="font-size:0.71rem; color:var(--texto-secundario); font-style:italic;">Sin reporte técnico aún</span>`}
+                    </button>
+                </td>
                 <td><span class="sleep-dias-pill ${clsDias}">${u.diasEstancia} ${u.diasEstancia === 1 ? 'día' : 'días'}</span></td>
             </tr>`;
         }).join('');
     };
 
-    const pintarPar = (tbodyId, pillId, arr, vacioMsg) => {
+    const pintarPar = (tbodyId, pillId, arr, vacioMsg, mostrarTecnicoVoz = false) => {
         const tbody = document.getElementById(tbodyId);
         const pill = document.getElementById(pillId);
         const prom = arr.length > 0 ? (arr.reduce((s, u) => s + u.diasEstancia, 0) / arr.length) : 0;
@@ -1029,16 +1138,16 @@ window.renderizarTablasSleepingOver = function () {
             pill.innerText = arr.length > 0 ? `${arr.length} uds · Prom: ${prom.toFixed(1)} d` : '0 uds';
             pill.style.color = arr.length > 0 ? 'var(--color-error)' : 'var(--color-ok)';
         }
-        if (tbody) tbody.innerHTML = generarFilas(arr, vacioMsg);
+        if (tbody) tbody.innerHTML = generarFilas(arr, vacioMsg, mostrarTecnicoVoz);
     };
 
     // Tablas en Citas y Retención
-    pintarPar('tbody-sleep-mant', 'pill-sleep-mant', mantArr, 'Sin mantenimientos en taller (≥ 1 día).');
-    pintarPar('tbody-sleep-diagrep', 'pill-sleep-diagrep', drArr, 'Sin reparaciones/diagnósticos en taller (≥ 1 día).');
+    pintarPar('tbody-sleep-mant', 'pill-sleep-mant', mantArr, 'Sin mantenimientos en taller (≥ 1 día).', false);
+    pintarPar('tbody-sleep-diagrep', 'pill-sleep-diagrep', drArr, 'Sin reparaciones/diagnósticos en taller (≥ 1 día).', true);
 
     // Tablas espejo en KPI Ejecutivo
-    pintarPar('tbody-dash-sleep-mant', 'pill-dash-sleep-mant', mantArr, 'Sin mantenimientos rezagados hoy.');
-    pintarPar('tbody-dash-sleep-diagrep', 'pill-dash-sleep-diagrep', drArr, 'Sin reparaciones/diagnósticos rezagados hoy.');
+    pintarPar('tbody-dash-sleep-mant', 'pill-dash-sleep-mant', mantArr, 'Sin mantenimientos rezagados hoy.', false);
+    pintarPar('tbody-dash-sleep-diagrep', 'pill-dash-sleep-diagrep', drArr, 'Sin reparaciones/diagnósticos rezagados hoy.', true);
 };
 // #endregion
 

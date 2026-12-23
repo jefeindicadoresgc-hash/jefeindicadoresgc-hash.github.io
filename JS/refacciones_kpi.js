@@ -33,6 +33,39 @@
     let chartRefTendencia = null;
     let chartRefUbicaciones = null;
     let chartRefTipos = null;
+    let chartRefSemanalMes = null;
+
+    function construirSemanasDelMesRef(mesStr, anioStr) {
+        const mesIdx = parseInt(mesStr, 10) - 1;
+        const anio = parseInt(anioStr, 10);
+        const totalDias = new Date(anio, mesIdx + 1, 0).getDate();
+        const pad = (n) => String(n).padStart(2, "0");
+        const semanas = [];
+        let inicio = 1;
+        let numSem = 1;
+
+        while (inicio <= totalDias) {
+            const fechaIni = new Date(anio, mesIdx, inicio);
+            const diaSem = fechaIni.getDay(); // 0=Dom..6=Sab
+            const diasHastaDom = diaSem === 0 ? 0 : (7 - diaSem);
+            const fin = Math.min(totalDias, inicio + diasHastaDom);
+            semanas.push({
+                key: `${anioStr}_${mesStr}_S${numSem}`,
+                numSem,
+                diaIni: inicio,
+                diaFin: fin,
+                label: `Sem ${numSem} (${pad(inicio)}–${pad(fin)}/${mesStr})`,
+                labelCorto: `Sem ${numSem} (${pad(inicio)}-${pad(fin)})`,
+                cotizaciones: 0,
+                monto: 0,
+                stockOk: 0,
+                stockNo: 0
+            });
+            inicio = fin + 1;
+            numSem++;
+        }
+        return semanas;
+    }
 
     // Caché de datos descargados de Firestore para filtrar instantáneamente sin re-descargar
     let cacheDatosFirestore = null;
@@ -339,8 +372,16 @@
             selSem.value = semanasDisp.has(prev) ? prev : "ALL";
         }
 
-        const periodo = document.getElementById("ref-kpi-periodo")?.value || "4SEM";
+        const periodo = document.getElementById("ref-kpi-periodo")?.value || "MES_SEL";
         const semanaActiva = selSem ? selSem.value : "ALL";
+
+        // Semanas del MES seleccionado arriba (Sem 1..5 · Lun-Dom, igual que Ventas Perdidas)
+        const hoyRef = new Date();
+        const mesSelStr = String(document.getElementById("select-mes")?.value || String(hoyRef.getMonth() + 1).padStart(2, "0")).padStart(2, "0");
+        const anioSelStr = String(document.getElementById("select-anio")?.value || hoyRef.getFullYear());
+        const mesSelIdx = parseInt(mesSelStr, 10) - 1;
+        const anioSelNum = parseInt(anioSelStr, 10);
+        const semanasMesArr = construirSemanasDelMesRef(mesSelStr, anioSelStr);
 
         let cotHoy = 0, cotPer = 0, montoPer = 0, okPart = 0, noPart = 0;
         const piezasMap = {};
@@ -352,11 +393,33 @@
 
         docsAll.forEach(data => {
             const f = data.fecha || "";
+            const tsF = parseDDMMYYYY(f);
+            const monto = Number(data.totales?.total) || 0;
+
+            // Acumular Comparativa Semanal del Mes seleccionado (siempre refleja todo el mes Sem 1..5)
+            if (tsF) {
+                const dtF = new Date(tsF);
+                if (dtF.getMonth() === mesSelIdx && dtF.getFullYear() === anioSelNum) {
+                    const diaF = dtF.getDate();
+                    const semObj = semanasMesArr.find(s => diaF >= s.diaIni && diaF <= s.diaFin);
+                    if (semObj) {
+                        semObj.cotizaciones++;
+                        semObj.monto += monto;
+                        if (Array.isArray(data.refacciones)) {
+                            data.refacciones.forEach(r => {
+                                const dn = parseInt(r.disponibilidad, 10);
+                                if (!isNaN(dn) && dn > 0) semObj.stockOk++;
+                                else semObj.stockNo++;
+                            });
+                        }
+                    }
+                }
+            }
+
             if (esHoy(f)) cotHoy++;
             if (!cumpleFiltroRef(f, periodo, semanaActiva)) return;
 
             cotPer++;
-            const monto = Number(data.totales?.total) || 0;
             montoPer += monto;
 
             if (f) {
@@ -443,7 +506,8 @@
 
         renderInsightsRef({ sinUbiStock: cacheRefSinUbiStock.length, pctCobStock, fillRate, noPart, capitalObsoleto, huerfanas, obsVencido, totalSkus });
         renderTablaUbiRef();
-        renderTablaSemanalRef(semanasMap);
+        renderTablaSemanalRef(semanasMesArr, mesSelStr, anioSelStr);
+        dibujarGraficaSemanalMesRef(semanasMesArr, mesSelStr, anioSelStr);
         renderTopYLostRef(topRanking.slice(0, 8), lostRanking.slice(0, 8), invMap, ubicaciones);
         dibujarGraficaTendenciaRef();
         dibujarDonutsRef(cacheRefConUbi.length, cacheRefSinUbiStock.length, Math.max(0, cacheRefSinUbi.length - cacheRefSinUbiStock.length), tiposCount);
@@ -511,12 +575,22 @@
         `).join("") + (filt.length > 120 ? `<tr><td colspan="5" style="color:var(--texto-secundario);">Mostrando 120 de ${filt.length} piezas. Exporta a Excel para ver todas.</td></tr>` : "");
     }
 
-    function renderTablaSemanalRef(semanasMap) {
+    function renderTablaSemanalRef(semanasMesArr, mesStr, anioStr) {
         const tbody = document.getElementById("tbody-ref-kpi-semanal");
         if (!tbody) return;
-        const semanas = Object.values(semanasMap).sort((a, b) => a.startTs - b.startTs);
+        const semanas = Array.isArray(semanasMesArr) ? semanasMesArr : [];
+        const totalMesCot = semanas.reduce((a, s) => a + s.cotizaciones, 0);
+        const totalMesMonto = semanas.reduce((a, s) => a + s.monto, 0);
+        const semsConDato = semanas.filter(s => s.cotizaciones > 0).length || 1;
+        const promSem = totalMesCot / semsConDato;
+
+        const nombresMes = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+        const mesNom = nombresMes[Math.max(0, parseInt(mesStr || "1", 10) - 1)] || mesStr;
+        setTxt("ref-semanal-mes-titulo", `📅 Comparativa Semanal · ${mesNom} ${anioStr || ""}`);
+        setTxt("ref-semanal-mes-pill", `${totalMesCot} cotizaciones · ${fmtMoney(totalMesMonto)} · Prom: ${promSem.toFixed(1)}/sem`);
+
         if (semanas.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="6" style="padding:16px; color:var(--texto-secundario);">Sin cotizaciones en el periodo seleccionado.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="6" style="padding:16px; color:var(--texto-secundario);">Sin semanas disponibles.</td></tr>`;
             return;
         }
         const rows = semanas.map((s, idx) => {
@@ -524,20 +598,96 @@
             const tot = s.stockOk + s.stockNo;
             const fr = tot > 0 ? (s.stockOk / tot) * 100 : 0;
             let varH = `<span style="color:var(--texto-secundario);">—</span>`;
-            if (idx > 0 && semanas[idx - 1].monto > 0) {
-                const pv = ((s.monto - semanas[idx - 1].monto) / semanas[idx - 1].monto) * 100;
-                varH = `<span style="color:${pv >= 0 ? "var(--color-ok)" : "var(--color-error)"}; font-weight:700;">${pv >= 0 ? "▲" : "▼"} ${Math.abs(pv).toFixed(1)}%</span>`;
+            if (idx > 0 && semanas[idx - 1].cotizaciones > 0) {
+                const pv = ((s.cotizaciones - semanas[idx - 1].cotizaciones) / semanas[idx - 1].cotizaciones) * 100;
+                varH = `<span style="color:${pv >= 0 ? "var(--color-ok)" : "var(--color-error)"}; font-weight:700;">${pv >= 0 ? "▲" : "▼"} ${Math.abs(pv).toFixed(0)}%</span>`;
             }
             return `<tr>
                 <td style="text-align:left; font-weight:700;">${esc(s.label)}</td>
                 <td style="font-weight:700;">${s.cotizaciones}</td>
                 <td style="font-weight:700;">${fmtMoney(s.monto)}</td>
                 <td>${fmtMoney(ticket)}</td>
-                <td style="font-weight:700; color:${fr >= 75 ? "var(--color-ok)" : "var(--color-alerta)"};">${fr.toFixed(1)}%</td>
+                <td style="font-weight:700; color:${tot === 0 ? "var(--texto-secundario)" : (fr >= 75 ? "var(--color-ok)" : "var(--color-alerta)")};">${tot > 0 ? `${fr.toFixed(1)}%` : "—"}</td>
                 <td>${varH}</td>
             </tr>`;
         });
-        tbody.innerHTML = rows.reverse().join("");
+        tbody.innerHTML = rows.join("");
+    }
+
+    function dibujarGraficaSemanalMesRef(semanasMesArr) {
+        const canvas = document.getElementById("chartRefKpiSemanalMes");
+        if (!canvas || typeof Chart === "undefined") return;
+
+        const semanas = Array.isArray(semanasMesArr) ? semanasMesArr : [];
+        const labels = semanas.map(s => s.labelCorto);
+        const cants = semanas.map(s => s.cotizaciones);
+        const montos = semanas.map(s => Number(s.monto.toFixed(2)));
+
+        if (chartRefSemanalMes) chartRefSemanalMes.destroy();
+        chartRefSemanalMes = new Chart(canvas.getContext("2d"), {
+            type: "bar",
+            data: {
+                labels,
+                datasets: [
+                    {
+                        type: "bar",
+                        label: "Cotizaciones",
+                        data: cants,
+                        backgroundColor: "rgba(0, 44, 95, 0.86)",
+                        borderRadius: 8,
+                        maxBarThickness: 56,
+                        yAxisID: "y"
+                    },
+                    {
+                        type: "line",
+                        label: "Monto cotizado ($)",
+                        data: montos,
+                        borderColor: "#256d47",
+                        backgroundColor: "rgba(37, 109, 71, 0.14)",
+                        tension: 0.3,
+                        borderWidth: 2.5,
+                        pointRadius: 4,
+                        yAxisID: "y1"
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: "index", intersect: false },
+                plugins: {
+                    legend: { position: "bottom", labels: { boxWidth: 11, font: { size: 11 } } },
+                    tooltip: {
+                        backgroundColor: "#181818",
+                        padding: 10,
+                        cornerRadius: 8,
+                        callbacks: {
+                            label: (ctx) => {
+                                if (ctx.dataset.yAxisID === "y1") {
+                                    return ` Monto cotizado: ${fmtMoney(ctx.parsed.y || 0)}`;
+                                }
+                                return ` Cotizaciones: ${ctx.parsed.y || 0}`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        position: "left",
+                        title: { display: true, text: "Cantidad de cotizaciones", color: "#002c5f", font: { size: 10, weight: "700" } },
+                        ticks: { stepSize: 1 }
+                    },
+                    y1: {
+                        beginAtZero: true,
+                        position: "right",
+                        title: { display: true, text: "Monto ($)", color: "#256d47", font: { size: 10, weight: "700" } },
+                        grid: { drawOnChartArea: false },
+                        ticks: { callback: v => "$" + Number(v).toLocaleString("es-MX") }
+                    }
+                }
+            }
+        });
     }
 
     function renderTopYLostRef(top, lost, invMap, ubicaciones) {

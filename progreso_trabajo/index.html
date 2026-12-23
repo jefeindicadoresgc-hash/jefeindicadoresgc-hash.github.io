@@ -218,6 +218,7 @@
                                 <button type="button" class="filter-pill activo" data-filter-bahia="todos">Todos</button>
                                 <button type="button" class="filter-pill" data-filter-bahia="asignado">Por aceptar</button>
                                 <button type="button" class="filter-pill" data-filter-bahia="confirmado">En proceso</button>
+                                <button type="button" class="filter-pill" data-filter-bahia="pausado">Pausados</button>
                             </div>
                             <select id="filtroBahiasTecnico" class="ctrl-select oculto" aria-label="Filtrar por técnico">
                                 <option value="">Todos los técnicos</option>
@@ -478,6 +479,51 @@
             <div class="modal-actions">
                 <button type="button" id="btnListoAdicionales" class="btn-pildora">Cerrar</button>
             </div>
+        </div>
+    </div>
+
+    <!-- Modal Controlista de Tiempos: Pausar / Terminar con Dictado por Voz -->
+    <div id="modalNotaTecnico" class="fondo-modal" role="dialog" aria-modal="true" aria-labelledby="notaTecTitulo">
+        <div class="caja-modal modal-asignar">
+            <div class="modal-head">
+                <div>
+                    <h3 id="notaTecTitulo">Reporte Técnico</h3>
+                    <p class="modal-sub" id="notaTecResumen">Vehículo · Categoría</p>
+                </div>
+                <button type="button" class="btn-cerrar-x" id="btnCerrarNotaTec" aria-label="Cerrar">✕</button>
+            </div>
+
+            <form id="formNotaTecnico" autocomplete="off">
+                <div id="notaTecObligBanner" class="nota-oblig-banner"></div>
+
+                <div id="notaTecMotivoWrap" class="oculto" style="margin-bottom:12px;">
+                    <label class="portal-etiqueta">Motivo de pausa (Control de tiempos) *</label>
+                    <div id="notaTecMotivosChips" class="chips-adicionales">
+                        <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Esperando refacción">📦 Esperando refacción</button>
+                        <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Esperando autorización">📞 Esperando autorización</button>
+                        <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Pendiente diagnóstico / pruebas">🔍 Pendiente diagnóstico</button>
+                        <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Prueba de ruta">🚗 Prueba de ruta</button>
+                        <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Fin de turno / día">🌙 Fin de turno</button>
+                        <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Otro">📝 Otro</button>
+                    </div>
+                </div>
+
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+                    <label class="portal-etiqueta" for="notaTecTexto" style="margin:0;">Comentario del técnico (qué se encontró / qué se hizo)</label>
+                    <button type="button" id="btnVozNotaTec" class="btn-voz-taller">🎙️ Dictar por voz</button>
+                </div>
+                <div id="notaTecVozEstado" style="font-size:0.74rem; color:var(--texto-secundario); margin-bottom:6px;">
+                    Toca el micrófono para dictar lo que diagnosticaste o reparaste (también puedes escribir o corregir).
+                </div>
+                <textarea id="notaTecTexto" class="portal-campo nota-tec-textarea" rows="4" placeholder="Ej. Se detectó balero delantero izquierdo con juego, se cotiza refacción y se pausa en espera de pieza..."></textarea>
+
+                <div id="notaTecError" class="portal-aviso error"></div>
+
+                <div class="modal-actions">
+                    <button type="button" id="btnCancelarNotaTec" class="btn-pildora">Cancelar</button>
+                    <button type="submit" id="btnConfirmarNotaTec" class="btn-oscuro">Guardar</button>
+                </div>
+            </form>
         </div>
     </div>
 

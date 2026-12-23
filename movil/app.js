@@ -1,7 +1,7 @@
 (() => {
     'use strict';
 
-    // #region 1. CONFIGURACIÓN FIREBASE (MISMAS BASES QUE MAIN)
+    // #region 1. CONFIGURACIÓN 4 BASES FIREBASE (IDÉNTICAS A ESCRITORIO)
     const CONFIG_ORDENES = {
         apiKey: "AIzaSyCNnyVRFkdclX8SFTbilAmC05cXy63Me64",
         authDomain: "tablero-servicio-hyundai.firebaseapp.com",
@@ -22,8 +22,35 @@
         appId: "1:900913447132:web:fd3b5cc73af4263d69b419"
     };
 
+    const CONFIG_CRM = {
+        apiKey: "AIzaSyC1DVA61DPFlbGSWr45GYqeAGg89-k5a4g",
+        authDomain: "citas-hyundai-coatza.firebaseapp.com",
+        projectId: "citas-hyundai-coatza",
+        storageBucket: "citas-hyundai-coatza.firebasestorage.app",
+        messagingSenderId: "333064695297",
+        appId: "1:333064695297:web:da997c42555b2cb7bc1a00"
+    };
+
+    const CONFIG_REFACCIONES = {
+        apiKey: "AIzaSyCcA4WzZolfHyfVE7YZso37iAZn5Ppt7hI",
+        authDomain: "refacciones-hyundai.firebaseapp.com",
+        projectId: "refacciones-hyundai",
+        storageBucket: "refacciones-hyundai.firebasestorage.app",
+        messagingSenderId: "866017744551",
+        appId: "1:866017744551:web:32e03be4b8152f504aad82"
+    };
+
     const VALID_PINS = ['0520', '2099'];
     const PIN_STORAGE_KEY = 'kpi_hyundai_movil_auth_v1';
+    const MESES_MAYUS = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"];
+    const LINEAS_COMPRA = [
+        { id: 'mobis', dbKey: 'MOBIS', label: 'MOBIS' },
+        { id: 'semi', dbKey: 'SEMI-SINTETICO', label: 'SEMI-SINT' },
+        { id: 'sint', dbKey: 'SINTETICO', label: 'SINTÉTICO' },
+        { id: 'wurth', dbKey: 'WURTH', label: 'WURTH' },
+        { id: 'llantas', dbKey: 'LLANTAS', label: 'LLANTAS' },
+        { id: 'acc', dbKey: 'ACCESORIOS', label: 'ACCESORIOS' }
+    ];
 
     const LEPA_SVG = `<svg viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true">
         <circle cx="32" cy="34" r="24" fill="#e0f2fe"/>
@@ -36,1467 +63,1163 @@
         <path d="M27 31c2.5 2 7.5 2 10 0" fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linecap="round"/>
     </svg>`;
 
-    const VIEW_TITLES = {
-        inicio: 'Pulso Ejecutivo',
-        rentabilidad: 'Rentabilidad y Refacciones',
-        citas: 'Citas y No Show',
-        taller: 'Taller y Órdenes al Día',
-        alertas: 'Alertas LEPA'
+    const SUBTABS_CONFIG = {
+        inicio: { titulo: 'Pulso Ejecutivo · 30 Días', tabs: [] },
+        finanzas: {
+            titulo: 'Finanzas y Comercial',
+            tabs: [
+                { id: 'rentabilidad', el: 'sub-fin-rentabilidad', label: 'Rentabilidad' },
+                { id: 'refacciones', el: 'sub-fin-refacciones', label: 'Refacciones' },
+                { id: 'asesores', el: 'sub-fin-asesores', label: 'Asesores' },
+                { id: 'vp', el: 'sub-fin-vp', label: 'Ventas Perdidas' }
+            ]
+        },
+        citas: {
+            titulo: 'Citas, Prepiking y Auditoría',
+            tabs: [
+                { id: 'citas', el: 'sub-cit-citas', label: 'Citas y Retención' },
+                { id: 'prepiking', el: 'sub-cit-prepiking', label: 'Prepiking' },
+                { id: 'auditoria', el: 'sub-cit-auditoria', label: 'Auditoría Citas' }
+            ]
+        },
+        taller: {
+            titulo: 'Taller y Productividad',
+            tabs: [
+                { id: 'vivo', el: 'sub-tal-vivo', label: 'En Vivo' },
+                { id: 'ordenes', el: 'sub-tal-ordenes', label: 'Órdenes al Día' },
+                { id: 'destajo', el: 'sub-tal-destajo', label: 'Destajo y Prod.' },
+                { id: 'tiempos', el: 'sub-tal-tiempos', label: 'Tiempos' }
+            ]
+        },
+        calidad: {
+            titulo: 'Calidad, PSFU y LEPA',
+            tabs: [
+                { id: 'psfu', el: 'sub-cal-psfu', label: 'PSFU' },
+                { id: 'lepa', el: 'sub-cal-lepa', label: 'Alertas LEPA' },
+                { id: 'adicionales', el: 'sub-cal-adicionales', label: 'Adicionales' }
+            ]
+        }
     };
 
-    const fmtMoney = new Intl.NumberFormat('es-MX', {
-        style: 'currency', currency: 'MXN', maximumFractionDigits: 0
-    });
-    const fmtMoneyDec = new Intl.NumberFormat('es-MX', {
-        style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 2
-    });
+    const fmtMoney = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
+    const fmtMoneyDec = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 2 });
     // #endregion
 
-    // #region 2. ESTADO GLOBAL
+    // #region 2. ESTADO GLOBAL Y UTILIDADES COMPARTIDAS (window.MKPI)
     const state = {
         mes: String(new Date().getMonth() + 1).padStart(2, '0'),
         anio: String(new Date().getFullYear()),
         vista: 'inicio',
+        subVista: { finanzas: 'rentabilidad', citas: 'citas', taller: 'vivo', calidad: 'psfu' },
         filtroCitasTipo: 'todos',
+        filtroPrep: 'hoy',
+        filtroVp: 'ALL',
+        filtroTallerCorte: 'mes',
+        filtroTallerTiempos: 'tecnico',
+        filtroPsfuCorte: new Date().getDate() <= 16 ? 'Q1' : 'Q2',
         filtroAlertasTab: 'pendientes',
         snapshot: null,
         asesoresLive: null,
-        refacciones: null,
+        costosMoMap: new Map(),
+        facturasMtoSabanaMap: new Map(),
+        refaccionesManual: null,
+        refaccionesRespaldo: null,
+        accesoriosRaw: null,
+        almacenCache: null,
+        almacenCargando: false,
         citasRaw: {},
         adicionalesTallerRaw: {},
         adicionalesVendidosRaw: {},
         historialRaw: {},
+        psfuAgregadosRaw: {},
+        ordenesFactRaw: {},
         kpiTallerRaw: {},
         mensajesLepa: [],
         ordenesExcel: [],
         ordenesFecha: '',
         notasOrdenes: {},
-        chartRent: null,
-        chartCitas: null,
+        auditoriaFecha: '',
+        auditoriaDoc: null,
+        auditoriaMes: [],
+        charts: {},
         fbIniciado: false
     };
 
-    let dbOrdenes = null;
-    let dbPython = null;
-    let fsPython = null;
-    let refRefacciones = null;
-    let refAdicionalesMes = null;
-    const idsAtendiendo = new Set();
-    // #endregion
+    const fb = { dbOrdenes: null, dbPython: null, fsPython: null, fsCRM: null, fsRef: null };
+    let refRefManual = null, refRefResp = null, refAcc = null, refAdicMes = null;
 
-    // #region 3. UTILIDADES
     const $ = (id) => document.getElementById(id);
-
+    function setTxt(id, txt) { const el = $(id); if (el) el.textContent = txt; }
     function parseNum(v) {
         if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
         if (v === null || v === undefined) return 0;
         const n = parseFloat(String(v).replace(/[^0-9.-]+/g, ''));
         return Number.isFinite(n) ? n : 0;
     }
-
     function esc(s) {
-        return String(s ?? '')
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
+        return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
-
-    function setTxt(id, txt) {
-        const el = $(id);
-        if (el) el.textContent = txt;
-    }
-
     function showToast(msg) {
         const t = $('mToast');
         if (!t) return;
         t.textContent = msg;
         t.classList.add('visible');
         clearTimeout(t._timer);
-        t._timer = setTimeout(() => t.classList.remove('visible'), 2600);
+        t._timer = setTimeout(() => t.classList.remove('visible'), 2500);
     }
+    function hoyDate() { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+    function dateToInt(d) { return (!d || isNaN(d.getTime())) ? 0 : d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+    function formatDMY(d) { return (!d || isNaN(d.getTime())) ? '—' : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; }
+    function formatISO(d) { return (!d || isNaN(d.getTime())) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+    function horaAhora() { return new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }); }
+    function esMesActual() { const h = new Date(); return state.mes === String(h.getMonth() + 1).padStart(2, '0') && state.anio === String(h.getFullYear()); }
 
-    function hoyDate() {
-        const d = new Date();
-        return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    }
-
-    function dateToInt(d) {
-        if (!d || isNaN(d.getTime())) return 0;
-        return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-    }
-
-    function parseFechaCita(raw, fallbackYear) {
+    function parseFecha(raw, fallbackYear) {
         if (!raw && raw !== 0) return null;
-        if (typeof raw === 'number' && raw > 100000000000) {
-            const d = new Date(raw);
-            return isNaN(d.getTime()) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        if (typeof raw === 'number') {
+            if (raw > 100000000000) { const d = new Date(raw); return isNaN(d.getTime()) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+            const u = new Date(Math.round((raw - 25569) * 86400 * 1000));
+            return isNaN(u.getTime()) ? null : new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate());
         }
         const s = String(raw).trim();
         if (!s) return null;
+        if (/^\d{12,13}$/.test(s)) { const d = new Date(Number(s)); return isNaN(d.getTime()) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
         const mIso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
         if (mIso) return new Date(parseInt(mIso[1], 10), parseInt(mIso[2], 10) - 1, parseInt(mIso[3], 10));
         const mDmy = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
         if (mDmy) {
-            const dd = parseInt(mDmy[1], 10);
-            const mm = parseInt(mDmy[2], 10);
-            let yy = mDmy[3] ? parseInt(mDmy[3], 10) : (fallbackYear || new Date().getFullYear());
-            if (yy < 100) yy += 2000;
-            return new Date(yy, mm - 1, dd);
+            let y = mDmy[3] ? parseInt(mDmy[3], 10) : (fallbackYear || new Date().getFullYear());
+            if (y < 100) y += 2000;
+            return new Date(y, parseInt(mDmy[2], 10) - 1, parseInt(mDmy[1], 10));
         }
         return null;
-    }
-
-    function formatDMY(d) {
-        if (!d || isNaN(d.getTime())) return '—';
-        return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-    }
-
-    function horaAhora() {
-        return new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
-    }
-
-    function esMesActual() {
-        const h = new Date();
-        return state.mes === String(h.getMonth() + 1).padStart(2, '0') && state.anio === String(h.getFullYear());
-    }
-
-    function esSinCita(c) {
-        if (!c) return false;
-        if (c.es_sin_cita || c.sin_cita || c.origen === 'sin_cita') return true;
-        const tipo = String(c.tipo_ingreso || c.TipoIngreso || c.tipo || c.tipo_cita || '').toUpperCase();
-        const folio = String(c.Folio || c.folio || c.id || '').toUpperCase();
-        return tipo.includes('SIN CITA') || folio.startsWith('SC-') || folio.startsWith('SINCITA');
-    }
-
-    function esNoShow(c) {
-        if (!c) return false;
-        if (c.no_show === true) return true;
-        const est = String(c.estado || c.estatus || '').toUpperCase().trim();
-        const asis = String(c.asistio || '').toLowerCase().trim();
-        return est === 'NO_SHOW' || est === 'NO SHOW' || asis === 'no' || asis === 'no show';
-    }
-
-    function esRecibidoCita(c) {
-        if (!c || esNoShow(c)) return false;
-        if (c.asistio === true || c.llego === true || Boolean(c.hora_llegada)) return true;
-        const asis = String(c.asistio || '').toLowerCase().trim();
-        return asis === 'sí' || asis === 'si' || asis.startsWith('sí ') || asis.startsWith('si ') || asis.startsWith('asist') || asis.startsWith('lleg');
-    }
-
-    function esReagendada(c) {
-        if (!c) return false;
-        if (c.reagendada === true || c.reagendado === true || c.reprogramada === true) return true;
-        const reag = String(c.reagendo || '').toLowerCase().trim();
-        if (reag === 'sí' || reag === 'si' || reag === 'yes') return true;
-        const txt = `${c.estado_seguimiento || ''} ${c.estatus_citas || ''} ${c.resultado_citas || ''}`.toUpperCase();
-        return txt.includes('REAGEND') || txt.includes('REPROGR');
-    }
-
-    function clasificarServicioCita(c) {
-        const catRaw = String(c.categoria || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        if (catRaw.includes('mantenimiento')) return 'mantenimiento';
-        if (catRaw.includes('diagnostico')) return 'diagnostico';
-        if (catRaw.includes('reparacion')) return 'reparacion';
-
-        const txt = `${c.Servicio || c.servicio || ''} ${c.TipoIngreso || c.tipo_ingreso || ''} ${c.motivo || ''}`
-            .toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        if (/DIAGN|REVISI|FALLA|RUIDO|TESTIGO|CHECK\s*ENGINE|VIBRA|SCANNER|ESCANER|NO\s+PRENDE|NO\s+ENCIENDE|GARANT/.test(txt)) {
-            return 'diagnostico';
-        }
-        if (/REPARA|BALATA|FRENO|AMORTIG|SUSPEN|CLUTCH|EMBRAG|TRANSMIS|BATERIA|BANDA|HOJALAT|PINTURA|SUSTITUC|CORRECC|PARABRISAS|ALINEACION|BALANCEO|LLANTA|CLIMA|AIRE\s+ACOND/.test(txt)) {
-            return 'reparacion';
-        }
-        return 'mantenimiento';
     }
 
     function modeloCorto(veh) {
         const v = String(veh || '').trim();
         if (!v) return 'Unidad';
-        const up = v.toUpperCase();
-        const modelos = ['CRETA GRAND', 'SANTA FE', 'GRAND I10', 'CRETA', 'HB20', 'TUCSON', 'ELANTRA', 'ACCENT', 'PALISADE', 'STARIA', 'IONIQ', 'KONA', 'SONATA', 'VENUE'];
-        for (const m of modelos) {
+        const up = v.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const comp = up.replace(/[^A-Z0-9]/g, '');
+        if (comp.includes('CRETAGRAND')) return 'CRETA GRAND';
+        if (comp.includes('CRETA')) return 'CRETA';
+        if (comp.includes('GRANDI10') || (up.includes('GRAND') && up.includes('10'))) return 'GRAND i10';
+        for (const m of ['SANTA FE', 'HB20', 'TUCSON', 'ELANTRA', 'ACCENT', 'PALISADE', 'STARIA', 'IONIQ', 'KONA', 'SONATA', 'VENUE']) {
             if (up.includes(m)) return m;
         }
-        return v.split(/\s+/).slice(0, 2).join(' ');
+        return up.split(/\s+/).slice(0, 2).join(' ');
     }
 
-    function setSyncStatus(ok, text) {
-        const dot = $('liveDot');
-        if (dot) dot.classList.toggle('offline', !ok);
-        setTxt('headerSync', text);
+    function normAsesor(raw) {
+        const s = String(raw || '').replace(/\[.*?\]/g, '').trim();
+        const u = s.toUpperCase();
+        if (!u) return 'Sin asignar';
+        if (u.includes('JARED')) return 'Luis Jared';
+        if (u.includes('EUGENIA')) return 'Eugenia Narcia';
+        return s.split(/\s+/).slice(0, 2).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+    }
+
+    function esSinCita(c) {
+        if (!c) return false;
+        if (c.es_sin_cita || c.sin_cita || c.origen === 'sin_cita') return true;
+        const t = String(c.tipo_ingreso || c.TipoIngreso || c.tipo || '').toUpperCase();
+        const f = String(c.Folio || c.folio || '').toUpperCase();
+        return t.includes('SIN CITA') || f.startsWith('SC-') || f.startsWith('SINCITA');
+    }
+
+    function esNoShow(c) {
+        if (!c) return false;
+        if (c.no_show === true) return true;
+        const e = String(c.estado || c.estatus || '').toUpperCase().trim();
+        const a = String(c.asistio || '').toLowerCase().trim();
+        return e === 'NO_SHOW' || e === 'NO SHOW' || a === 'no' || a === 'no show';
+    }
+
+    function esRecibidoCita(c) {
+        if (!c || esNoShow(c)) return false;
+        if (c.asistio === true || c.llego === true || Boolean(c.hora_llegada)) return true;
+        const a = String(c.asistio || '').toLowerCase().trim();
+        return a === 'sí' || a === 'si' || a.startsWith('sí ') || a.startsWith('si ') || a.startsWith('asist') || a.startsWith('lleg');
+    }
+
+    function esReagendada(c) {
+        if (!c) return false;
+        if (c.reagendada || c.reagendado || c.reprogramada) return true;
+        const r = String(c.reagendo || '').toLowerCase().trim();
+        if (r === 'sí' || r === 'si' || r === 'yes') return true;
+        return `${c.estado_seguimiento || ''} ${c.estatus_citas || ''}`.toUpperCase().includes('REAGEND');
+    }
+
+    function clasificarServicioCita(c) {
+        const cat = String(c?.categoria || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (cat.includes('mantenimiento')) return 'mantenimiento';
+        if (cat.includes('diagnostico')) return 'diagnostico';
+        if (cat.includes('reparacion')) return 'reparacion';
+        const txt = `${c?.Servicio || c?.servicio || ''} ${c?.TipoIngreso || c?.tipo_ingreso || ''}`
+            .toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (/DIAGN|REVISI|FALLA|RUIDO|TESTIGO|CHECK\s*ENGINE|VIBRA|SCANNER|ESCANER|NO\s+PRENDE|GARANT/.test(txt)) return 'diagnostico';
+        if (/REPARA|BALATA|FRENO|AMORTIG|SUSPEN|CLUTCH|TRANSMIS|BATERIA|BANDA|HOJALAT|PINTURA|ALINEACION|BALANCEO|LLANTA|CLIMA/.test(txt)) return 'reparacion';
+        return 'mantenimiento';
+    }
+
+    function construirSemanasMes(mesStr, anioStr) {
+        const mesIdx = parseInt(mesStr, 10) - 1;
+        const anio = parseInt(anioStr, 10);
+        const totalDias = new Date(anio, mesIdx + 1, 0).getDate();
+        const pad = n => String(n).padStart(2, '0');
+        const arr = [];
+        let ini = 1, num = 1;
+        while (ini <= totalDias) {
+            const d0 = new Date(anio, mesIdx, ini);
+            const dw = d0.getDay();
+            const fin = Math.min(totalDias, ini + (dw === 0 ? 0 : 7 - dw));
+            arr.push({ num, diaIni: ini, diaFin: fin, label: `Sem ${num} (${pad(ini)}-${pad(fin)})`, cotizaciones: 0, monto: 0, stockOk: 0, stockNo: 0 });
+            ini = fin + 1; num++;
+        }
+        return arr;
+    }
+
+    function openSheet({ title, sub, cells = [], blocks = [] }) {
+        setTxt('sheetTitle', title || 'Detalle');
+        setTxt('sheetSub', sub || '');
+        let html = '';
+        if (cells.length) {
+            html += `<div class="sheet-grid">${cells.map(c => `<div class="sheet-cell"><span>${esc(c.label)}</span><strong>${esc(c.value || '—')}</strong></div>`).join('')}</div>`;
+        }
+        blocks.forEach(b => {
+            if (!b || !b.value) return;
+            html += `<div class="sheet-block"><div class="sheet-block-lbl">${esc(b.label)}</div><div class="sheet-block-txt">${esc(b.value)}</div></div>`;
+        });
+        $('sheetBody').innerHTML = html;
+        $('sheetBackdrop').classList.remove('oculto');
+    }
+
+    function closeSheet() { $('sheetBackdrop')?.classList.add('oculto'); }
+
+    function renderChart(key, canvasId, config) {
+        if (typeof Chart === 'undefined') return;
+        const cv = $(canvasId);
+        if (!cv) return;
+        if (state.charts[key]) {
+            try { state.charts[key].destroy(); } catch {}
+        }
+        state.charts[key] = new Chart(cv.getContext('2d'), config);
     }
     // #endregion
 
-    // #region 4. PIN GATE & NAVEGACIÓN
-    let pinBuffer = '';
+    // #region 3. NAVEGACIÓN 5 PESTAÑAS + SUB-PILLS
+    function renderSubtabs(vista) {
+        const bar = $('subTabsBar');
+        const cfg = SUBTABS_CONFIG[vista];
+        if (!bar || !cfg) return;
+        if (!cfg.tabs.length) {
+            bar.classList.add('oculto');
+            bar.innerHTML = '';
+            return;
+        }
+        const subActiva = state.subVista[vista] || cfg.tabs[0].id;
+        state.subVista[vista] = subActiva;
+        bar.classList.remove('oculto');
+        bar.innerHTML = cfg.tabs.map(t => `<button type="button" class="subtab-btn ${t.id === subActiva ? 'activa' : ''}" data-subtab="${t.id}">${esc(t.label)}</button>`).join('');
 
-    function updatePinDots() {
-        const dots = document.querySelectorAll('#pinDots span');
-        dots.forEach((sp, i) => sp.classList.toggle('filled', i < pinBuffer.length));
+        cfg.tabs.forEach(t => {
+            const el = $(t.el);
+            if (el) el.classList.toggle('activa', t.id === subActiva);
+        });
     }
 
+    function cambiarVista(vista, subForzada = null) {
+        if (!SUBTABS_CONFIG[vista]) return;
+        state.vista = vista;
+        if (subForzada && SUBTABS_CONFIG[vista].tabs.some(t => t.id === subForzada)) {
+            state.subVista[vista] = subForzada;
+        }
+        setTxt('headerTitle', SUBTABS_CONFIG[vista].titulo);
+
+        document.querySelectorAll('.m-view').forEach(sec => sec.classList.toggle('activa', sec.id === `view-${vista}`));
+        document.querySelectorAll('.nav-item').forEach(btn => btn.classList.toggle('activa', btn.dataset.view === vista));
+
+        renderSubtabs(vista);
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        dispararRenderVistaActiva();
+    }
+
+    function dispararRenderVistaActiva() {
+        const v = state.vista;
+        const sub = state.subVista[v];
+        if (v === 'inicio') { renderInicio(); return; }
+        if (v === 'finanzas') {
+            if (sub === 'rentabilidad') renderRentabilidad();
+            else if (sub === 'refacciones') {
+                renderRefacciones();
+                cargarAlmacenLazy(false);
+            }
+            else if (sub === 'asesores') window.MKPI.renderAsesores?.();
+            else if (sub === 'vp') window.MKPI.renderVentasPerdidas?.();
+            return;
+        }
+        if (v === 'citas') {
+            if (sub === 'citas') window.MKPI.renderCitas?.();
+            else if (sub === 'prepiking') window.MKPI.renderPrepiking?.();
+            else if (sub === 'auditoria') window.MKPI.cargarAuditoria?.();
+            return;
+        }
+        if (v === 'taller') {
+            window.MKPI.renderTaller?.();
+            return;
+        }
+        if (v === 'calidad') {
+            window.MKPI.renderCalidad?.();
+        }
+    }
+    // #endregion
+
+    // #region 4. FIREBASE CONEXIÓN Y STREAMS
+    function setSyncStatus(ok, txt) {
+        $('liveDot')?.classList.toggle('offline', !ok);
+        setTxt('headerSync', txt);
+    }
+
+    function iniciarFirebase() {
+        if (state.fbIniciado || typeof firebase === 'undefined') return;
+        state.fbIniciado = true;
+
+        try {
+            if (!firebase.apps.length) firebase.initializeApp(CONFIG_ORDENES);
+            fb.dbOrdenes = firebase.database();
+
+            const getApp = (cfg, name) => {
+                try { return firebase.initializeApp(cfg, name); } catch { return firebase.app(name); }
+            };
+            const appPy = getApp(CONFIG_PYTHON, 'AppPythonMovil');
+            fb.dbPython = appPy.database();
+            fb.fsPython = appPy.firestore();
+
+            const appCRM = getApp(CONFIG_CRM, 'AppCRMMovil');
+            fb.fsCRM = appCRM.firestore();
+
+            const appRef = getApp(CONFIG_REFACCIONES, 'AppRefMovil');
+            fb.fsRef = appRef.firestore();
+
+            suscribirGlobales();
+            cargarDatosMes();
+        } catch (err) {
+            console.error('Error Firebase móvil:', err);
+            setSyncStatus(false, 'Error de conexión');
+        }
+    }
+
+    function extraerCostosMo(docs) {
+        const mapa = new Map();
+        const facMto = new Map();
+        const normFac = f => {
+            const raw = String(f || '').trim().toUpperCase();
+            return raw.replace(/\D/g, '').replace(/^0+/, '') || raw;
+        };
+
+        const acum = docs.costos_mo_facturas;
+        if (acum && typeof acum === 'object') {
+            Object.entries(acum).forEach(([k, v]) => {
+                if (!v || typeof v !== 'object') return;
+                const kf = normFac(v.factura || k);
+                if (!kf) return;
+                const mto = parseNum(v.costo_mto);
+                const rep = parseNum(v.costo_rep);
+                mapa.set(kf, { mto, rep, total: parseNum(v.costo_total_mo) || (mto + rep), desc: v.descripcion_mto || '' });
+                if (v.tiene_mantenimiento || mto > 0) facMto.set(kf, true);
+            });
+        }
+
+        Object.entries(docs).forEach(([id, filas]) => {
+            if (!id.startsWith('snap_crudo_') || !Array.isArray(filas)) return;
+            filas.forEach(r => {
+                if (!r) return;
+                const clas = String(r.CLASIFICACION || r.clasificacion || '').toUpperCase();
+                const esMto = clas.includes('MANTENIMIENTO');
+                const esRep = clas.includes('REPARACION') || clas.includes('REPARACIÓN') || (!esMto && (clas.startsWith('MO ') || clas.startsWith('MO DE ')));
+                if (!esMto && !esRep) return;
+                const kf = normFac(r['NO.FACTURA'] || r.NO_FACTURA || r.factura);
+                if (!kf) return;
+                if (esMto) facMto.set(kf, true);
+                if (mapa.has(kf)) return;
+                const cTot = parseNum(r['COSTO TOTAL'] ?? r.COSTO_TOTAL ?? 0) || (parseNum(r['COSTO UNI.'] ?? 0) * parseNum(r['CANT./HRS.'] ?? 0));
+                const prev = mapa.get(kf) || { mto: 0, rep: 0, total: 0, desc: '' };
+                if (esMto) { prev.mto += cTot; if (!prev.desc) prev.desc = String(r.DESCRIPCION || r.descripcion || ''); }
+                else prev.rep += cTot;
+                prev.total = prev.mto + prev.rep;
+                mapa.set(kf, prev);
+            });
+        });
+
+        state.costosMoMap = mapa;
+        state.facturasMtoSabanaMap = facMto;
+    }
+
+    function suscribirGlobales() {
+        fb.dbPython.ref('citas_diarias').on('value', s => {
+            state.citasRaw = s.val() || {};
+            setSyncStatus(true, `En vivo · ${horaAhora()}`);
+            renderInicio();
+            if (state.vista === 'citas') { window.MKPI.renderCitas?.(); window.MKPI.renderPrepiking?.(); }
+            if (state.vista === 'taller') window.MKPI.renderTaller?.();
+            if (state.vista === 'finanzas' && state.subVista.finanzas === 'asesores') window.MKPI.renderAsesores?.();
+        });
+
+        fb.dbPython.ref('trabajos_adicionales_taller').on('value', s => {
+            state.adicionalesTallerRaw = s.val() || {};
+            renderInicio();
+            if (state.vista === 'taller') window.MKPI.renderTaller?.();
+        });
+
+        fb.dbPython.ref('historial_completado').on('value', s => {
+            state.historialRaw = s.val() || {};
+            renderInicio();
+            if (state.vista === 'finanzas' && state.subVista.finanzas === 'vp') window.MKPI.renderVentasPerdidas?.();
+            if (state.vista === 'calidad') window.MKPI.renderCalidad?.();
+        });
+
+        fb.dbPython.ref('psfu_agregados').on('value', s => {
+            state.psfuAgregadosRaw = s.val() || {};
+            renderInicio();
+            if (state.vista === 'calidad') window.MKPI.renderCalidad?.();
+        });
+
+        fb.dbPython.ref('ordenes_facturadas_detalle').on('value', s => {
+            state.ordenesFactRaw = s.val() || {};
+            renderInicio();
+            if (state.vista === 'taller') window.MKPI.renderTaller?.();
+            if (state.vista === 'calidad') window.MKPI.renderCalidad?.();
+        });
+
+        fb.dbPython.ref('kpi_taller').on('value', s => {
+            state.kpiTallerRaw = s.val() || {};
+            renderInicio();
+            if (state.vista === 'taller') window.MKPI.renderTaller?.();
+            if (state.vista === 'citas') window.MKPI.renderCitas?.();
+        });
+
+        fb.dbPython.ref('mensajes_lepa').limitToLast(60).on('value', s => {
+            const raw = s.val() || {};
+            state.mensajesLepa = Object.entries(raw).map(([k, v]) => (v ? { ...v, id: v.id || k } : null)).filter(Boolean);
+            renderInicio();
+            if (state.vista === 'calidad') window.MKPI.renderCalidad?.();
+        });
+
+        fb.dbOrdenes.ref('notas').on('value', s => {
+            state.notasOrdenes = s.val() || {};
+            renderInicio();
+            if (state.vista === 'taller') window.MKPI.renderTaller?.();
+        });
+
+        fb.dbOrdenes.ref('excel_compartido').on('value', s => {
+            const val = s.val();
+            if (val?.datos_json) {
+                try {
+                    const arr = JSON.parse(val.datos_json);
+                    if (Array.isArray(arr)) { state.ordenesExcel = arr; state.ordenesFecha = val.fecha_subida || 'Reciente'; }
+                } catch {}
+            }
+            renderInicio();
+            if (state.vista === 'taller') window.MKPI.renderTaller?.();
+        });
+
+        fb.fsPython.collection('comisiones_app').onSnapshot(snap => {
+            const live = { caratula: {}, kpi_config: {}, kpi_data: {}, servicios: {}, historial: {} };
+            const docs = {};
+            snap.forEach(doc => {
+                const raw = doc.data() || {};
+                const d = raw.datos !== undefined ? raw.datos : raw;
+                docs[doc.id] = d;
+                if (doc.id === 'datos_caratula') live.caratula = d || {};
+                else if (doc.id === 'kpi_config') live.kpi_config = d || {};
+                else if (doc.id === 'kpi_data') live.kpi_data = d || {};
+                else if (doc.id === 'servicios_data') live.servicios = d || {};
+                else if (doc.id === 'historial_data') live.historial = d || {};
+            });
+            state.asesoresLive = live;
+            extraerCostosMo(docs);
+            renderInicio();
+            if (state.vista === 'finanzas') window.MKPI.renderAsesores?.();
+            if (state.vista === 'taller') window.MKPI.renderTaller?.();
+            if (state.vista === 'calidad') window.MKPI.renderCalidad?.();
+        }, err => console.warn('comisiones_app:', err));
+    }
+
+    function cargarDatosMes() {
+        if (!fb.fsPython || !fb.dbPython) return;
+        const claveFs = `${state.anio}_${state.mes}`;
+        const claveRt = `${state.anio}-${state.mes}`;
+        const mesNombre = MESES_MAYUS[parseInt(state.mes, 10) - 1] || 'ENERO';
+
+        setTxt('headerSnapshotDate', 'Buscando…');
+
+        fb.fsPython.collection('historico_mensual').doc(claveFs).get()
+            .then(doc => {
+                state.snapshot = doc.exists ? doc.data() : null;
+                const f = state.snapshot?.fecha_registro ? String(state.snapshot.fecha_registro).split(',')[0] : 'Sin snapshot';
+                setTxt('headerSnapshotDate', doc.exists ? `Act: ${f}` : 'Sin snapshot');
+                renderInicio();
+                if (state.vista === 'finanzas') dispararRenderVistaActiva();
+            })
+            .catch(() => setTxt('headerSnapshotDate', 'Error'));
+
+        if (refRefManual) refRefManual.off();
+        refRefManual = fb.dbPython.ref(`refacciones_manual/${claveRt}`);
+        refRefManual.on('value', s => {
+            state.refaccionesManual = s.val() || null;
+            aplicarManualAInputsMovil();
+            renderInicio();
+            if (state.vista === 'finanzas') renderRentabilidad();
+        });
+
+        if (refRefResp) refRefResp.off();
+        refRefResp = fb.dbPython.ref(`respaldos/${claveRt}`);
+        refRefResp.on('value', s => {
+            state.refaccionesRespaldo = s.val() || null;
+            renderRefacciones();
+        });
+
+        if (refAcc) refAcc.off();
+        refAcc = fb.dbPython.ref(`accesorios/ventas_${state.anio}/${mesNombre}`);
+        refAcc.on('value', s => {
+            state.accesoriosRaw = s.val() || null;
+            renderAccesoriosMovil();
+        });
+
+        if (refAdicMes) refAdicMes.off();
+        refAdicMes = fb.dbPython.ref(`adicionales_vendidos/${claveRt}`);
+        refAdicMes.on('value', s => {
+            state.adicionalesVendidosRaw = s.val() || {};
+            if (state.vista === 'calidad') window.MKPI.renderCalidad?.();
+        });
+
+        dispararRenderVistaActiva();
+    }
+    // #endregion
+
+    // #region 5. RENTABILIDAD, RITMO 30 DÍAS Y REFACCIONES MANUAL + ALMACÉN
+    function calcularRentabilidad() {
+        const snap = state.snapshot || {};
+        const items = Array.isArray(snap.rentabilidad?.items) ? snap.rentabilidad.items : [];
+        const objGlobal = parseNum(snap.objetivoMensual) || 1000000;
+        const objFila = snap.objetivosFilaMemoria || {};
+        const ordMem = snap.ordenesMemoria || {};
+        const anioPasMem = snap.anioPasadoMemoria || {};
+        const retCfg = snap.retencionConfig || { diasLV: 22, diasSab: 4, tecnicos: 5, objMant: 300, objOrd: 250 };
+
+        let ventaSinIva = 0, utilServ = 0;
+        const divisiones = items.map(it => {
+            const vSin = parseNum(it.ventaBruta) / 1.16;
+            const cos = parseNum(it.costo);
+            const util = it.utilidad !== undefined ? parseNum(it.utilidad) : (vSin - cos);
+            const obj = parseNum(objFila[it.nombre]);
+            const ord = Math.round(parseNum(ordMem[it.nombre]));
+            const ap = parseNum(anioPasMem[it.nombre]);
+            ventaSinIva += vSin;
+            utilServ += util;
+            return { nombre: it.nombre || 'División', ventaSinIva: vSin, costo: cos, utilidad: util, objetivo: obj, ordenes: ord, anioPasado: ap, alcance: obj > 0 ? (vSin / obj) * 100 : 0 };
+        });
+        divisiones.forEach(d => { d.partPct = ventaSinIva > 0 ? (d.ventaSinIva / ventaSinIva) * 100 : 0; });
+
+        // Refacciones manual
+        const refMan = state.refaccionesManual || {};
+        const refResp = state.refaccionesRespaldo || {};
+        const vM = parseNum(refMan.ventas?.mostrador?.venta), cM = parseNum(refMan.ventas?.mostrador?.costo), oM = parseNum(refMan.ventas?.mostrador?.obj);
+        const vT = parseNum(refMan.ventas?.taller?.venta), cT = parseNum(refMan.ventas?.taller?.costo), oT = parseNum(refMan.ventas?.taller?.obj);
+        const utMost = vM - cM, utTall = vT - cT, utRefTot = utMost + utTall;
+        const objRefTot = oM + oT, venRefTot = vM + vT, alcRef = objRefTot > 0 ? (venRefTot / objRefTot) * 100 : 0;
+
+        let compObj = 0, compReal = 0;
+        LINEAS_COMPRA.forEach(l => {
+            compObj += parseNum(refMan.compras?.[l.dbKey]?.obj);
+            compReal += parseNum(refMan.compras?.[l.dbKey]?.real);
+        });
+
+        const obsArr = Array.isArray(refResp.obsoletos) ? refResp.obsoletos : Object.values(refResp.obsoletos || {});
+        let g3Sku = 0, g3Imp = 0, g4Sku = 0, g4Imp = 0;
+        obsArr.forEach(o => {
+            const cl = String(o?.clasificacion || '').toUpperCase();
+            if (cl.includes('G3')) { g3Sku++; g3Imp += parseNum(o.importe); }
+            else if (cl.includes('G4')) { g4Sku++; g4Imp += parseNum(o.importe); }
+        });
+
+        // Días hábiles y ritmo 30 días
+        const diasHabTot = Math.max(1, parseNum(retCfg.diasLV) + parseNum(retCfg.diasSab) * 0.5);
+        const hoy = new Date();
+        const mesNum = parseInt(state.mes, 10), anioNum = parseInt(state.anio, 10);
+        const totalDiasMes = new Date(anioNum, mesNum, 0).getDate();
+        const diaActual = esMesActual() ? hoy.getDate() : totalDiasMes;
+        const idealPct = Math.min(100, (diaActual / totalDiasMes) * 100);
+        const diasTrans = Math.max(1, Math.round(diasHabTot * (diaActual / totalDiasMes)));
+        const diasRest = Math.max(1, Math.round(diasHabTot - diasTrans));
+
+        const utilGlobal = utilServ + utMost;
+        const alcanceGlobal = objGlobal > 0 ? (ventaSinIva / objGlobal) * 100 : 0;
+        const faltante = Math.max(0, objGlobal - ventaSinIva);
+        const ritmoActual = ventaSinIva / diasTrans;
+        const metaDiaria = objGlobal / diasHabTot;
+        const cuotaRestante = faltante / diasRest;
+        const proyeccionPct = idealPct > 0 ? (alcanceGlobal / idealPct) * 100 : alcanceGlobal;
+        const margenPct = ventaSinIva > 0 ? (utilGlobal / ventaSinIva) * 100 : 0;
+        const utilEsperada = objGlobal * 0.5 * (idealPct / 100);
+
+        return {
+            fechaRegistro: snap.fecha_registro || 'Sin mes guardado',
+            objGlobal, ventaSinIva, utilServ, utMost, utilGlobal, utilEsperada,
+            alcanceGlobal, faltante, ritmoActual, metaDiaria, cuotaRestante, idealPct, proyeccionPct, margenPct,
+            curvaDiaria: snap.curvaDiariaRentabilidad || {},
+            retCfg,
+            divisiones,
+            ref: { vM, cM, oM, utMost, vT, cT, oT, utTall, utRefTot, objRefTot, venRefTot, alcRef, compObj, compReal, g3Sku, g3Imp, g4Sku, g4Imp }
+        };
+    }
+
+    function renderInicio() {
+        const r = calcularRentabilidad();
+        const c = window.MKPI.calcularCitas ? window.MKPI.calcularCitas('todos') : { totalCitas: 0, recibidas: 0, pctRec: 0, noShowPct: 0, noShowTotal: 0, noShowReag: 0, sleepMant: [], sleepDr: [] };
+        const t = window.MKPI.calcularTallerVivo ? window.MKPI.calcularTallerVivo() : { enBahia: 0, adicActivos: 0, ordGlobal: { tot: 0 } };
+        const p = window.MKPI.calcularPsfu ? window.MKPI.calcularPsfu() : { pctAvance: 0, npsProm: '—', totalOmisiones: 0 };
+        const lepa = obtenerLepaAdmin();
+
+        setTxt('homeVentaTotal', fmtMoney.format(r.ventaSinIva));
+        setTxt('homeObjetivoTxt', `Obj: ${fmtMoney.format(r.objGlobal)}`);
+        setTxt('homeFaltanteTxt', r.faltante > 0 ? `Falta: ${fmtMoney.format(r.faltante)}` : '¡Meta cumplida!');
+        setTxt('homeUtilidadGlobal', fmtMoney.format(r.utilGlobal));
+        setTxt('homeUtilEspSub', `Esp: ${fmtMoney.format(r.utilEsperada)}`);
+        setTxt('homeCuotaRest', `${fmtMoney.format(r.cuotaRestante)}/d`);
+        setTxt('homeRitmoSub', `Ritmo: ${fmtMoney.format(r.ritmoActual)}/d`);
+        setTxt('homeProyPct', `${r.proyeccionPct.toFixed(0)}%`);
+        setTxt('homeMargenPct', `Margen ${r.margenPct.toFixed(1)}%`);
+
+        const badge = $('homeAlcanceBadge');
+        if (badge) {
+            badge.textContent = `${r.alcanceGlobal.toFixed(1)}%`;
+            badge.className = 'hero-badge ' + (r.alcanceGlobal >= r.idealPct ? '' : (r.alcanceGlobal >= r.idealPct * 0.8 ? 'warn' : 'err'));
+        }
+        if ($('homeProgressBar')) $('homeProgressBar').style.width = `${Math.min(100, Math.max(0, r.alcanceGlobal))}%`;
+
+        setTxt('homeNoShowPct', `${c.noShowPct.toFixed(1)}%`);
+        setTxt('homeCitasSub', `${c.totalCitas} citas · Rec: ${c.pctRec.toFixed(0)}%`);
+        if ($('dotNoShow')) $('dotNoShow').className = 'kpi-dot ' + (c.noShowPct <= 8 ? 'ok' : (c.noShowPct <= 15 ? 'warn' : 'err'));
+
+        setTxt('homeRefAlc', `${r.ref.alcRef.toFixed(0)}%`);
+        setTxt('homeRefSub', `Util: ${fmtMoney.format(r.ref.utRefTot)}`);
+        if ($('dotRef')) $('dotRef').className = 'kpi-dot ' + (r.ref.alcRef >= 95 ? 'ok' : (r.ref.alcRef >= 70 ? 'warn' : 'err'));
+
+        const sleepTot = (c.sleepMant?.length || 0) + (c.sleepDr?.length || 0);
+        setTxt('homeTallerBahia', String(t.enBahia + t.adicActivos));
+        setTxt('homeTallerSub', `Sleep: ${sleepTot} · Órd: ${t.ordGlobal.tot}`);
+        if ($('dotTaller')) $('dotTaller').className = 'kpi-dot ' + (sleepTot <= 3 ? 'info' : 'warn');
+
+        setTxt('homePsfuPct', `${p.pctAvance.toFixed(0)}%`);
+        setTxt('homePsfuSub', `NPS: ${p.npsProm} · Omis: ${p.totalOmisiones}`);
+        if ($('dotPsfu')) $('dotPsfu').className = 'kpi-dot ' + (p.totalOmisiones === 0 ? 'ok' : 'err');
+
+        // LEPA banner + badge
+        const banner = $('homeLepaBanner');
+        if (banner) {
+            banner.classList.toggle('oculto', lepa.pendientes.length === 0);
+            if (lepa.pendientes.length > 0) {
+                setTxt('homeLepaTitle', `${lepa.pendientes.length} alerta(s) LEPA sin confirmar`);
+                setTxt('homeLepaSub', lepa.pendientes[0].texto || 'Toca para revisar y marcar Enterado');
+            }
+        }
+        const totalAlertasNav = lepa.pendientes.length + (p.totalOmisiones > 0 ? 1 : 0);
+        const navB = $('navAlertBadge');
+        if (navB) {
+            navB.textContent = lepa.pendientes.length > 0 ? (lepa.pendientes.length > 9 ? '9+' : String(lepa.pendientes.length)) : '!';
+            navB.classList.toggle('oculto', totalAlertasNav === 0);
+        }
+
+        // Termómetro Inicio
+        setTxt('homeIdealSub', `Ritmo ideal al día de hoy: ${r.idealPct.toFixed(0)}%`);
+        setTxt('homeProyPill', `Proy: ${r.proyeccionPct.toFixed(0)}%`);
+        if (state.vista === 'inicio') {
+            const aseAlc = window.MKPI.obtenerAlcanceAsesores ? window.MKPI.obtenerAlcanceAsesores() : 0;
+            renderChart('homeTerm', 'chartHomeTermometro', {
+                type: 'bar',
+                data: {
+                    labels: ['Rentabilidad', 'Refacciones', 'Asesores', 'Ideal Hoy'],
+                    datasets: [{
+                        data: [Number(r.alcanceGlobal.toFixed(1)), Number(r.ref.alcRef.toFixed(1)), Number(aseAlc.toFixed(1)), Number(r.idealPct.toFixed(1))],
+                        backgroundColor: ['#181818', '#256d47', '#1d4ed8', '#d97706'],
+                        borderRadius: 7
+                    }]
+                },
+                options: {
+                    indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
+                    plugins: { legend: { display: false } },
+                    scales: { x: { beginAtZero: true, max: 120, ticks: { font: { size: 10 }, callback: v => `${v}%` } }, y: { ticks: { font: { size: 10, weight: '700' } }, grid: { display: false } } }
+                }
+            });
+        }
+
+        // Sleeping Over separado
+        setTxt('homeSleepDrCount', String(c.sleepDr?.length || 0));
+        setTxt('homeSleepMantCount', String(c.sleepMant?.length || 0));
+        window.MKPI.renderSleepingList?.('homeSleepDrList', c.sleepDr || [], true);
+        window.MKPI.renderSleepingList?.('homeSleepMantList', c.sleepMant || [], false);
+    }
+
+    function renderRentabilidad() {
+        const r = calcularRentabilidad();
+        setTxt('rentFechaSub', `Guardado: ${r.fechaRegistro}`);
+        setTxt('rentVentaSinIva', fmtMoney.format(r.ventaSinIva));
+        setTxt('rentUtilServ', fmtMoney.format(r.utilServ));
+        setTxt('rentUtilMost', fmtMoney.format(r.utMost));
+        setTxt('rentRitmoVal', `${fmtMoney.format(r.ritmoActual)}/d`);
+        setTxt('rentMetaDiariaSub', `Meta diaria: ${fmtMoney.format(r.metaDiaria)}`);
+        setTxt('rentFaltanteVal', fmtMoney.format(r.faltante));
+        setTxt('rentUtilEspSub', `Util. Esp: ${fmtMoney.format(r.utilEsperada)}`);
+
+        const pill = $('rentAlcancePill');
+        if (pill) {
+            pill.textContent = `${r.alcanceGlobal.toFixed(1)}%`;
+            pill.className = 'status-pill ' + (r.alcanceGlobal >= r.idealPct ? 'ok' : (r.alcanceGlobal >= 70 ? 'warn' : 'err'));
+        }
+
+        const divCont = $('rentDivisionList');
+        if (divCont) {
+            divCont.innerHTML = r.divisiones.length ? r.divisiones.map(d => `
+                <div class="div-row">
+                    <div class="div-row-top">
+                        <span>${esc(d.nombre)} <small style="color:var(--ink-muted); font-weight:600;">(${d.partPct.toFixed(0)}%)</small></span>
+                        <span class="${d.alcance >= 100 ? 'txt-ok' : (d.alcance >= 75 ? 'txt-warn' : 'txt-err')}">${fmtMoney.format(d.ventaSinIva)}</span>
+                    </div>
+                    <div class="div-row-meta">
+                        <span>Obj: ${fmtMoney.format(d.objetivo)} (${d.alcance.toFixed(0)}%)</span>
+                        <span>Util: ${fmtMoney.format(d.utilidad)}${d.ordenes ? ` · ${d.ordenes} órd` : ''}</span>
+                    </div>
+                    ${d.anioPasado > 0 ? `<div style="font-size:0.68rem; color:var(--ink-muted); margin-bottom:5px;">Año pasado: ${fmtMoney.format(d.anioPasado)}</div>` : ''}
+                    <div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, Math.max(0, d.alcance))}%"></div></div>
+                </div>
+            `).join('') : `<div class="empty-state">Sin snapshot guardado en escritorio para ${state.mes}/${state.anio}.</div>`;
+        }
+
+        if (state.vista === 'finanzas' && state.subVista.finanzas === 'rentabilidad') {
+            renderChart('rentDiv', 'chartRentabilidad', {
+                type: 'bar',
+                data: {
+                    labels: r.divisiones.map(d => d.nombre.slice(0, 12)),
+                    datasets: [
+                        { label: 'Venta S/IVA', data: r.divisiones.map(d => Math.round(d.ventaSinIva)), backgroundColor: '#181818', borderRadius: 6 },
+                        { label: 'Objetivo', data: r.divisiones.map(d => Math.round(d.objetivo)), backgroundColor: '#d8d1be', borderRadius: 6 }
+                    ]
+                },
+                options: {
+                    indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
+                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+                    scales: { x: { ticks: { font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } }, y: { ticks: { font: { size: 10, weight: '700' } }, grid: { display: false } } }
+                }
+            });
+
+            // Curva diaria del mes
+            const diasKeys = Object.keys(r.curvaDiaria || {}).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+            const totalDiasMes = new Date(parseInt(state.anio, 10), parseInt(state.mes, 10), 0).getDate();
+            const cLabels = diasKeys.length ? diasKeys.map(d => `D${d}`) : ['Inicio', 'Hoy'];
+            const cReal = diasKeys.length ? diasKeys.map(d => parseNum(r.curvaDiaria[d]?.totalVenta)) : [0, Math.round(r.ventaSinIva)];
+            const cIdeal = diasKeys.length ? diasKeys.map(d => Math.round(r.objGlobal * (parseInt(d, 10) / totalDiasMes))) : [0, Math.round(r.objGlobal * (r.idealPct / 100))];
+
+            renderChart('rentCurva', 'chartRentCurva', {
+                type: 'line',
+                data: {
+                    labels: cLabels,
+                    datasets: [
+                        { label: 'Real', data: cReal, borderColor: '#256d47', backgroundColor: 'rgba(37,109,71,0.12)', fill: true, tension: 0.3, borderWidth: 2.3 },
+                        { label: 'Ideal', data: cIdeal, borderColor: '#b45309', borderDash: [5, 4], tension: 0, borderWidth: 1.8, pointRadius: 0 }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
+                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+                    scales: { y: { ticks: { font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } }, x: { ticks: { font: { size: 9 } }, grid: { display: false } } }
+                }
+            });
+        }
+    }
+
+    // --- REFACCIONES MANUAL EN CELULAR ---
+    function montarGridComprasMovil() {
+        const cont = $('mRefComprasGrid');
+        if (!cont || cont.dataset.montado) return;
+        cont.dataset.montado = '1';
+        cont.innerHTML = `<div class="me-row me-head"><span>Línea</span><span>Objetivo</span><span>Compras</span></div>` +
+            LINEAS_COMPRA.map(l => `
+                <div class="me-row">
+                    <strong>${esc(l.label)}</strong>
+                    <input type="number" step="0.01" class="m-num-inp" id="m-obj-${l.id}" data-mref="compras.${l.dbKey}.obj" value="0">
+                    <input type="number" step="0.01" class="m-num-inp" id="m-comp-${l.id}" data-mref="compras.${l.dbKey}.real" value="0">
+                </div>
+            `).join('');
+
+        document.querySelectorAll('[data-mref]').forEach(inp => {
+            inp.addEventListener('input', recalcularRefaccionesInputsMovil);
+        });
+    }
+
+    function aplicarManualAInputsMovil() {
+        montarGridComprasMovil();
+        const d = state.refaccionesManual || {};
+        const setV = (id, v) => {
+            const el = $(id);
+            if (el && document.activeElement !== el) el.value = parseNum(v);
+        };
+        setV('m-obj-mostrador', d.ventas?.mostrador?.obj);
+        setV('m-ven-mostrador', d.ventas?.mostrador?.venta);
+        setV('m-cos-mostrador', d.ventas?.mostrador?.costo);
+        setV('m-obj-taller', d.ventas?.taller?.obj);
+        setV('m-ven-taller', d.ventas?.taller?.venta);
+        setV('m-cos-taller', d.ventas?.taller?.costo);
+        LINEAS_COMPRA.forEach(l => {
+            setV(`m-obj-${l.id}`, d.compras?.[l.dbKey]?.obj);
+            setV(`m-comp-${l.id}`, d.compras?.[l.dbKey]?.real);
+        });
+        setTxt('mRefManualSub', d.actualizado_en ? `✓ Última captura tuya: ${d.actualizado_en}` : 'Sin captura manual aún en este mes');
+        recalcularRefaccionesInputsMovil();
+    }
+
+    function recalcularRefaccionesInputsMovil() {
+        const g = id => parseNum($(id)?.value);
+        const oM = g('m-obj-mostrador'), vM = g('m-ven-mostrador'), cM = g('m-cos-mostrador');
+        const oT = g('m-obj-taller'), vT = g('m-ven-taller'), cT = g('m-cos-taller');
+        const utM = vM - cM, utT = vT - cT, utTot = utM + utT;
+        const objTot = oM + oT, venTot = vM + vT, alc = objTot > 0 ? (venTot / objTot) * 100 : 0;
+
+        let compObj = 0, compReal = 0;
+        LINEAS_COMPRA.forEach(l => { compObj += g(`m-obj-${l.id}`); compReal += g(`m-comp-${l.id}`); });
+        const compAlc = compObj > 0 ? (compReal / compObj) * 100 : 0;
+
+        setTxt('m-ut-most', fmtMoney.format(utM));
+        setTxt('m-ut-tall', fmtMoney.format(utT));
+        setTxt('refVenTotMob', fmtMoney.format(venTot));
+        setTxt('refUtTotMob', `Util: ${fmtMoney.format(utTot)} · Obj: ${fmtMoney.format(objTot)}`);
+        setTxt('refComprasTot', fmtMoney.format(compReal));
+        setTxt('refComprasObj', `Obj: ${fmtMoney.format(compObj)} (${compAlc.toFixed(0)}%)`);
+        const pill = $('refLiveAlcPill');
+        if (pill) { pill.textContent = `${alc.toFixed(0)}%`; pill.className = 'status-pill ' + (alc >= 100 ? 'ok' : (alc >= 75 ? 'warn' : 'err')); }
+    }
+
+    function guardarRefaccionesManualMovil() {
+        if (!fb.dbPython) return;
+        const g = id => parseNum($(id)?.value);
+        const compras = {};
+        LINEAS_COMPRA.forEach(l => { compras[l.dbKey] = { obj: g(`m-obj-${l.id}`), real: g(`m-comp-${l.id}`) }; });
+        const ventas = {
+            mostrador: { obj: g('m-obj-mostrador'), venta: g('m-ven-mostrador'), costo: g('m-cos-mostrador') },
+            taller: { obj: g('m-obj-taller'), venta: g('m-ven-taller'), costo: g('m-cos-taller') }
+        };
+        const ahoraStr = new Date().toLocaleString('es-MX');
+        const payload = { compras, ventas, actualizado_en: ahoraStr, actualizado_por: 'Erick (Móvil)', ts: Date.now() };
+        fb.dbPython.ref(`refacciones_manual/${state.anio}-${state.mes}`).set(payload)
+            .then(() => showToast('Refacciones guardadas (control manual)'))
+            .catch(() => showToast('Error al guardar en Firebase'));
+    }
+
+    function renderRefacciones() {
+        aplicarManualAInputsMovil();
+        const r = calcularRentabilidad();
+        setTxt('mG3Monto', fmtMoney.format(r.ref.g3Imp));
+        setTxt('mG3Sku', `${r.ref.g3Sku} SKUs`);
+        setTxt('mG4Monto', fmtMoney.format(r.ref.g4Imp));
+        setTxt('mG4Sku', `${r.ref.g4Sku} SKUs`);
+        renderAccesoriosMovil();
+        if (state.almacenCache) renderAlmacenMovil();
+    }
+
+    function renderAccesoriosMovil() {
+        const cont = $('mAccesoriosList');
+        if (!cont) return;
+        const data = state.accesoriosRaw;
+        if (!data) { cont.innerHTML = `<div class="empty-state">Sin ventas de accesorios registradas en este mes.</div>`; return; }
+        const regs = Array.isArray(data) ? data : Object.values(data);
+        const agg = {};
+        regs.forEach(tx => {
+            if (!tx) return;
+            const nom = String(tx.nombreAsesor || tx.ASESOR || tx.asesor || tx.VENDEDOR || tx.vendedor || 'Sin asignar').trim();
+            const ven = parseNum(tx.venta_J ?? tx.venta ?? 0);
+            const cos = parseNum(tx.costo_M ?? tx['COSTO ACUM.'] ?? tx.costo ?? 0);
+            const ut = parseNum(tx.utilidad_N ?? tx.utilidad ?? (ven - cos));
+            if (!agg[nom]) agg[nom] = { nom, fac: 0, ven: 0, ut: 0 };
+            agg[nom].fac++; agg[nom].ven += ven; agg[nom].ut += ut;
+        });
+        const rows = Object.values(agg).filter(x => x.ven > 0 || x.ut !== 0).sort((a, b) => b.ut - a.ut);
+        cont.innerHTML = rows.length ? rows.map(a => `
+            <div class="div-row">
+                <div class="div-row-top"><span>${esc(a.nom)}</span><span class="txt-ok">${fmtMoney.format(a.ut)}</span></div>
+                <div class="div-row-meta" style="margin-bottom:0;"><span>Venta: ${fmtMoney.format(a.ven)}</span><span>${a.fac} facturas</span></div>
+            </div>
+        `).join('') : `<div class="empty-state">Sin ventas de accesorios en este mes.</div>`;
+    }
+
+    // --- ALMACÉN Y COTIZACIONES (refacciones-hyundai Firestore, carga lazy) ---
+    async function cargarAlmacenLazy(forzar = false) {
+        if (!fb.fsRef || state.almacenCargando) return;
+        if (state.almacenCache && !forzar) { renderAlmacenMovil(); return; }
+        state.almacenCargando = true;
+        setTxt('mAlmSyncSub', 'Descargando almacén y cotizaciones…');
+        try {
+            const [ubiSnap, metaSnap, sobSnap, obsSnap, cotSnap] = await Promise.all([
+                fb.fsRef.collection('configuracion').doc('ubicaciones_almacen').get(),
+                fb.fsRef.collection('configuracion').doc('inventario_meta').get(),
+                fb.fsRef.collection('configuracion').doc('almacen').get(),
+                fb.fsRef.collection('configuracion').doc('obsoletos').get(),
+                fb.fsRef.collection('cotizaciones').get()
+            ]);
+            const rawUbi = ubiSnap.exists ? (ubiSnap.data().datos || {}) : {};
+            const ubicaciones = {};
+            const cleanP = s => String(s || '').replace(/[^A-Z0-9]/ig, '').toUpperCase();
+            for (const k in rawUbi) { const ck = cleanP(k); if (ck) ubicaciones[ck] = rawUbi[k]; }
+
+            let inventario = [];
+            if (metaSnap.exists) {
+                const n = metaSnap.data().partes || 0;
+                const snaps = await Promise.all(Array.from({ length: n }, (_, i) => fb.fsRef.collection('configuracion').doc(`inventario_parte_${i}`).get()));
+                snaps.forEach(s => { if (s.exists && Array.isArray(s.data().lista)) inventario = inventario.concat(s.data().lista); });
+            }
+            const sobrantes = sobSnap.exists ? (sobSnap.data().lista || []) : [];
+            const obsoletos = obsSnap.exists ? (obsSnap.data().lista || []) : [];
+            const cotizaciones = [];
+            cotSnap.forEach(d => cotizaciones.push(d.data() || {}));
+
+            state.almacenCache = { ubicaciones, inventario, sobrantes, obsoletos, cotizaciones, hora: horaAhora() };
+            renderAlmacenMovil();
+        } catch (err) {
+            console.error('Error Almacén móvil:', err);
+            setTxt('mAlmSyncSub', 'Error al sincronizar Almacén');
+        } finally {
+            state.almacenCargando = false;
+        }
+    }
+
+    function renderAlmacenMovil() {
+        const d = state.almacenCache;
+        if (!d) return;
+        const cleanP = s => String(s || '').replace(/[^A-Z0-9]/ig, '').toUpperCase();
+        const mesIdx = parseInt(state.mes, 10) - 1, anioNum = parseInt(state.anio, 10);
+
+        let conUbi = 0, sinUbi = 0, sinUbiStock = 0, skusStock = 0, valCosto = 0, valLista = 0;
+        const invMap = new Map();
+        const valsABC = [];
+        d.inventario.forEach(p => {
+            const np = String(p.serie || p.numeroParte || '').trim();
+            const ck = cleanP(np);
+            const disp = parseNum(p.disponible ?? p.existencia);
+            const cUni = parseNum(p.costo);
+            const lUni = parseNum(p.precio ?? p.lista);
+            invMap.set(ck, { disp, desc: p.descripcion || '' });
+            const tieneUbi = Boolean(d.ubicaciones[ck]?.ubicacionStr);
+            if (tieneUbi) conUbi++; else { sinUbi++; if (disp > 0) sinUbiStock++; }
+            if (disp > 0) { skusStock++; valCosto += disp * cUni; valLista += disp * lUni; valsABC.push(disp * cUni); }
+        });
+        valsABC.sort((a, b) => b - a);
+        let ac = 0, cA = 0, cB = 0, cC = 0;
+        valsABC.forEach(v => { if (valCosto <= 0) return; const p = (ac / valCosto) * 100; ac += v; if (p < 80) cA++; else if (p < 95) cB++; else cC++; });
+        const cobPct = skusStock > 0 ? ((skusStock - sinUbiStock) / skusStock) * 100 : 0;
+
+        const semanasMes = construirSemanasMes(state.mes, state.anio);
+        const hoyInt = dateToInt(hoyDate());
+        let cotHoy = 0, cotMes = 0, montoMes = 0, okPart = 0, noPart = 0;
+        const topMap = {}, lostMap = {};
+
+        d.cotizaciones.forEach(c => {
+            const dt = parseFecha(c.fecha);
+            if (!dt) return;
+            const mto = parseNum(c.totales?.total);
+            if (dateToInt(dt) === hoyInt) cotHoy++;
+            if (dt.getMonth() !== mesIdx || dt.getFullYear() !== anioNum) return;
+
+            cotMes++; montoMes += mto;
+            const dia = dt.getDate();
+            const sem = semanasMes.find(s => dia >= s.diaIni && dia <= s.diaFin);
+            if (sem) { sem.cotizaciones++; sem.monto += mto; }
+
+            (c.refacciones || []).forEach(r => {
+                const np = String(r.numeroParte || 'SIN-PARTE').toUpperCase();
+                const ck = cleanP(np);
+                const cant = parseInt(r.cantidad, 10) || 1;
+                const imp = parseNum(r.importe) || (parseNum(r.precioUnitario) * cant);
+                const desc = r.descripcion || invMap.get(ck)?.desc || '';
+                if (!topMap[np]) topMap[np] = { np, desc, pz: 0, st: invMap.get(ck)?.disp ?? 0 };
+                topMap[np].pz += cant;
+                const dn = parseInt(r.disponibilidad, 10);
+                if (!isNaN(dn) && dn > 0) { okPart++; if (sem) sem.stockOk++; }
+                else {
+                    noPart++; if (sem) sem.stockNo++;
+                    if (!lostMap[np]) lostMap[np] = { np, desc, sol: 0, imp: 0 };
+                    lostMap[np].sol++; lostMap[np].imp += imp;
+                }
+            });
+        });
+
+        const fillRate = (okPart + noPart) > 0 ? (okPart / (okPart + noPart)) * 100 : 0;
+        const ticket = cotMes > 0 ? montoMes / cotMes : 0;
+
+        setTxt('mAlmSyncSub', `● Sincronizado (${d.hora}) · ${MESES_MAYUS[mesIdx]} ${anioNum}`);
+        setTxt('mAlmCobPill', `${cobPct.toFixed(0)}%`);
+        if ($('mAlmCobBar')) $('mAlmCobBar').style.width = `${Math.min(100, cobPct)}%`;
+        setTxt('mAlmUbiRes', `${conUbi} / ${sinUbi}`);
+        setTxt('mAlmSinStockSub', `Sin ubi c/stock: ${sinUbiStock}`);
+        setTxt('mAlmValCosto', fmtMoney.format(valCosto));
+        setTxt('mAlmValLista', `Lista: ${fmtMoney.format(valLista)}`);
+        setTxt('mAlmCotMes', `${cotMes} · ${fillRate.toFixed(0)}%`);
+        setTxt('mAlmCotSub', `Hoy: ${cotHoy} · Ticket: ${fmtMoney.format(ticket)}`);
+        setTxt('mAlmSkus', `${d.inventario.length} SKUs`);
+        setTxt('mAlmAbc', `A:${cA} · B:${cB} · C:${cC} · Sob:${d.sobrantes.length}`);
+
+        setTxt('mRefSemTitulo', `📅 Cotizaciones ${MESES_MAYUS[mesIdx]} ${anioNum}`);
+        setTxt('mRefSemSub', `${cotMes} cotizaciones · ${fmtMoney.format(montoMes)}`);
+
+        if (state.vista === 'finanzas' && state.subVista.finanzas === 'refacciones') {
+            renderChart('mobRefSem', 'chartMobRefSemanal', {
+                type: 'bar',
+                data: {
+                    labels: semanasMes.map(s => `S${s.num} (${s.diaIni}-${s.diaFin})`),
+                    datasets: [
+                        { type: 'bar', label: 'Cotizaciones', data: semanasMes.map(s => s.cotizaciones), backgroundColor: '#002c5f', borderRadius: 6, yAxisID: 'y' },
+                        { type: 'line', label: 'Monto ($)', data: semanasMes.map(s => Math.round(s.monto)), borderColor: '#256d47', tension: 0.3, borderWidth: 2.2, yAxisID: 'y1' }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
+                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 9 } } },
+                        y1: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } },
+                        x: { ticks: { font: { size: 9 } }, grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        const semCont = $('mRefSemanalList');
+        if (semCont) {
+            semCont.innerHTML = semanasMes.map(s => {
+                const fr = (s.stockOk + s.stockNo) > 0 ? `${((s.stockOk / (s.stockOk + s.stockNo)) * 100).toFixed(0)}%` : '—';
+                return `<div class="div-row">
+                    <div class="div-row-top"><span>${esc(s.label)}</span><span>${s.cotizaciones} cot. · ${fmtMoney.format(s.monto)}</span></div>
+                    <div class="div-row-meta" style="margin-bottom:0;"><span>Ticket: ${fmtMoney.format(s.cotizaciones ? s.monto / s.cotizaciones : 0)}</span><span>Fill Rate: ${fr}</span></div>
+                </div>`;
+            }).join('');
+        }
+
+        const topArr = Object.values(topMap).sort((a, b) => b.pz - a.pz).slice(0, 6);
+        const topEl = $('mAlmTopList');
+        if (topEl) {
+            topEl.innerHTML = topArr.length ? topArr.map(i => `
+                <div class="div-row">
+                    <div class="div-row-top"><span>${esc(i.np)}</span><span>${i.pz} pz · Stock: <strong class="${i.st > 0 ? 'txt-ok' : 'txt-err'}">${i.st}</strong></span></div>
+                    <div class="div-row-meta" style="margin-bottom:0;"><span>${esc(i.desc || '—')}</span></div>
+                </div>
+            `).join('') : `<div class="empty-state">Sin cotizaciones en este mes.</div>`;
+        }
+
+        const lostArr = Object.values(lostMap).sort((a, b) => b.imp - a.imp).slice(0, 6);
+        const lostEl = $('mAlmLostList');
+        if (lostEl) {
+            lostEl.innerHTML = lostArr.length ? lostArr.map(i => `
+                <div class="div-row">
+                    <div class="div-row-top"><span>${esc(i.np)}</span><span class="txt-err">${i.sol} sol. · ${fmtMoney.format(i.imp)}</span></div>
+                    <div class="div-row-meta" style="margin-bottom:0;"><span>${esc(i.desc || '—')}</span></div>
+                </div>
+            `).join('') : `<div class="empty-state">¡Sin demanda insatisfecha en este mes!</div>`;
+        }
+    }
+
+    function obtenerLepaAdmin() {
+        const limite = Date.now() - 72 * 3600 * 1000;
+        const mios = (state.mensajesLepa || []).filter(m => m && m.para === 'admin:main')
+            .sort((a, b) => ((a.estado === 'pendiente' ? 0 : 1) - (b.estado === 'pendiente' ? 0 : 1)) || ((b.ts || 0) - (a.ts || 0)));
+        const pendientes = mios.filter(m => m.estado === 'pendiente' && (m.ts || Date.now()) >= limite);
+        return { mios, pendientes };
+    }
+    // #endregion
+
+    // #region 6. EXPONER CORE COMPARTIDO PARA MÓDULOS
+    window.MKPI = {
+        state, fb, $, setTxt, parseNum, esc, showToast,
+        fmtMoney, fmtMoneyDec, hoyDate, dateToInt, formatDMY, formatISO, horaAhora, esMesActual,
+        parseFecha, modeloCorto, normAsesor, esSinCita, esNoShow, esRecibidoCita, esReagendada,
+        clasificarServicioCita, construirSemanasMes, openSheet, closeSheet, renderChart,
+        calcularRentabilidad, obtenerLepaAdmin, renderInicio, cambiarVista
+    };
+    // #endregion
+
+    // #region 7. PIN GATE Y ARRANQUE
+    let pinBuf = '';
+    const updDots = () => document.querySelectorAll('#pinDots span').forEach((s, i) => s.classList.toggle('filled', i < pinBuf.length));
     function unlockApp() {
         localStorage.setItem(PIN_STORAGE_KEY, '1');
         $('pinGate').classList.add('oculto');
         $('appShell').classList.remove('oculto');
         iniciarFirebase();
     }
-
-    function lockApp() {
-        localStorage.removeItem(PIN_STORAGE_KEY);
-        pinBuffer = '';
-        updatePinDots();
-        setTxt('pinError', '');
-        $('appShell').classList.add('oculto');
-        $('pinGate').classList.remove('oculto');
-    }
-
-    function handlePinDigit(d) {
-        if (pinBuffer.length >= 4) return;
-        pinBuffer += String(d);
-        setTxt('pinError', '');
-        updatePinDots();
-        if (pinBuffer.length === 4) {
-            if (VALID_PINS.includes(pinBuffer)) {
-                unlockApp();
-            } else {
-                const dotsEl = $('pinDots');
-                dotsEl?.classList.remove('shake');
-                void dotsEl?.offsetWidth;
-                dotsEl?.classList.add('shake');
-                setTxt('pinError', 'PIN incorrecto. Intenta de nuevo.');
-                setTimeout(() => {
-                    pinBuffer = '';
-                    updatePinDots();
-                }, 320);
+    function handleDigit(d) {
+        if (pinBuf.length >= 4) return;
+        pinBuf += String(d); setTxt('pinError', ''); updDots();
+        if (pinBuf.length === 4) {
+            if (VALID_PINS.includes(pinBuf)) unlockApp();
+            else {
+                const el = $('pinDots'); el?.classList.remove('shake'); void el?.offsetWidth; el?.classList.add('shake');
+                setTxt('pinError', 'PIN incorrecto');
+                setTimeout(() => { pinBuf = ''; updDots(); }, 300);
             }
         }
     }
 
-    function cambiarVista(vista) {
-        if (!VIEW_TITLES[vista]) return;
-        state.vista = vista;
-        setTxt('headerTitle', VIEW_TITLES[vista]);
-
-        document.querySelectorAll('.m-view').forEach(sec => {
-            sec.classList.toggle('activa', sec.id === `view-${vista}`);
-        });
-        document.querySelectorAll('.nav-item').forEach(btn => {
-            btn.classList.toggle('activa', btn.dataset.view === vista);
-        });
-        window.scrollTo({ top: 0, behavior: 'instant' });
-
-        // Re-dibujar gráficas si entramos a su vista para tamaño exacto
-        if (vista === 'rentabilidad') renderRentabilidad();
-        if (vista === 'citas') renderCitas();
-    }
-
-    function openSheet({ title, sub, cells = [], blocks = [] }) {
-        setTxt('sheetTitle', title || 'Detalle');
-        setTxt('sheetSub', sub || '');
-        const body = $('sheetBody');
-        let html = '';
-        if (cells.length) {
-            html += `<div class="sheet-grid">${cells.map(c => `
-                <div class="sheet-cell">
-                    <span>${esc(c.label)}</span>
-                    <strong>${esc(c.value || '—')}</strong>
-                </div>
-            `).join('')}</div>`;
-        }
-        blocks.forEach(b => {
-            if (!b.value) return;
-            html += `<div class="sheet-block">
-                <div class="sheet-block-lbl">${esc(b.label)}</div>
-                <div class="sheet-block-txt">${esc(b.value)}</div>
-            </div>`;
-        });
-        body.innerHTML = html;
-        $('sheetBackdrop').classList.remove('oculto');
-    }
-
-    function closeSheet() {
-        $('sheetBackdrop')?.classList.add('oculto');
-    }
-    // #endregion
-
-    // #region 5. CONEXIÓN FIREBASE EN VIVO
-    function iniciarFirebase() {
-        if (state.fbIniciado) return;
-        if (typeof firebase === 'undefined') {
-            setSyncStatus(false, 'Sin conexión a Firebase');
-            return;
-        }
-        state.fbIniciado = true;
-
-        try {
-            if (!firebase.apps.length) firebase.initializeApp(CONFIG_ORDENES);
-            dbOrdenes = firebase.database();
-
-            let appPy;
-            try { appPy = firebase.initializeApp(CONFIG_PYTHON, 'AppPythonMovil'); }
-            catch { appPy = firebase.app('AppPythonMovil'); }
-
-            dbPython = appPy.database();
-            fsPython = appPy.firestore();
-
-            suscribirStreamsGlobales();
-            cargarDatosMes();
-        } catch (err) {
-            console.error('Error iniciando Firebase móvil:', err);
-            setSyncStatus(false, 'Error de conexión');
-        }
-    }
-
-    function suscribirStreamsGlobales() {
-        // 1. Citas diarias (en vivo)
-        dbPython.ref('citas_diarias').on('value', (snap) => {
-            state.citasRaw = snap.val() || {};
-            setSyncStatus(true, `En vivo · ${horaAhora()}`);
-            renderTodoOperativo();
-        });
-
-        // 2. Trabajos adicionales en taller
-        dbPython.ref('trabajos_adicionales_taller').on('value', (snap) => {
-            state.adicionalesTallerRaw = snap.val() || {};
-            renderTaller();
-            renderInicio();
-        });
-
-        // 3. Historial completado (Ventas Perdidas + Entregados)
-        dbPython.ref('historial_completado').on('value', (snap) => {
-            state.historialRaw = snap.val() || {};
-            renderCitas();
-            renderAlertas();
-            renderInicio();
-        });
-
-        // 4. KPI Taller (técnicos)
-        dbPython.ref('kpi_taller').on('value', (snap) => {
-            state.kpiTallerRaw = snap.val() || {};
-            renderTaller();
-            renderCitas();
-            renderInicio();
-        });
-
-        // 5. Mensajes LEPA (Admin)
-        dbPython.ref('mensajes_lepa').limitToLast(60).on('value', (snap) => {
-            const raw = snap.val() || {};
-            state.mensajesLepa = Object.entries(raw)
-                .map(([k, v]) => (v ? { ...v, id: v.id || k } : null))
-                .filter(Boolean);
-            renderAlertas();
-            renderInicio();
-        });
-
-        // 6. Órdenes al Día (excel_compartido + notas)
-        dbOrdenes.ref('notas').on('value', (snap) => {
-            state.notasOrdenes = snap.val() || {};
-            renderTaller();
-            renderInicio();
-        });
-
-        dbOrdenes.ref('excel_compartido').on('value', (snap) => {
-            const val = snap.val();
-            if (val && val.datos_json) {
-                try {
-                    const arr = JSON.parse(val.datos_json);
-                    if (Array.isArray(arr)) {
-                        state.ordenesExcel = arr;
-                        state.ordenesFecha = val.fecha_subida || 'Reciente';
-                    }
-                } catch {}
-            }
-            renderTaller();
-            renderInicio();
-        });
-
-        // 7. Asesores en vivo (Firestore comisiones_app)
-        fsPython.collection('comisiones_app').onSnapshot((snap) => {
-            const live = { caratula: {}, kpi_data: {}, servicios: {}, historial: {} };
-            snap.forEach((doc) => {
-                const d = doc.data() || {};
-                if (doc.id === 'datos_caratula') live.caratula = d;
-                else if (doc.id === 'kpi_data') live.kpi_data = d;
-                else if (doc.id === 'servicios_data') live.servicios = d;
-                else if (doc.id === 'historial_data') live.historial = d;
-            });
-            state.asesoresLive = live;
-            renderRentabilidad();
-        }, (err) => console.warn('Firestore comisiones_app:', err));
-    }
-
-    function cargarDatosMes() {
-        if (!fsPython || !dbPython) return;
-        const claveFs = `${state.anio}_${state.mes}`;
-        const claveRt = `${state.anio}-${state.mes}`;
-
-        setTxt('headerSnapshotDate', 'Buscando…');
-
-        // Snapshot mensual de Rentabilidad
-        fsPython.collection('historico_mensual').doc(claveFs).get()
-            .then((doc) => {
-                if (doc.exists) {
-                    state.snapshot = doc.data();
-                    const f = String(state.snapshot.fecha_registro || '').split(',')[0] || 'Guardado';
-                    setTxt('headerSnapshotDate', `Act: ${f}`);
-                } else {
-                    state.snapshot = null;
-                    setTxt('headerSnapshotDate', 'Sin snapshot');
-                }
-                renderInicio();
-                renderRentabilidad();
-            })
-            .catch((err) => {
-                console.error('Error cargando snapshot:', err);
-                setTxt('headerSnapshotDate', 'Error snapshot');
-            });
-
-        // Refacciones en vivo del mes
-        if (refRefacciones) refRefacciones.off();
-        refRefacciones = dbPython.ref(`respaldos/${claveRt}`);
-        refRefacciones.on('value', (snap) => {
-            state.refacciones = snap.val() || null;
-            renderInicio();
-            renderRentabilidad();
-        });
-
-        // Adicionales vendidos del mes
-        if (refAdicionalesMes) refAdicionalesMes.off();
-        refAdicionalesMes = dbPython.ref(`adicionales_vendidos/${claveRt}`);
-        refAdicionalesMes.on('value', (snap) => {
-            state.adicionalesVendidosRaw = snap.val() || {};
-            renderAlertas();
-        });
-
-        renderTodoOperativo();
-    }
-
-    function renderTodoOperativo() {
-        renderInicio();
-        renderCitas();
-        renderTaller();
-        renderAlertas();
-    }
-    // #endregion
-
-    // #region 6. CÁLCULOS COMPARTIDOS
-    function calcularMetricasRentabilidad() {
-        const snap = state.snapshot || {};
-        const items = Array.isArray(snap.rentabilidad?.items) ? snap.rentabilidad.items : [];
-        const objGlobal = parseNum(snap.objetivoMensual) || 1000000;
-        const objFila = snap.objetivosFilaMemoria || {};
-        const ordMem = snap.ordenesMemoria || {};
-
-        let ventaSinIva = 0;
-        let costoTot = 0;
-        let utilServ = 0;
-
-        const divisiones = items.map(it => {
-            const vBruta = parseNum(it.ventaBruta);
-            const vSin = vBruta / 1.16;
-            const cos = parseNum(it.costo);
-            const util = it.utilidad !== undefined ? parseNum(it.utilidad) : (vSin - cos);
-            const obj = parseNum(objFila[it.nombre]);
-            const ord = Math.round(parseNum(ordMem[it.nombre]));
-            ventaSinIva += vSin;
-            costoTot += cos;
-            utilServ += util;
-            return {
-                nombre: it.nombre || 'División',
-                ventaSinIva: vSin,
-                costo: cos,
-                utilidad: util,
-                objetivo: obj,
-                ordenes: ord,
-                alcance: obj > 0 ? (vSin / obj) * 100 : 0
-            };
-        });
-
-        // Refacciones en vivo
-        const ref = state.refacciones || {};
-        const ventas = ref.ventas || {};
-        const venMost = parseNum(ventas.mostrador?.venta);
-        const cosMost = parseNum(ventas.mostrador?.costo);
-        const objMost = parseNum(ventas.mostrador?.obj);
-        const venTall = parseNum(ventas.taller?.venta);
-        const cosTall = parseNum(ventas.taller?.costo);
-        const objTall = parseNum(ventas.taller?.obj);
-
-        const utMost = venMost - cosMost;
-        const utTall = venTall - cosTall;
-        const utRefTot = utMost + utTall;
-        const objRefTot = objMost + objTall;
-        const venRefTot = venMost + venTall;
-        const alcRef = objRefTot > 0 ? (venRefTot / objRefTot) * 100 : 0;
-
-        const compras = ref.compras || {};
-        let compObj = 0, compReal = 0;
-        Object.values(compras).forEach(c => {
-            compObj += parseNum(c?.obj);
-            compReal += parseNum(c?.real);
-        });
-
-        const obsArr = Array.isArray(ref.obsoletos) ? ref.obsoletos : Object.values(ref.obsoletos || {});
-        let g3Sku = 0, g4Sku = 0, obsMonto = 0;
-        obsArr.forEach(o => {
-            const cl = String(o?.clasificacion || '').toUpperCase();
-            if (cl.includes('G3')) { g3Sku++; obsMonto += parseNum(o.importe); }
-            else if (cl.includes('G4')) { g4Sku++; obsMonto += parseNum(o.importe); }
-        });
-
-        const utilGlobal = utilServ + utMost;
-        const alcanceGlobal = objGlobal > 0 ? (ventaSinIva / objGlobal) * 100 : 0;
-        const margenPct = ventaSinIva > 0 ? (utilGlobal / ventaSinIva) * 100 : 0;
-
-        return {
-            tieneSnapshot: Boolean(state.snapshot && items.length > 0),
-            fechaRegistro: snap.fecha_registro || 'Sin mes guardado',
-            objGlobal,
-            ventaSinIva,
-            utilServ,
-            utMost,
-            utilGlobal,
-            alcanceGlobal,
-            margenPct,
-            faltante: Math.max(0, objGlobal - ventaSinIva),
-            divisiones,
-            ref: {
-                venMost, cosMost, objMost, utMost,
-                venTall, cosTall, objTall, utTall,
-                utRefTot, objRefTot, venRefTot, alcRef,
-                compObj, compReal, g3Sku, g4Sku, obsMonto
-            }
-        };
-    }
-
-    function calcularMetricasCitas(filtroTipo = 'todos') {
-        const hoy = hoyDate();
-        const hoyInt = dateToInt(hoy);
-        const mesNum = parseInt(state.mes, 10);
-        const anioNum = parseInt(state.anio, 10);
-
-        // Mapa de categoría real desde kpi_taller por Folio (idéntico a asesores_citas.js)
-        const mapaCatTaller = new Map();
-        Object.entries(state.kpiTallerRaw || {}).forEach(([llave, tr]) => {
-            if (!tr) return;
-            const folio = String(tr.Folio || String(llave).split('_')[0] || '').trim().toUpperCase();
-            if (!folio) return;
-            const cat = String(tr.categoria || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            let tipo = '';
-            if (cat.includes('mantenimiento')) tipo = 'mantenimiento';
-            else if (cat.includes('diagnostico')) tipo = 'diagnostico';
-            else if (cat.includes('reparacion')) tipo = 'reparacion';
-            if (tipo && (!mapaCatTaller.has(folio) || (mapaCatTaller.get(folio) === 'mantenimiento' && tipo !== 'mantenimiento'))) {
-                mapaCatTaller.set(folio, tipo);
-            }
-        });
-
-        let totalCitas = 0;
-        let recibidas = 0;
-        let mantRec = 0;
-        let diagCount = 0;
-        let repCount = 0;
-        let sinCitaCount = 0;
-        let noShowTotal = 0;
-        let noShowReag = 0;
-        let noShowPerd = 0;
-
-        const porDia = {};
-        const weekdayStats = { 1: { tot: 0, ns: 0 }, 2: { tot: 0, ns: 0 }, 3: { tot: 0, ns: 0 }, 4: { tot: 0, ns: 0 }, 5: { tot: 0, ns: 0 }, 6: { tot: 0, ns: 0 } };
-        const motivosMap = {};
-        const sleeping = [];
-
-        Object.entries(state.citasRaw || {}).forEach(([k, c]) => {
-            if (!c || typeof c !== 'object') return;
-            const fObj = parseFechaCita(c.Fecha || c.fecha_cita || c.fecha, anioNum);
-            if (!fObj) return;
-            if ((fObj.getMonth() + 1) !== mesNum || fObj.getFullYear() !== anioNum) return;
-
-            const fInt = dateToInt(fObj);
-            if (fInt <= 0 || fInt > hoyInt) return; // Corte estricto hasta HOY
-
-            const folioUp = String(c.Folio || c.folio || '').trim().toUpperCase();
-            const cat = (folioUp && mapaCatTaller.has(folioUp)) ? mapaCatTaller.get(folioUp) : clasificarServicioCita(c);
-
-            if (filtroTipo === 'mantenimiento' && cat !== 'mantenimiento') return;
-            if (filtroTipo === 'diagrep' && cat === 'mantenimiento') return;
-
-            const ns = esNoShow(c);
-            const rec = esRecibidoCita(c);
-
-            // Sleeping Over ACTIVOS: !oculto && !noShow && fecha < hoy
-            if (!c.oculto && !ns && fInt < hoyInt) {
-                const dias = Math.max(1, Math.round((hoy.getTime() - fObj.getTime()) / 86400000));
-                sleeping.push({
-                    ...c,
-                    cliente: c.Cliente || c.cliente || 'Sin cliente',
-                    vehiculo: c.Vehiculo || c.vehiculo || '',
-                    placas: c.Placas || c.placas || 'S/P',
-                    asesor: c.Asesor || c.asesor || 'Sin asignar',
-                    servicio: c.Servicio || c.servicio || c.motivo || 'Sin descripción',
-                    folio: c.Folio || c.folio || k,
-                    vin: c.VIN || c.vin || c.Serie || c.serie || '',
-                    _key: k,
-                    _dias: dias,
-                    _fechaFmt: formatDMY(fObj),
-                    _cat: cat
-                });
-            }
-
-            if (rec) {
-                if (cat === 'mantenimiento') mantRec++;
-                else if (cat === 'diagnostico') diagCount++;
-                else repCount++;
-            }
-
-            if (esSinCita(c)) {
-                sinCitaCount++;
-                return;
-            }
-
-            totalCitas++;
-            const dayKey = `${fObj.getFullYear()}-${String(fObj.getMonth() + 1).padStart(2, '0')}-${String(fObj.getDate()).padStart(2, '0')}`;
-            if (!porDia[dayKey]) {
-                porDia[dayKey] = { total: 0, ns: 0, label: `${String(fObj.getDate()).padStart(2, '0')}/${String(fObj.getMonth() + 1).padStart(2, '0')}` };
-            }
-            porDia[dayKey].total++;
-
-            const wd = fObj.getDay();
-            if (weekdayStats[wd]) weekdayStats[wd].tot++;
-
-            if (ns) {
-                noShowTotal++;
-                porDia[dayKey].ns++;
-                if (weekdayStats[wd]) weekdayStats[wd].ns++;
-                const reag = esReagendada(c);
-                if (reag) noShowReag++;
-                else noShowPerd++;
-
-                const mot = String(c.motivo || c.motivo_noshow || c.comentarios_citas || 'No Especificado').trim() || 'No Especificado';
-                const motKey = mot.length > 42 ? mot.slice(0, 42) + '…' : mot;
-                if (!motivosMap[motKey]) motivosMap[motKey] = { total: 0, reag: 0, perd: 0 };
-                motivosMap[motKey].total++;
-                if (reag) motivosMap[motKey].reag++;
-                else motivosMap[motKey].perd++;
-            } else if (rec) {
-                recibidas++;
-            }
-        });
-        sleeping.sort((a, b) => b._dias - a._dias);
-
-        return {
-            totalCitas,
-            recibidas,
-            pctRec: totalCitas > 0 ? (recibidas / totalCitas) * 100 : 0,
-            mantRec,
-            diagCount,
-            repCount,
-            sinCitaCount,
-            noShowTotal,
-            noShowPct: totalCitas > 0 ? (noShowTotal / totalCitas) * 100 : 0,
-            noShowReag,
-            noShowPerd,
-            porDia,
-            weekdayStats,
-            motivos: Object.entries(motivosMap).sort((a, b) => b[1].total - a[1].total),
-            sleeping
-        };
-    }
-
-    function calcularMetricasTaller() {
-        const hoyInt = dateToInt(hoyDate());
-        const anioNum = parseInt(state.anio, 10);
-        const mesNum = parseInt(state.mes, 10);
-
-        let enBahia = 0, enEspera = 0, finHoy = 0, adicActivos = 0;
-        const activos = [];
-
-        Object.entries(state.citasRaw || {}).forEach(([k, c]) => {
-            if (!c || c.oculto === true || esNoShow(c)) return;
-            const fObj = parseFechaCita(c.Fecha || c.fecha_cita || c.fecha, anioNum);
-            const fInt = dateToInt(fObj);
-            if (fInt > hoyInt) return;
-
-            const cliente = c.Cliente || c.cliente || 'Cliente';
-            const veh = c.Vehiculo || c.vehiculo || '';
-            const placas = c.Placas || c.placas || '—';
-            const asesor = c.Asesor || c.asesor || '—';
-            const servicio = c.Servicio || c.servicio || c.motivo || 'Servicio';
-            const horaCita = c.Hora || c.hora_cita || '—';
-
-            const estT = String(c.estatus_taller || c.estado_taller || '').toUpperCase();
-            const tieneInicio = Boolean(c.hora_confirmacion || c.hora_asignacion || c.tecnico);
-            const tieneFin = Boolean(c.hora_termino || estT.includes('TERMIN') || estT.includes('LISTO'));
-
-            if (tieneFin) {
-                if (fInt === hoyInt) finHoy++;
-            } else if (tieneInicio || estT.includes('PROCESO') || estT.includes('TRABAJ')) {
-                enBahia++;
-                activos.push({
-                    tipo: 'bahia',
-                    titulo: cliente,
-                    vehiculo: modeloCorto(veh),
-                    placas,
-                    tecnico: c.tecnico || 'En bahía',
-                    asesor,
-                    servicio,
-                    hora: c.hora_confirmacion || c.hora_asignacion || horaCita,
-                    raw: c
-                });
-            } else if (fInt === hoyInt && esRecibidoCita(c)) {
-                enEspera++;
-                activos.push({
-                    tipo: 'espera',
-                    titulo: cliente,
-                    vehiculo: modeloCorto(veh),
-                    placas,
-                    tecnico: 'En espera',
-                    asesor,
-                    servicio,
-                    hora: c.hora_llegada || horaCita,
-                    raw: c
-                });
-            }
-        });
-
-        Object.entries(state.adicionalesTallerRaw || {}).forEach(([k, a]) => {
-            if (!a || a.oculto === true) return;
-            const est = String(a.estado || a.estatus || '').toUpperCase();
-            if (est === 'TERMINADO' || est === 'FINALIZADO' || a.hora_termino) return;
-            adicActivos++;
-            activos.unshift({
-                tipo: 'adicional',
-                titulo: `⚡ ${a.Cliente || a.cliente || 'Adicional'}`,
-                vehiculo: modeloCorto(a.Vehiculo || a.vehiculo),
-                placas: a.Placas || a.placas || '—',
-                tecnico: a.tecnico || 'Pendiente técnico',
-                asesor: a.Asesor || a.asesor || '—',
-                servicio: a.descripcion || a.Servicio || a.servicio || 'Trabajo adicional',
-                hora: a.hora_creacion || a.hora || '—',
-                raw: a
-            });
-        });
-
-        // Órdenes al Día (excel_compartido)
-        const secciones = {
-            'N': { titulo: 'NORMALES', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
-            'A': { titulo: 'SINIESTROS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
-            'G': { titulo: 'GARANTÍAS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
-            'S': { titulo: 'SEMINUEVOS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
-            'V': { titulo: 'VENTAS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
-            'I': { titulo: 'INTERNAS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 }
-        };
-        const ordGlobal = { tot: 0, dinero: 0, ok: 0, warn: 0, err: 0, bo: 0 };
-
-        (state.ordenesExcel || []).forEach(fila => {
-            if (!fila) return;
-            const orden = String(fila['Orden'] || '').trim().toUpperCase();
-            if (orden.length <= 1) return;
-            const sec = secciones[orden.charAt(0)];
-            if (!sec) return;
-
-            const nota = state.notasOrdenes[orden] || {};
-            const estF = String(nota.comentario || '').trim().toUpperCase();
-            const dias = parseNum(fila['Dias']);
-            const imp = parseNum(fila['Importe  S/iva '] ?? fila['Importe S/iva'] ?? 0);
-
-            sec.ord++; sec.tot += imp;
-            ordGlobal.tot++; ordGlobal.dinero += imp;
-
-            if (estF === 'BO') { sec.bo++; ordGlobal.bo++; }
-            else if (dias >= 30) { sec.err++; ordGlobal.err++; }
-            else if (dias >= 15) { sec.warn++; ordGlobal.warn++; }
-            else { sec.ok++; ordGlobal.ok++; }
-        });
-
-        // Productividad técnicos (kpi_taller del mes)
-        const tecMap = {};
-        let tecTotTrab = 0;
-        Object.values(state.kpiTallerRaw || {}).forEach(t => {
-            if (!t || typeof t !== 'object') return;
-            const fObj = parseFechaCita(t.fecha || t.fecha_termino || t.ts_termino, anioNum);
-            if (fObj && ((fObj.getMonth() + 1) !== mesNum || fObj.getFullYear() !== anioNum)) return;
-
-            const nombre = String(t.tecnico || t.mecanico || 'Sin asignar').trim();
-            if (!tecMap[nombre]) tecMap[nombre] = { nombre, total: 0, mant: 0, rep: 0, diag: 0, minsSum: 0, minsCnt: 0 };
-            tecMap[nombre].total++;
-            tecTotTrab++;
-
-            const cat = clasificarServicioCita(t);
-            if (cat === 'mantenimiento') tecMap[nombre].mant++;
-            else if (cat === 'diagnostico') tecMap[nombre].diag++;
-            else tecMap[nombre].rep++;
-
-            const tsIni = Number(t.ts_confirmacion || t.ts_asignacion || 0);
-            const tsFin = Number(t.ts_termino || 0);
-            if (tsIni > 0 && tsFin > tsIni) {
-                const m = Math.round((tsFin - tsIni) / 60000);
-                if (m >= 1 && m <= 600) { tecMap[nombre].minsSum += m; tecMap[nombre].minsCnt++; }
-            }
-        });
-
-        const tecnicos = Object.values(tecMap).sort((a, b) => b.total - a.total);
-        return { enBahia, enEspera, finHoy, adicActivos, activos, secciones, ordGlobal, tecnicos, tecTotTrab };
-    }
-
-    function obtenerLepaAdmin() {
-        const limite = Date.now() - 72 * 3600 * 1000;
-        const mios = (state.mensajesLepa || [])
-            .filter(m => m && m.para === 'admin:main')
-            .sort((a, b) => {
-                const pa = a.estado === 'pendiente' ? 0 : 1;
-                const pb = b.estado === 'pendiente' ? 0 : 1;
-                if (pa !== pb) return pa - pb;
-                return (b.ts || 0) - (a.ts || 0);
-            });
-        const pendientes = mios.filter(m => m.estado === 'pendiente' && (m.ts || Date.now()) >= limite);
-        return { mios, pendientes };
-    }
-    // #endregion
-
-    // #region 7. RENDERIZADO DE VISTAS
-    function renderInicio() {
-        const r = calcularMetricasRentabilidad();
-        const c = calcularMetricasCitas('todos');
-        const t = calcularMetricasTaller();
-        const lepa = obtenerLepaAdmin();
-
-        // Hero Rentabilidad
-        setTxt('homeVentaTotal', fmtMoney.format(r.ventaSinIva));
-        setTxt('homeObjetivoTxt', `Objetivo: ${fmtMoney.format(r.objGlobal)}`);
-        setTxt('homeFaltanteTxt', r.faltante > 0 ? `Faltante: ${fmtMoney.format(r.faltante)}` : '¡Objetivo cumplido!');
-        setTxt('homeUtilidadGlobal', fmtMoney.format(r.utilGlobal));
-        setTxt('homeMargenPct', `${r.margenPct.toFixed(1)}%`);
-
-        const badge = $('homeAlcanceBadge');
-        if (badge) {
-            badge.textContent = `${r.alcanceGlobal.toFixed(1)}%`;
-            badge.className = 'hero-badge ' + (r.alcanceGlobal >= 95 ? '' : (r.alcanceGlobal >= 70 ? 'warn' : 'err'));
-        }
-        const bar = $('homeProgressBar');
-        if (bar) bar.style.width = `${Math.min(100, Math.max(0, r.alcanceGlobal))}%`;
-
-        // 4 Tiles semáforo
-        setTxt('homeCitasTotal', String(c.totalCitas));
-        setTxt('homeCitasSub', `Recibidas: ${c.recibidas} (${c.pctRec.toFixed(0)}%)`);
-        const dotC = $('dotCitas');
-        if (dotC) dotC.className = 'kpi-dot ' + (c.pctRec >= 85 ? 'ok' : (c.pctRec >= 70 ? 'warn' : 'err'));
-
-        setTxt('homeNoShowPct', `${c.noShowPct.toFixed(1)}%`);
-        setTxt('homeNoShowSub', `${c.noShowTotal} citas · Reag: ${c.noShowReag}`);
-        const dotN = $('dotNoShow');
-        if (dotN) dotN.className = 'kpi-dot ' + (c.noShowPct <= 8 ? 'ok' : (c.noShowPct <= 15 ? 'warn' : 'err'));
-
-        setTxt('homeRefAlc', `${r.ref.alcRef.toFixed(0)}%`);
-        setTxt('homeRefSub', `Util: ${fmtMoney.format(r.ref.utRefTot)}`);
-        const dotR = $('dotRef');
-        if (dotR) dotR.className = 'kpi-dot ' + (r.ref.alcRef >= 95 ? 'ok' : (r.ref.alcRef >= 70 ? 'warn' : 'err'));
-
-        setTxt('homeTallerBahia', String(t.enBahia + t.adicActivos));
-        setTxt('homeTallerSub', `Sleeping: ${c.sleeping.length} · Órd: ${t.ordGlobal.tot}`);
-        const dotT = $('dotTaller');
-        if (dotT) dotT.className = 'kpi-dot ' + (c.sleeping.length <= 3 ? 'info' : 'warn');
-
-        // Banner LEPA si hay pendientes
-        const banner = $('homeLepaBanner');
-        if (banner) {
-            if (lepa.pendientes.length > 0) {
-                banner.classList.remove('oculto');
-                setTxt('homeLepaTitle', `${lepa.pendientes.length} alerta(s) LEPA sin confirmar`);
-                setTxt('homeLepaSub', lepa.pendientes[0].texto || 'Toca para revisar y marcar Enterado');
-            } else {
-                banner.classList.add('oculto');
-            }
-        }
-
-        // Badge nav bottom
-        const navB = $('navAlertBadge');
-        if (navB) {
-            navB.textContent = lepa.pendientes.length > 9 ? '9+' : String(lepa.pendientes.length);
-            navB.classList.toggle('oculto', lepa.pendientes.length === 0);
-        }
-
-        // Sleeping Over en Inicio
-        setTxt('homeSleepingCount', String(c.sleeping.length));
-        renderSleepingList('homeSleepingList', c.sleeping);
-    }
-
-    function renderSleepingList(containerId, list) {
-        const cont = $(containerId);
-        if (!cont) return;
-        if (!list.length) {
-            cont.innerHTML = `<div class="empty-state">Sin unidades rezagadas en taller (Sleeping Over en 0).</div>`;
-            return;
-        }
-        cont.innerHTML = list.map((u, idx) => {
-            const sev = u._dias >= 5 ? 'err' : (u._dias >= 2 ? 'warn' : 'info');
-            return `<button type="button" class="unit-card ${sev}" data-sleep-idx="${idx}" data-sleep-src="${containerId}">
-                <div class="unit-top">
-                    <span class="unit-title">${esc(u.cliente || 'Sin cliente')}</span>
-                    <span class="unit-tag ${sev}">${u._dias} ${u._dias === 1 ? 'día' : 'días'}</span>
-                </div>
-                <div class="unit-sub">${esc(modeloCorto(u.vehiculo))} · ${esc(u.placas || 'Sin placas')} · ${esc(u.asesor || 'Sin asesor')}</div>
-                <div class="unit-desc">${esc(u.servicio || u.motivo || 'Sin descripción de servicio')}</div>
-            </button>`;
-        }).join('');
-
-        cont.querySelectorAll('[data-sleep-idx]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const u = list[parseInt(btn.dataset.sleepIdx, 10)];
-                if (!u) return;
-                openSheet({
-                    title: u.cliente || 'Unidad en Taller',
-                    sub: `Ingreso: ${u._fechaFmt} · ${u._dias} ${u._dias === 1 ? 'día' : 'días'} en taller`,
-                    cells: [
-                        { label: 'Vehículo', value: u.vehiculo || '—' },
-                        { label: 'Placas', value: u.placas || '—' },
-                        { label: 'Asesor', value: u.asesor || '—' },
-                        { label: 'Folio / VIN', value: u.vin || u.folio || '—' }
-                    ],
-                    blocks: [
-                        { label: 'A qué llegó (Servicio)', value: u.servicio || u.motivo || 'Sin especificar' },
-                        { label: 'Comentarios / Seguimiento', value: u.comentarios || u.observaciones || u.comentario_sleeping || '' }
-                    ]
-                });
-            });
-        });
-    }
-
-    function renderRentabilidad() {
-        const r = calcularMetricasRentabilidad();
-
-        setTxt('rentFechaSub', `Guardado: ${r.fechaRegistro}`);
-        setTxt('rentVentaSinIva', fmtMoney.format(r.ventaSinIva));
-        setTxt('rentUtilServ', fmtMoney.format(r.utilServ));
-        setTxt('rentUtilMost', fmtMoney.format(r.utMost));
-
-        const alcPill = $('rentAlcancePill');
-        if (alcPill) {
-            alcPill.textContent = `${r.alcanceGlobal.toFixed(1)}%`;
-            alcPill.className = 'status-pill ' + (r.alcanceGlobal >= 95 ? 'ok' : (r.alcanceGlobal >= 70 ? 'warn' : 'err'));
-        }
-
-        // Lista divisiones
-        const divCont = $('rentDivisionList');
-        if (divCont) {
-            if (!r.divisiones.length) {
-                divCont.innerHTML = `<div class="empty-state">No hay snapshot guardado en Main para ${state.mes}/${state.anio}. Usa "Guardar Mes" en escritorio.</div>`;
-            } else {
-                divCont.innerHTML = r.divisiones.map(d => {
-                    const cls = d.alcance >= 100 ? 'txt-ok' : (d.alcance >= 75 ? 'txt-warn' : 'txt-err');
-                    return `<div class="div-row">
-                        <div class="div-row-top">
-                            <span>${esc(d.nombre)}</span>
-                            <span class="${cls}">${fmtMoney.format(d.ventaSinIva)}</span>
-                        </div>
-                        <div class="div-row-meta">
-                            <span>Obj: ${fmtMoney.format(d.objetivo)} (${d.alcance.toFixed(0)}%)</span>
-                            <span>Util: ${fmtMoney.format(d.utilidad)}${d.ordenes ? ` · ${d.ordenes} órd.` : ''}</span>
-                        </div>
-                        <div class="progress-track">
-                            <div class="progress-fill" style="width:${Math.min(100, Math.max(0, d.alcance))}%"></div>
-                        </div>
-                    </div>`;
-                }).join('');
-            }
-        }
-
-        // Gráfica Rentabilidad (solo cuando la vista está visible)
-        if (state.vista === 'rentabilidad' && typeof Chart !== 'undefined') {
-            const canvas = $('chartRentabilidad');
-            if (canvas) {
-                if (state.chartRent) state.chartRent.destroy();
-                state.chartRent = new Chart(canvas.getContext('2d'), {
-                    type: 'bar',
-                    data: {
-                        labels: r.divisiones.map(d => d.nombre.slice(0, 12)),
-                        datasets: [
-                            { label: 'Venta S/IVA', data: r.divisiones.map(d => Math.round(d.ventaSinIva)), backgroundColor: '#181818', borderRadius: 6 },
-                            { label: 'Objetivo', data: r.divisiones.map(d => Math.round(d.objetivo)), backgroundColor: '#d8d1be', borderRadius: 6 }
-                        ]
-                    },
-                    options: {
-                        indexAxis: 'y',
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        animation: { duration: 220 },
-                        plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
-                        scales: {
-                            x: { ticks: { font: { size: 10 }, callback: v => `$${Math.round(v / 1000)}k` }, grid: { color: '#eee9db' } },
-                            y: { ticks: { font: { size: 10, weight: '700' } }, grid: { display: false } }
-                        }
-                    }
-                });
-            }
-        }
-
-        // Refacciones en Vivo
-        const refPill = $('refLiveAlcPill');
-        if (refPill) {
-            refPill.textContent = `${r.ref.alcRef.toFixed(0)}%`;
-            refPill.className = 'status-pill ' + (r.ref.alcRef >= 100 ? 'ok' : (r.ref.alcRef >= 75 ? 'warn' : 'err'));
-        }
-        setTxt('refVenMost', fmtMoney.format(r.ref.venMost));
-        setTxt('refObjMost', `Obj: ${fmtMoney.format(r.ref.objMost)} · Util: ${fmtMoney.format(r.ref.utMost)}`);
-        setTxt('refVenTall', fmtMoney.format(r.ref.venTall));
-        setTxt('refObjTall', `Obj: ${fmtMoney.format(r.ref.objTall)} · Util: ${fmtMoney.format(r.ref.utTall)}`);
-        const compPct = r.ref.compObj > 0 ? (r.ref.compReal / r.ref.compObj) * 100 : 0;
-        setTxt('refComprasTot', fmtMoney.format(r.ref.compReal));
-        setTxt('refComprasObj', `Obj: ${fmtMoney.format(r.ref.compObj)} (${compPct.toFixed(0)}%)`);
-        setTxt('refObsMonto', fmtMoney.format(r.ref.obsMonto));
-        setTxt('refObsSku', `G3: ${r.ref.g3Sku} · G4: ${r.ref.g4Sku} SKUs`);
-
-        // Asesores
-        const fuenteAs = esMesActual() && state.asesoresLive ? state.asesoresLive : (state.snapshot?.asesores || {});
-        const kpiData = fuenteAs.kpi_data || {};
-        const caratula = fuenteAs.caratula || {};
-        const nombres = Object.keys(kpiData);
-        const asList = $('asesoresList');
-        if (asList) {
-            if (!nombres.length) {
-                asList.innerHTML = `<div class="empty-state">Sin datos de asesores para este periodo.</div>`;
-            } else {
-                const rows = nombres.map(n => {
-                    const obj = parseNum(caratula[n]?.objetivo);
-                    const ven = parseNum(caratula[n]?.venta);
-                    const alc = obj > 0 ? (ven / obj) * 100 : 0;
-                    return { nombre: n, obj, ven, alc };
-                }).sort((a, b) => b.alc - a.alc);
-
-                asList.innerHTML = rows.map(a => `
-                    <div class="div-row">
-                        <div class="div-row-top">
-                            <span>${esc(a.nombre)}</span>
-                            <span class="${a.alc >= 100 ? 'txt-ok' : 'txt-err'}">${a.alc.toFixed(1)}%</span>
-                        </div>
-                        <div class="div-row-meta">
-                            <span>Venta: ${fmtMoney.format(a.ven)}</span>
-                            <span>Obj: ${fmtMoney.format(a.obj)}</span>
-                        </div>
-                        <div class="progress-track">
-                            <div class="progress-fill" style="width:${Math.min(100, Math.max(0, a.alc))}%"></div>
-                        </div>
-                    </div>
-                `).join('');
-            }
-        }
-    }
-
-    function renderCitas() {
-        const c = calcularMetricasCitas(state.filtroCitasTipo);
-
-        setTxt('citasTotVal', String(c.totalCitas));
-        setTxt('citasRecSub', `Recibidas: ${c.recibidas} (${c.pctRec.toFixed(0)}%)`);
-        setTxt('citasNsVal', `${c.noShowPct.toFixed(1)}%`);
-        setTxt('citasNsSub', `${c.noShowTotal} · Reag: ${c.noShowReag} · Perd: ${c.noShowPerd}`);
-        setTxt('citasMantVal', String(c.mantRec));
-        setTxt('citasSinCitaSub', `Sin cita: ${c.sinCitaCount}`);
-        setTxt('citasDiagRepVal', String(c.diagCount + c.repCount));
-        setTxt('citasDiagRepSub', `Diag: ${c.diagCount} · Rep: ${c.repCount}`);
-
-        // Weekday No Show %
-        const wdNombres = { 1: 'Lun', 2: 'Mar', 3: 'Mié', 4: 'Jue', 5: 'Vie', 6: 'Sáb' };
-        const wdGrid = $('citasWeekdayGrid');
-        if (wdGrid) {
-            wdGrid.innerHTML = [1, 2, 3, 4, 5, 6].map(d => {
-                const st = c.weekdayStats[d];
-                const pct = st.tot > 0 ? (st.ns / st.tot) * 100 : 0;
-                const cls = pct >= 15 ? 'txt-err' : (pct >= 8 ? 'txt-warn' : 'txt-ok');
-                return `<div class="wd-pill">
-                    <span>${wdNombres[d]}</span>
-                    <strong class="${cls}">${pct.toFixed(0)}%</strong>
-                </div>`;
-            }).join('');
-        }
-
-        // Motivos No Show
-        setTxt('citasMotivosSub', `Reagendadas: ${c.noShowReag} · Perdidas: ${c.noShowPerd}`);
-        const motCont = $('citasMotivosList');
-        if (motCont) {
-            if (!c.motivos.length) {
-                motCont.innerHTML = `<div class="empty-state">Sin registros de No Show en este filtro.</div>`;
-            } else {
-                motCont.innerHTML = c.motivos.slice(0, 8).map(([mot, info]) => `
-                    <div class="div-row">
-                        <div class="div-row-top">
-                            <span>${esc(mot)}</span>
-                            <span class="txt-err">${info.total}</span>
-                        </div>
-                        <div class="div-row-meta" style="margin-bottom:0;">
-                            <span class="txt-ok">Reagendadas: ${info.reag}</span>
-                            <span class="txt-err">Perdidas: ${info.perd}</span>
-                        </div>
-                    </div>
-                `).join('');
-            }
-        }
-
-        // Sleeping Over
-        setTxt('citasSleepingCount', String(c.sleeping.length));
-        renderSleepingList('citasSleepingList', c.sleeping);
-
-        // Gráfica tendencia diaria (solo si estamos viendo Citas)
-        if (state.vista === 'citas' && typeof Chart !== 'undefined') {
-            const canvas = $('chartCitasDiarias');
-            if (canvas) {
-                const keys = Object.keys(c.porDia).sort().slice(-14);
-                const labels = keys.map(k => c.porDia[k].label);
-                const totData = keys.map(k => c.porDia[k].total);
-                const nsPctData = keys.map(k => c.porDia[k].total > 0 ? Math.round((c.porDia[k].ns / c.porDia[k].total) * 100) : 0);
-
-                if (state.chartCitas) state.chartCitas.destroy();
-                state.chartCitas = new Chart(canvas.getContext('2d'), {
-                    type: 'bar',
-                    data: {
-                        labels,
-                        datasets: [
-                            { type: 'bar', label: 'Citas', data: totData, backgroundColor: '#181818', borderRadius: 5, yAxisID: 'y' },
-                            { type: 'line', label: '% No Show', data: nsPctData, borderColor: '#b83227', backgroundColor: '#b83227', tension: 0.3, pointRadius: 3, yAxisID: 'y1' }
-                        ]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        animation: { duration: 220 },
-                        plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
-                        scales: {
-                            x: { ticks: { font: { size: 9 } }, grid: { display: false } },
-                            y: { beginAtZero: true, ticks: { font: { size: 10 }, stepSize: 5 }, grid: { color: '#eee9db' } },
-                            y1: { position: 'right', beginAtZero: true, max: 50, ticks: { font: { size: 9 }, callback: v => `${v}%` }, grid: { display: false } }
-                        }
-                    }
-                });
-            }
-        }
-    }
-
-    function renderTaller() {
-        const t = calcularMetricasTaller();
-
-        setTxt('tallerEnBahia', String(t.enBahia + t.adicActivos));
-        setTxt('tallerAdicSub', `Adicionales activos: ${t.adicActivos}`);
-        setTxt('tallerEspera', String(t.enEspera));
-        setTxt('tallerFinHoySub', `Finalizados hoy: ${t.finHoy}`);
-        setTxt('tallerActivosCount', String(t.activos.length));
-
-        const actCont = $('tallerActivosList');
-        if (actCont) {
-            if (!t.activos.length) {
-                actCont.innerHTML = `<div class="empty-state">Sin unidades activas en bahía en este momento.</div>`;
-            } else {
-                actCont.innerHTML = t.activos.slice(0, 20).map((item, idx) => {
-                    const sev = item.tipo === 'adicional' ? 'err' : (item.tipo === 'bahia' ? 'info' : 'warn');
-                    const tag = item.tipo === 'adicional' ? 'ADICIONAL' : (item.tipo === 'bahia' ? 'EN BAHÍA' : 'ESPERA');
-                    return `<button type="button" class="unit-card ${sev}" data-taller-idx="${idx}">
-                        <div class="unit-top">
-                            <span class="unit-title">${esc(item.titulo)}</span>
-                            <span class="unit-tag ${sev}">${tag}</span>
-                        </div>
-                        <div class="unit-sub">${esc(item.vehiculo)} · ${esc(item.placas)} · ${esc(item.tecnico)}</div>
-                        <div class="unit-desc">${esc(item.servicio)}</div>
-                    </button>`;
-                }).join('');
-
-                actCont.querySelectorAll('[data-taller-idx]').forEach(btn => {
-                    btn.addEventListener('click', () => {
-                        const it = t.activos[parseInt(btn.dataset.tallerIdx, 10)];
-                        if (!it) return;
-                        openSheet({
-                            title: it.titulo,
-                            sub: `${it.vehiculo} · Placas ${it.placas}`,
-                            cells: [
-                                { label: 'Técnico', value: it.tecnico },
-                                { label: 'Asesor', value: it.asesor },
-                                { label: 'Hora', value: it.hora },
-                                { label: 'Estatus', value: it.tipo.toUpperCase() }
-                            ],
-                            blocks: [{ label: 'Trabajo / Servicio', value: it.servicio }]
-                        });
-                    });
-                });
-            }
-        }
-
-        // Órdenes al Día
-        setTxt('ordenesSyncSub', state.ordenesFecha ? `Carga: ${state.ordenesFecha} · ${t.ordGlobal.tot} órdenes` : 'Sin datos cargados');
-        setTxt('ordenesTotalDinero', fmtMoney.format(t.ordGlobal.dinero));
-        setTxt('ordOk', String(t.ordGlobal.ok));
-        setTxt('ordWarn', String(t.ordGlobal.warn));
-        setTxt('ordErr', String(t.ordGlobal.err));
-        setTxt('ordBo', String(t.ordGlobal.bo));
-
-        const depCont = $('ordenesDeptoList');
-        if (depCont) {
-            const filas = ['N', 'A', 'G', 'S', 'V', 'I'].map(k => t.secciones[k]).filter(s => s.ord > 0);
-            depCont.innerHTML = filas.length ? filas.map(s => `
-                <div class="div-row">
-                    <div class="div-row-top">
-                        <span>${esc(s.titulo)} (${s.ord})</span>
-                        <span>${fmtMoney.format(s.tot)}</span>
-                    </div>
-                    <div class="div-row-meta" style="margin-bottom:0;">
-                        <span class="txt-ok">&lt;15d: ${s.ok}</span>
-                        <span class="txt-warn">15-29: ${s.warn}</span>
-                        <span class="txt-err">≥30: ${s.err}</span>
-                        <span class="txt-info">BO: ${s.bo}</span>
-                    </div>
-                </div>
-            `).join('') : `<div class="empty-state">Sin órdenes abiertas registradas.</div>`;
-        }
-
-        // Productividad Técnicos
-        setTxt('tecTotalPill', `${t.tecTotTrab} trab.`);
-        const tecCont = $('tecnicosList');
-        if (tecCont) {
-            if (!t.tecnicos.length) {
-                tecCont.innerHTML = `<div class="empty-state">Sin trabajos finalizados registrados este mes.</div>`;
-            } else {
-                const maxT = t.tecnicos[0].total || 1;
-                tecCont.innerHTML = t.tecnicos.map(tec => {
-                    const promMin = tec.minsCnt > 0 ? Math.round(tec.minsSum / tec.minsCnt) : 0;
-                    const promStr = promMin > 0 ? (promMin >= 60 ? `${Math.floor(promMin / 60)}h ${promMin % 60}m` : `${promMin}m`) : '—';
-                    return `<div class="div-row">
-                        <div class="div-row-top">
-                            <span>${esc(tec.nombre)}</span>
-                            <span>${tec.total} trab. · ⏱ ${promStr}</span>
-                        </div>
-                        <div class="div-row-meta">
-                            <span>Mant: ${tec.mant} · Rep: ${tec.rep} · Diag: ${tec.diag}</span>
-                        </div>
-                        <div class="progress-track">
-                            <div class="progress-fill" style="width:${Math.round((tec.total / maxT) * 100)}%"></div>
-                        </div>
-                    </div>`;
-                }).join('');
-            }
-        }
-    }
-
-    function renderAlertas() {
-        const lepa = obtenerLepaAdmin();
-        const mesNum = parseInt(state.mes, 10);
-        const anioNum = parseInt(state.anio, 10);
-
-        // Ventas Perdidas del mes desde historial_completado
-        const vpList = [];
-        Object.entries(state.historialRaw || {}).forEach(([k, c]) => {
-            if (!c || !Array.isArray(c.venta_perdida_array) || !c.venta_perdida_array.length) return;
-            const fObj = parseFechaCita(c.Fecha || c.fecha_cita || c.fecha_entrega || c.fecha, anioNum);
-            if (fObj && ((fObj.getMonth() + 1) !== mesNum || fObj.getFullYear() !== anioNum)) return;
-            c.venta_perdida_array.forEach(vp => {
-                vpList.push({
-                    cliente: c.Cliente || c.cliente || 'Cliente',
-                    vehiculo: modeloCorto(c.Vehiculo || c.vehiculo),
-                    asesor: c.Asesor || c.asesor || '—',
-                    fecha: fObj ? formatDMY(fObj) : '—',
-                    motivo: typeof vp === 'string' ? vp : (vp.descripcion || vp.motivo || vp.pieza || vp.servicio || 'Venta perdida'),
-                    monto: typeof vp === 'object' ? parseNum(vp.monto || vp.precio || vp.importe) : 0
-                });
-            });
-        });
-
-        // Adicionales vendidos del mes
-        const adicList = Object.values(state.adicionalesVendidosRaw || {}).filter(Boolean)
-            .sort((a, b) => (b.ts || 0) - (a.ts || 0));
-
-        setTxt('cntPend', String(lepa.pendientes.length));
-        setTxt('cntVp', String(vpList.length));
-        setTxt('cntAdic', String(adicList.length));
-        setTxt('lepaViewSub', lepa.pendientes.length > 0
-            ? `${lepa.pendientes.length} alerta(s) esperando tu Enterado`
-            : `Todo al corriente · ${lepa.mios.length} en historial reciente`);
-
-        const cont = $('alertasLista');
-        if (!cont) return;
-
-        const tab = state.filtroAlertasTab;
-        if (tab === 'pendientes' || tab === 'historial') {
-            const src = tab === 'pendientes' ? lepa.pendientes : lepa.mios.slice(0, 35);
-            if (!src.length) {
-                cont.innerHTML = `<div class="empty-state">${tab === 'pendientes' ? '¡Todo al corriente! Sin alertas LEPA pendientes.' : 'Sin alertas LEPA registradas.'}</div>`;
-                return;
-            }
-            cont.innerHTML = src.map(m => {
-                const pend = m.estado === 'pendiente';
-                const esConf = m.tipoAlerta === 'confirmacion_prepiking';
-                const sev = pend ? (esConf ? 'ok' : 'err') : 'info';
-                const tag = pend ? (esConf ? 'CONSEGUIDA' : 'PENDIENTE') : `✓ ${m.atendidoHora || 'Enterado'}`;
-                return `<div class="unit-card ${sev}" style="cursor:default;">
-                    <div class="unit-top">
-                        <span class="unit-title">${esc(m.deNombre || 'Refacciones')} · Folio ${esc(m.folio || '—')}</span>
-                        <span class="unit-tag ${sev}">${esc(tag)}</span>
-                    </div>
-                    <div class="unit-sub">${esc([m.cliente, modeloCorto(m.vehiculo), m.placas, m.hora].filter(Boolean).join(' · '))}</div>
-                    <div class="unit-desc" style="-webkit-line-clamp:4;">${esc(m.texto || '')}</div>
-                    ${pend ? `<div class="unit-actions"><button type="button" class="btn-dark-sm" data-enterado-id="${esc(m.id)}">✓ Marcar Enterado</button></div>` : ''}
-                </div>`;
-            }).join('');
-
-            cont.querySelectorAll('[data-enterado-id]').forEach(btn => {
-                btn.addEventListener('click', () => marcarEnterado(btn.dataset.enteradoId, btn));
-            });
-            return;
-        }
-
-        if (tab === 'vp') {
-            if (!vpList.length) {
-                cont.innerHTML = `<div class="empty-state">Sin ventas perdidas registradas en ${state.mes}/${state.anio}.</div>`;
-                return;
-            }
-            cont.innerHTML = vpList.slice(0, 35).map(v => `
-                <div class="unit-card warn" style="cursor:default;">
-                    <div class="unit-top">
-                        <span class="unit-title">${esc(v.cliente)}</span>
-                        <span class="unit-tag warn">${v.monto > 0 ? fmtMoney.format(v.monto) : esc(v.fecha)}</span>
-                    </div>
-                    <div class="unit-sub">${esc(v.vehiculo)} · Asesor: ${esc(v.asesor)} · ${esc(v.fecha)}</div>
-                    <div class="unit-desc" style="-webkit-line-clamp:3;">${esc(v.motivo)}</div>
-                </div>
-            `).join('');
-            return;
-        }
-
-        if (tab === 'adicionales') {
-            if (!adicList.length) {
-                cont.innerHTML = `<div class="empty-state">Sin adicionales vendidos registrados en ${state.mes}/${state.anio}.</div>`;
-                return;
-            }
-            const totMonto = adicList.reduce((acc, a) => acc + parseNum(a.monto || a.total || a.precio), 0);
-            cont.innerHTML = `<div class="m-card" style="padding:10px 12px; margin-bottom:2px;">
-                <div class="div-row-top">
-                    <span>Total Adicionales (${adicList.length})</span>
-                    <span class="txt-ok">${fmtMoneyDec.format(totMonto)}</span>
-                </div>
-            </div>` + adicList.slice(0, 35).map(a => `
-                <div class="unit-card ok" style="cursor:default;">
-                    <div class="unit-top">
-                        <span class="unit-title">⚡ ${esc(a.cliente || 'Cliente')}</span>
-                        <span class="unit-tag ok">${fmtMoney.format(parseNum(a.monto || a.total || a.precio))}</span>
-                    </div>
-                    <div class="unit-sub">${esc(modeloCorto(a.vehiculo))} · ${esc(a.asesor || 'Asesor')} · ${esc(a.fecha || '')}</div>
-                    <div class="unit-desc">${esc(a.descripcion || a.servicio || a.pieza || 'Adicional vendido')}</div>
-                </div>
-            `).join('');
-        }
-    }
-
-    function marcarEnterado(id, btn) {
-        if (!id || !dbPython || idsAtendiendo.has(id)) return;
-        idsAtendiendo.add(id);
-        if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
-
-        dbPython.ref(`mensajes_lepa/${id}`).update({
-            estado: 'atendido',
-            atendidoTs: Date.now(),
-            atendidoHora: horaAhora(),
-            respuestaTexto: 'Enterado (Administrador Móvil)'
-        }).then(() => {
-            showToast('Alerta marcada como Enterado');
-        }).catch((err) => {
-            console.error('Error marcando Enterado:', err);
-            showToast('No se pudo actualizar la alerta');
-            if (btn) { btn.disabled = false; btn.textContent = '✓ Marcar Enterado'; }
-        }).finally(() => {
-            idsAtendiendo.delete(id);
-        });
-    }
-    // #endregion
-
-    // #region 8. INICIALIZACIÓN Y EVENTOS
     document.addEventListener('DOMContentLoaded', () => {
-        // Iconos LEPA
         if ($('homeLepaIcon')) $('homeLepaIcon').innerHTML = LEPA_SVG;
         if ($('lepaViewAvatar')) $('lepaViewAvatar').innerHTML = LEPA_SVG;
+        montarGridComprasMovil();
 
-        // Periodo inicial (mes y año actuales)
-        const selMes = $('selMes');
-        const selAnio = $('selAnio');
-        if (selMes) selMes.value = state.mes;
-        if (selAnio) selAnio.value = state.anio;
+        if ($('selMes')) $('selMes').value = state.mes;
+        if ($('selAnio')) $('selAnio').value = state.anio;
+        $('selMes')?.addEventListener('change', () => { state.mes = $('selMes').value; cargarDatosMes(); if (state.almacenCache) renderAlmacenMovil(); });
+        $('selAnio')?.addEventListener('change', () => { state.anio = $('selAnio').value; cargarDatosMes(); if (state.almacenCache) renderAlmacenMovil(); });
 
-        selMes?.addEventListener('change', () => {
-            state.mes = selMes.value;
-            cargarDatosMes();
-        });
-        selAnio?.addEventListener('change', () => {
-            state.anio = selAnio.value;
-            cargarDatosMes();
-        });
-
-        // Teclado PIN
-        document.querySelectorAll('.pin-key[data-digit]').forEach(btn => {
-            btn.addEventListener('click', () => handlePinDigit(btn.dataset.digit));
-        });
-        $('btnPinClear')?.addEventListener('click', () => {
-            pinBuffer = '';
-            setTxt('pinError', '');
-            updatePinDots();
-        });
-        $('btnPinBack')?.addEventListener('click', () => {
-            pinBuffer = pinBuffer.slice(0, -1);
-            updatePinDots();
-        });
-        window.addEventListener('keydown', (e) => {
+        document.querySelectorAll('.pin-key[data-digit]').forEach(b => b.addEventListener('click', () => handleDigit(b.dataset.digit)));
+        $('btnPinClear')?.addEventListener('click', () => { pinBuf = ''; setTxt('pinError', ''); updDots(); });
+        $('btnPinBack')?.addEventListener('click', () => { pinBuf = pinBuf.slice(0, -1); updDots(); });
+        window.addEventListener('keydown', e => {
             if ($('pinGate')?.classList.contains('oculto')) return;
-            if (/^\d$/.test(e.key)) handlePinDigit(e.key);
-            else if (e.key === 'Backspace') { pinBuffer = pinBuffer.slice(0, -1); updatePinDots(); }
+            if (/^\d$/.test(e.key)) handleDigit(e.key);
+            else if (e.key === 'Backspace') { pinBuf = pinBuf.slice(0, -1); updDots(); }
         });
 
-        // Navegación inferior y botones goto
-        document.querySelectorAll('.nav-item[data-view]').forEach(btn => {
-            btn.addEventListener('click', () => cambiarVista(btn.dataset.view));
-        });
-        document.querySelectorAll('[data-goto]').forEach(btn => {
-            btn.addEventListener('click', () => cambiarVista(btn.dataset.goto));
-        });
-
-        // Filtros Citas
-        document.querySelectorAll('#citasFiltroTipo .chip').forEach(ch => {
-            ch.addEventListener('click', () => {
-                document.querySelectorAll('#citasFiltroTipo .chip').forEach(x => x.classList.remove('activa'));
-                ch.classList.add('activa');
-                state.filtroCitasTipo = ch.dataset.tipo;
-                renderCitas();
-            });
+        document.querySelectorAll('.nav-item[data-view]').forEach(b => b.addEventListener('click', () => cambiarVista(b.dataset.view)));
+        document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => cambiarVista(b.dataset.nav, b.dataset.sub)));
+        $('subTabsBar')?.addEventListener('click', e => {
+            const btn = e.target.closest('[data-subtab]');
+            if (!btn) return;
+            cambiarVista(state.vista, btn.dataset.subtab);
         });
 
-        // Filtros Alertas
-        document.querySelectorAll('#alertasFiltro .chip').forEach(ch => {
-            ch.addEventListener('click', () => {
-                document.querySelectorAll('#alertasFiltro .chip').forEach(x => x.classList.remove('activa'));
-                ch.classList.add('activa');
-                state.filtroAlertasTab = ch.dataset.tab;
-                renderAlertas();
-            });
+        $('btnMobGuardarRef')?.addEventListener('click', guardarRefaccionesManualMovil);
+        $('btnMobImportarResp')?.addEventListener('click', () => {
+            if (!state.refaccionesRespaldo) { showToast('Sin respaldo en este mes'); return; }
+            state.refaccionesManual = { compras: state.refaccionesRespaldo.compras || {}, ventas: state.refaccionesRespaldo.ventas || {} };
+            aplicarManualAInputsMovil();
+            guardarRefaccionesManualMovil();
         });
+        $('btnMobSyncAlmacen')?.addEventListener('click', () => cargarAlmacenLazy(true));
 
-        // Acciones Header
         $('btnRefresh')?.addEventListener('click', () => {
-            const btn = $('btnRefresh');
-            btn.classList.add('spin');
+            const b = $('btnRefresh'); b.classList.add('spin');
             cargarDatosMes();
-            setTimeout(() => btn.classList.remove('spin'), 650);
-            showToast('Datos actualizados');
+            if (state.vista === 'finanzas' && state.subVista.finanzas === 'refacciones') cargarAlmacenLazy(true);
+            if (state.vista === 'citas' && state.subVista.citas === 'auditoria') window.MKPI.cargarAuditoria?.(true);
+            setTimeout(() => b.classList.remove('spin'), 650);
+            showToast('Actualizado');
         });
-        $('btnLock')?.addEventListener('click', lockApp);
-
-        // Bottom sheet
+        $('btnLock')?.addEventListener('click', () => {
+            localStorage.removeItem(PIN_STORAGE_KEY); pinBuf = ''; updDots();
+            $('appShell').classList.add('oculto'); $('pinGate').classList.remove('oculto');
+        });
         $('btnCloseSheet')?.addEventListener('click', closeSheet);
-        $('sheetBackdrop')?.addEventListener('click', (e) => {
-            if (e.target === $('sheetBackdrop')) closeSheet();
-        });
+        $('sheetBackdrop')?.addEventListener('click', e => { if (e.target === $('sheetBackdrop')) closeSheet(); });
 
-        // Service Worker PWA
         if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
             navigator.serviceWorker.register('./sw.js').catch(() => {});
         }
-
-        // Autologin si ya fue validado en este dispositivo
-        if (localStorage.getItem(PIN_STORAGE_KEY) === '1') {
-            unlockApp();
-        }
+        if (localStorage.getItem(PIN_STORAGE_KEY) === '1') unlockApp();
     });
     // #endregion
 })();

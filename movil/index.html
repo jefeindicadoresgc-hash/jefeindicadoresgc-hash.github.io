@@ -18,7 +18,6 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="./style.css">
 
-    <!-- Firebase v8 (mismas instancias que main) + Chart.js -->
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
@@ -30,8 +29,8 @@
     <div id="pinGate" class="pin-gate" aria-label="Acceso Ejecutivo">
         <div class="pin-card">
             <img src="./icon.svg" alt="KPI Hyundai" class="pin-logo">
-            <h1 class="pin-title">KPI Ejecutivo</h1>
-            <p class="pin-sub">Hyundai Coatzacoalcos · Postventa</p>
+            <h1 class="pin-title">Erick KPI Móvil</h1>
+            <p class="pin-sub">Hyundai Coatzacoalcos · Postventa 360°</p>
 
             <div class="pin-dots" id="pinDots" aria-hidden="true">
                 <span></span><span></span><span></span><span></span>
@@ -74,7 +73,7 @@
                     <button type="button" class="m-icon-btn" id="btnRefresh" title="Actualizar datos" aria-label="Actualizar">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
                     </button>
-                    <a href="../index.html" class="m-icon-btn" title="Abrir versión escritorio" aria-label="Escritorio">
+                    <a href="../erick-kpi_hyundai/" class="m-icon-btn" title="Abrir versión escritorio" aria-label="Escritorio">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
                     </a>
                     <button type="button" class="m-icon-btn" id="btnLock" title="Bloquear pantalla" aria-label="Bloquear">
@@ -96,14 +95,16 @@
                 </select>
                 <span class="m-period-pill" id="headerSnapshotDate">Snapshot: —</span>
             </div>
+
+            <!-- SUB-PILLS DINÁMICAS DE LA PESTAÑA ACTIVA -->
+            <div id="subTabsBar" class="subtabs-bar oculto" role="tablist"></div>
         </header>
 
         <!-- CONTENIDO PRINCIPAL -->
         <main class="m-main">
 
-            <!-- ==================== VISTA 1: INICIO ==================== -->
+            <!-- ==================== 1. INICIO (PULSO 30 DÍAS) ==================== -->
             <section id="view-inicio" class="m-view activa">
-                <!-- Tarjeta Héroe: Venta Sin IVA vs Objetivo -->
                 <article class="hero-card">
                     <div class="hero-top">
                         <span class="hero-label">VENTA POSTVENTA (SIN IVA)</span>
@@ -117,320 +118,519 @@
                     <div class="progress-track progress-track-dark">
                         <div class="progress-fill" id="homeProgressBar" style="width:0%"></div>
                     </div>
-                    <div class="hero-footer">
+                    <div class="hero-footer-3">
                         <div>
-                            <div class="hero-mini-lbl">Utilidad Global</div>
+                            <div class="hero-mini-lbl">Utilidad Real</div>
                             <div class="hero-mini-val" id="homeUtilidadGlobal">$0</div>
+                            <div class="hero-mini-sub" id="homeUtilEspSub">Esp: $0</div>
+                        </div>
+                        <div>
+                            <div class="hero-mini-lbl">Cuota Rest.</div>
+                            <div class="hero-mini-val" id="homeCuotaRest">$0/d</div>
+                            <div class="hero-mini-sub" id="homeRitmoSub">Ritmo: $0/d</div>
                         </div>
                         <div style="text-align:right;">
-                            <div class="hero-mini-lbl">Margen</div>
-                            <div class="hero-mini-val" id="homeMargenPct">0%</div>
+                            <div class="hero-mini-lbl">Proyección</div>
+                            <div class="hero-mini-val" id="homeProyPct">0%</div>
+                            <div class="hero-mini-sub" id="homeMargenPct">Margen 0%</div>
                         </div>
                     </div>
                 </article>
 
-                <!-- Semáforo 2x2 -->
                 <div class="kpi-grid-2">
-                    <button type="button" class="kpi-tile" data-goto="citas">
-                        <div class="kpi-tile-top">
-                            <span class="kpi-tile-lbl">CITAS DEL MES</span>
-                            <span class="kpi-dot" id="dotCitas"></span>
-                        </div>
-                        <div class="kpi-tile-val" id="homeCitasTotal">0</div>
-                        <div class="kpi-tile-sub" id="homeCitasSub">Recibidas: 0 (0%)</div>
-                    </button>
-
-                    <button type="button" class="kpi-tile" data-goto="citas">
-                        <div class="kpi-tile-top">
-                            <span class="kpi-tile-lbl">NO SHOW</span>
-                            <span class="kpi-dot" id="dotNoShow"></span>
-                        </div>
+                    <button type="button" class="kpi-tile" data-nav="citas" data-sub="citas">
+                        <div class="kpi-tile-top"><span class="kpi-tile-lbl">CITAS / NO SHOW</span><span class="kpi-dot" id="dotNoShow"></span></div>
                         <div class="kpi-tile-val" id="homeNoShowPct">0%</div>
-                        <div class="kpi-tile-sub" id="homeNoShowSub">0 citas · Reag: 0</div>
+                        <div class="kpi-tile-sub" id="homeCitasSub">0 citas · Rec: 0%</div>
                     </button>
-
-                    <button type="button" class="kpi-tile" data-goto="rentabilidad">
-                        <div class="kpi-tile-top">
-                            <span class="kpi-tile-lbl">REFACCIONES</span>
-                            <span class="kpi-dot" id="dotRef"></span>
-                        </div>
+                    <button type="button" class="kpi-tile" data-nav="finanzas" data-sub="refacciones">
+                        <div class="kpi-tile-top"><span class="kpi-tile-lbl">REFACCIONES</span><span class="kpi-dot" id="dotRef"></span></div>
                         <div class="kpi-tile-val" id="homeRefAlc">0%</div>
                         <div class="kpi-tile-sub" id="homeRefSub">Util: $0</div>
                     </button>
-
-                    <button type="button" class="kpi-tile" data-goto="taller">
-                        <div class="kpi-tile-top">
-                            <span class="kpi-tile-lbl">TALLER HOY</span>
-                            <span class="kpi-dot" id="dotTaller"></span>
-                        </div>
+                    <button type="button" class="kpi-tile" data-nav="taller" data-sub="vivo">
+                        <div class="kpi-tile-top"><span class="kpi-tile-lbl">TALLER / ÓRDENES</span><span class="kpi-dot" id="dotTaller"></span></div>
                         <div class="kpi-tile-val" id="homeTallerBahia">0</div>
                         <div class="kpi-tile-sub" id="homeTallerSub">Sleeping: 0 · Órd: 0</div>
                     </button>
+                    <button type="button" class="kpi-tile" data-nav="calidad" data-sub="psfu">
+                        <div class="kpi-tile-top"><span class="kpi-tile-lbl">PSFU / OMISIONES</span><span class="kpi-dot" id="dotPsfu"></span></div>
+                        <div class="kpi-tile-val" id="homePsfuPct">0%</div>
+                        <div class="kpi-tile-sub" id="homePsfuSub">NPS: — · Omis: 0</div>
+                    </button>
                 </div>
 
-                <!-- Alerta rápida LEPA (solo visible si hay pendientes) -->
-                <button type="button" id="homeLepaBanner" class="lepa-banner oculto" data-goto="alertas">
+                <!-- Banner LEPA pendientes -->
+                <button type="button" id="homeLepaBanner" class="lepa-banner oculto" data-nav="calidad" data-sub="lepa">
                     <div class="lepa-banner-ico" id="homeLepaIcon"></div>
                     <div class="lepa-banner-txt">
                         <strong id="homeLepaTitle">Alertas LEPA pendientes</strong>
-                        <span id="homeLepaSub">Toca para revisar y confirmar enterado</span>
+                        <span id="homeLepaSub">Toca para revisar y marcar Enterado</span>
                     </div>
                     <span class="lepa-banner-arrow">›</span>
                 </button>
 
-                <!-- Sleeping Over en Taller -->
+                <!-- Termómetro de Avance vs Día de Hoy -->
+                <article class="m-card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Termómetro vs. Día de Hoy</h2>
+                            <p class="card-sub" id="homeIdealSub">Ritmo ideal del mes: 0%</p>
+                        </div>
+                        <span class="status-pill" id="homeProyPill">Proy: 0%</span>
+                    </div>
+                    <div class="chart-box-sm"><canvas id="chartHomeTermometro"></canvas></div>
+                </article>
+
+                <!-- Sleeping Over SEPARADO: Reparaciones/Diagnósticos + Mantenimientos -->
                 <div class="section-head">
-                    <h2>Autos en Taller (Sleeping Over)</h2>
-                    <span class="count-pill" id="homeSleepingCount">0</span>
+                    <h2>🛠️ Reparaciones y Diag. en Taller</h2>
+                    <span class="count-pill" id="homeSleepDrCount">0</span>
                 </div>
-                <div class="card-list" id="homeSleepingList">
-                    <div class="empty-state">Cargando unidades activas…</div>
+                <div class="card-list" id="homeSleepDrList">
+                    <div class="empty-state">Cargando unidades…</div>
+                </div>
+
+                <div class="section-head">
+                    <h2>🔧 Mantenimientos en Taller</h2>
+                    <span class="count-pill" id="homeSleepMantCount">0</span>
+                </div>
+                <div class="card-list" id="homeSleepMantList">
+                    <div class="empty-state">Cargando unidades…</div>
                 </div>
             </section>
 
-            <!-- ==================== VISTA 2: RENTABILIDAD ==================== -->
-            <section id="view-rentabilidad" class="m-view">
-                <article class="m-card">
-                    <div class="card-head">
-                        <div>
-                            <h2 class="card-title">Resumen Rentabilidad</h2>
-                            <p class="card-sub" id="rentFechaSub">Basado en último mes guardado en Main</p>
-                        </div>
-                        <span class="status-pill" id="rentAlcancePill">0%</span>
-                    </div>
-                    <div class="metric-row-3">
-                        <div class="metric-mini">
-                            <span>Venta S/IVA</span>
-                            <strong id="rentVentaSinIva">$0</strong>
-                        </div>
-                        <div class="metric-mini">
-                            <span>Util. Servicio</span>
-                            <strong id="rentUtilServ" class="txt-ok">$0</strong>
-                        </div>
-                        <div class="metric-mini">
-                            <span>Util. Mostrador</span>
-                            <strong id="rentUtilMost" class="txt-info">$0</strong>
-                        </div>
-                    </div>
-                </article>
+            <!-- ==================== 2. FINANZAS (4 SUB-VISTAS) ==================== -->
+            <section id="view-finanzas" class="m-view">
 
-                <article class="m-card">
-                    <div class="card-head">
-                        <h2 class="card-title">Venta vs Objetivo por División</h2>
-                    </div>
-                    <div class="chart-box-tall">
-                        <canvas id="chartRentabilidad"></canvas>
-                    </div>
-                    <div class="division-list" id="rentDivisionList"></div>
-                </article>
+                <!-- 2A. RENTABILIDAD -->
+                <div id="sub-fin-rentabilidad" class="sub-view activa">
+                    <article class="m-card">
+                        <div class="card-head">
+                            <div>
+                                <h2 class="card-title">Resumen Rentabilidad</h2>
+                                <p class="card-sub" id="rentFechaSub">Último mes guardado en escritorio</p>
+                            </div>
+                            <span class="status-pill" id="rentAlcancePill">0%</span>
+                        </div>
+                        <div class="metric-row-3">
+                            <div class="metric-mini"><span>Venta S/IVA</span><strong id="rentVentaSinIva">$0</strong></div>
+                            <div class="metric-mini"><span>Util. Servicio</span><strong id="rentUtilServ" class="txt-ok">$0</strong></div>
+                            <div class="metric-mini"><span>Util. Mostrador</span><strong id="rentUtilMost" class="txt-info">$0</strong></div>
+                        </div>
+                        <div class="metric-row-2" style="margin-top:8px;">
+                            <div class="metric-box"><span class="metric-box-lbl">Ritmo Actual</span><strong id="rentRitmoVal">$0/d</strong><small id="rentMetaDiariaSub">Meta diaria: $0</small></div>
+                            <div class="metric-box"><span class="metric-box-lbl">Faltante vs Meta</span><strong id="rentFaltanteVal">$0</strong><small id="rentUtilEspSub">Util. Esp: $0</small></div>
+                        </div>
+                    </article>
 
-                <article class="m-card">
-                    <div class="card-head">
-                        <div>
-                            <h2 class="card-title">Refacciones en Vivo</h2>
-                            <p class="card-sub">Mostrador, Taller, Compras y Obsoletos</p>
-                        </div>
-                        <span class="status-pill" id="refLiveAlcPill">0%</span>
-                    </div>
-                    <div class="metric-row-2">
-                        <div class="metric-box">
-                            <span class="metric-box-lbl">Venta Mostrador</span>
-                            <strong id="refVenMost">$0</strong>
-                            <small id="refObjMost">Obj: $0 · Util: $0</small>
-                        </div>
-                        <div class="metric-box">
-                            <span class="metric-box-lbl">Venta Taller</span>
-                            <strong id="refVenTall">$0</strong>
-                            <small id="refObjTall">Obj: $0 · Util: $0</small>
-                        </div>
-                    </div>
-                    <div class="metric-row-2" style="margin-top:8px;">
-                        <div class="metric-box">
-                            <span class="metric-box-lbl">Compras Totales</span>
-                            <strong id="refComprasTot">$0</strong>
-                            <small id="refComprasObj">Obj: $0 (0%)</small>
-                        </div>
-                        <div class="metric-box">
-                            <span class="metric-box-lbl">Obsoletos G3 / G4</span>
-                            <strong id="refObsMonto">$0</strong>
-                            <small id="refObsSku">G3: 0 · G4: 0 SKUs</small>
-                        </div>
-                    </div>
-                </article>
+                    <article class="m-card">
+                        <div class="card-head"><h2 class="card-title">Curva Diaria del Mes vs Ritmo Ideal</h2></div>
+                        <div class="chart-box"><canvas id="chartRentCurva"></canvas></div>
+                    </article>
 
-                <article class="m-card">
-                    <div class="card-head">
-                        <div>
-                            <h2 class="card-title">Avance de Asesores</h2>
-                            <p class="card-sub" id="asesoresSub">Objetivos vs Ventas del mes</p>
+                    <article class="m-card">
+                        <div class="card-head"><h2 class="card-title">Venta vs Objetivo por División</h2></div>
+                        <div class="chart-box-tall"><canvas id="chartRentabilidad"></canvas></div>
+                        <div class="division-list" id="rentDivisionList"></div>
+                    </article>
+                </div>
+
+                <!-- 2B. REFACCIONES (MANUAL EXCLUSIVO + ALMACÉN + SEMANAL MES + ACCESORIOS) -->
+                <div id="sub-fin-refacciones" class="sub-view">
+                    <article class="m-card">
+                        <div class="card-head">
+                            <div>
+                                <h2 class="card-title">🔒 Compras y Ventas (Manual)</h2>
+                                <p class="card-sub" id="mRefManualSub">Control exclusivo tuyo · sincroniza con escritorio</p>
+                            </div>
+                            <span class="status-pill" id="refLiveAlcPill">0%</span>
                         </div>
+
+                        <div class="metric-row-2" style="margin-bottom:10px;">
+                            <div class="metric-box"><span class="metric-box-lbl">Ventas Totales</span><strong id="refVenTotMob">$0</strong><small id="refUtTotMob">Util: $0</small></div>
+                            <div class="metric-box"><span class="metric-box-lbl">Compras Totales</span><strong id="refComprasTot">$0</strong><small id="refComprasObj">Obj: $0 (0%)</small></div>
+                        </div>
+
+                        <div class="section-mini-title">Ventas Refacciones ($)</div>
+                        <div class="manual-edit-grid">
+                            <div class="me-row me-head"><span>Concepto</span><span>Mostrador</span><span>Taller</span></div>
+                            <div class="me-row">
+                                <strong>Objetivo</strong>
+                                <input type="number" step="0.01" class="m-num-inp" id="m-obj-mostrador" data-mref="ventas.mostrador.obj" value="0">
+                                <input type="number" step="0.01" class="m-num-inp" id="m-obj-taller" data-mref="ventas.taller.obj" value="0">
+                            </div>
+                            <div class="me-row">
+                                <strong>Venta</strong>
+                                <input type="number" step="0.01" class="m-num-inp" id="m-ven-mostrador" data-mref="ventas.mostrador.venta" value="0">
+                                <input type="number" step="0.01" class="m-num-inp" id="m-ven-taller" data-mref="ventas.taller.venta" value="0">
+                            </div>
+                            <div class="me-row">
+                                <strong>Costo</strong>
+                                <input type="number" step="0.01" class="m-num-inp" id="m-cos-mostrador" data-mref="ventas.mostrador.costo" value="0">
+                                <input type="number" step="0.01" class="m-num-inp" id="m-cos-taller" data-mref="ventas.taller.costo" value="0">
+                            </div>
+                            <div class="me-row me-foot">
+                                <strong>Utilidad</strong>
+                                <span id="m-ut-most" class="txt-ok">$0</span>
+                                <span id="m-ut-tall" class="txt-ok">$0</span>
+                            </div>
+                        </div>
+
+                        <div class="section-mini-title" style="margin-top:12px;">Compras vs Objetivo por Línea ($)</div>
+                        <div class="manual-edit-grid" id="mRefComprasGrid"></div>
+
+                        <div class="ref-manual-actions">
+                            <button type="button" id="btnMobImportarResp" class="btn-soft-sm">↻ Copiar respaldo</button>
+                            <button type="button" id="btnMobGuardarRef" class="btn-dark-sm">💾 Guardar Cambios</button>
+                        </div>
+
+                        <div class="metric-row-2" style="margin-top:10px;">
+                            <div class="metric-box"><span class="metric-box-lbl">G3 Preobsoleto</span><strong id="mG3Monto">$0</strong><small id="mG3Sku">0 SKUs</small></div>
+                            <div class="metric-box"><span class="metric-box-lbl">G4 Obsoleto</span><strong id="mG4Monto" class="txt-err">$0</strong><small id="mG4Sku">0 SKUs</small></div>
+                        </div>
+                    </article>
+
+                    <!-- Comparativa Semanal del Mes (Cotizaciones) -->
+                    <article class="m-card">
+                        <div class="card-head">
+                            <div>
+                                <h2 class="card-title" id="mRefSemTitulo">📅 Cotizaciones por Semana del Mes</h2>
+                                <p class="card-sub" id="mRefSemSub">Toca "Actualizar" para sincronizar Almacén</p>
+                            </div>
+                            <button type="button" id="btnMobSyncAlmacen" class="btn-soft-sm">↻ Sync</button>
+                        </div>
+                        <div class="chart-box"><canvas id="chartMobRefSemanal"></canvas></div>
+                        <div class="division-list" id="mRefSemanalList" style="margin-top:8px;"></div>
+                    </article>
+
+                    <!-- Almacén, Ubicaciones, ABC, Fill Rate, Top y Demanda Insatisfecha -->
+                    <article class="m-card">
+                        <div class="card-head">
+                            <div>
+                                <h2 class="card-title">Almacén, Ubicaciones y Cotizaciones</h2>
+                                <p class="card-sub" id="mAlmSyncSub">Sincronizando refacciones-hyundai…</p>
+                            </div>
+                            <span class="status-pill" id="mAlmCobPill">0%</span>
+                        </div>
+                        <div class="progress-track" style="margin-bottom:10px;"><div class="progress-fill" id="mAlmCobBar" style="width:0%"></div></div>
+                        <div class="metric-row-2">
+                            <div class="metric-box"><span class="metric-box-lbl">Con / Sin Ubicación</span><strong id="mAlmUbiRes">0 / 0</strong><small id="mAlmSinStockSub" class="txt-err">Sin ubi c/stock: 0</small></div>
+                            <div class="metric-box"><span class="metric-box-lbl">Valor Inv. (Costo)</span><strong id="mAlmValCosto">$0</strong><small id="mAlmValLista">Lista: $0</small></div>
+                            <div class="metric-box"><span class="metric-box-lbl">Cotizaciones / Fill Rate</span><strong id="mAlmCotMes">0 · 0%</strong><small id="mAlmCotSub">Hoy: 0 · Ticket: $0</small></div>
+                            <div class="metric-box"><span class="metric-box-lbl">SKUs / ABC / Sobr.</span><strong id="mAlmSkus">0 SKUs</strong><small id="mAlmAbc">A:0 · B:0 · C:0</small></div>
+                        </div>
+
+                        <div class="section-mini-title" style="margin-top:12px;">🏆 Top Refacciones Cotizadas</div>
+                        <div class="division-list" id="mAlmTopList"></div>
+
+                        <div class="section-mini-title" style="margin-top:12px; color:var(--err);">🚨 Demanda Insatisfecha (Sin Stock / BO)</div>
+                        <div class="division-list" id="mAlmLostList"></div>
+                    </article>
+
+                    <!-- Venta de Accesorios -->
+                    <article class="m-card">
+                        <div class="card-head"><h2 class="card-title">Venta de Accesorios</h2></div>
+                        <div class="division-list" id="mAccesoriosList">
+                            <div class="empty-state">Sin ventas de accesorios en este mes.</div>
+                        </div>
+                    </article>
+                </div>
+
+                <!-- 2C. ASESORES Y COMISIONES -->
+                <div id="sub-fin-asesores" class="sub-view">
+                    <article class="m-card">
+                        <div class="card-head">
+                            <div>
+                                <h2 class="card-title">Ventas vs Objetivo (Asesores)</h2>
+                                <p class="card-sub" id="asesoresSub">Objetivos y alcance mensual</p>
+                            </div>
+                        </div>
+                        <div class="division-list" id="asesoresList"></div>
+                    </article>
+
+                    <article class="m-card">
+                        <div class="card-head"><h2 class="card-title">Desglose de Comisiones</h2></div>
+                        <div class="division-list" id="asesoresComisionesList"></div>
+                    </article>
+
+                    <article class="m-card">
+                        <div class="card-head"><h2 class="card-title">KPIs de Refacciones (Asesores)</h2></div>
+                        <div class="division-list" id="asesoresKpiRefList"></div>
+                    </article>
+
+                    <article class="m-card">
+                        <div class="card-head">
+                            <div>
+                                <h2 class="card-title">Servicios por Kilometraje (10k–100k+)</h2>
+                                <p class="card-sub" id="asesoresServSub">Total: 0 servicios</p>
+                            </div>
+                        </div>
+                        <div class="chart-box-sm"><canvas id="chartMobAseServicios"></canvas></div>
+                        <div class="division-list" id="asesoresRecepcionList" style="margin-top:10px;"></div>
+                    </article>
+                </div>
+
+                <!-- 2D. VENTAS PERDIDAS -->
+                <div id="sub-fin-vp" class="sub-view">
+                    <div class="chip-scroll" id="vpMobFiltro">
+                        <button type="button" class="chip activa" data-vpf="ALL">Todas</button>
+                        <button type="button" class="chip" data-vpf="SIN_CONTACTO">Sin Contacto</button>
+                        <button type="button" class="chip" data-vpf="SIN_STOCK">Falta Stock</button>
+                        <button type="button" class="chip" data-vpf="RECUPERADA">Recuperadas</button>
                     </div>
-                    <div class="division-list" id="asesoresList">
-                        <div class="empty-state">Sin datos de asesores en este mes.</div>
+
+                    <div class="kpi-grid-2">
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">ÓRDENES VP</span><div class="kpi-tile-val" id="mVpOrdenes">0</div><div class="kpi-tile-sub" id="mVpIncSub">0% incid. · 0 pz</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">RECUPERACIÓN</span><div class="kpi-tile-val txt-ok" id="mVpRecup">0%</div><div class="kpi-tile-sub" id="mVpRecupSub">0 recup. · 0 seg.</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">SIN CONTACTO</span><div class="kpi-tile-val txt-err" id="mVpSinCont">0</div><div class="kpi-tile-sub" id="mVpRezagSub">0 rezagadas (+3d)</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">FALTA STOCK</span><div class="kpi-tile-val txt-err" id="mVpSinStock">0%</div><div class="kpi-tile-sub" id="mVpSinStockSub">0 de 0 piezas</div></div>
                     </div>
-                </article>
+
+                    <article class="m-card">
+                        <div class="card-head"><h2 class="card-title">Por Asesor · Ventas Perdidas</h2></div>
+                        <div class="division-list" id="mVpAsesoresList"></div>
+                    </article>
+
+                    <article class="m-card">
+                        <div class="card-head"><h2 class="card-title">Motivos de Rechazo y Modelos Top</h2></div>
+                        <div class="division-list" id="mVpMotivosList"></div>
+                        <div class="section-mini-title" style="margin-top:10px;">Modelos con Más Rechazos</div>
+                        <div class="division-list" id="mVpModelosList"></div>
+                    </article>
+
+                    <div class="section-head">
+                        <h2>Detalle de Órdenes VP (Toca para bitácora)</h2>
+                        <span class="count-pill" id="mVpDetalleCnt">0</span>
+                    </div>
+                    <div class="card-list" id="mVpDetalleList"></div>
+                </div>
             </section>
 
-            <!-- ==================== VISTA 3: CITAS ==================== -->
+            <!-- ==================== 3. CITAS (3 SUB-VISTAS) ==================== -->
             <section id="view-citas" class="m-view">
-                <!-- Filtros rápidos -->
-                <div class="chip-scroll" id="citasFiltroTipo">
-                    <button type="button" class="chip activa" data-tipo="todos">Todas</button>
-                    <button type="button" class="chip" data-tipo="mantenimiento">Solo Mant.</button>
-                    <button type="button" class="chip" data-tipo="diagrep">Diag. y Rep.</button>
+
+                <!-- 3A. CITAS Y RETENCIÓN -->
+                <div id="sub-cit-citas" class="sub-view activa">
+                    <div class="chip-scroll" id="citasFiltroTipo">
+                        <button type="button" class="chip activa" data-tipo="todos">Todas</button>
+                        <button type="button" class="chip" data-tipo="mantenimiento">Solo Mant.</button>
+                        <button type="button" class="chip" data-tipo="diagrep">Diag. y Rep.</button>
+                    </div>
+
+                    <div class="kpi-grid-2">
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">TOTAL CITAS</span><div class="kpi-tile-val" id="citasTotVal">0</div><div class="kpi-tile-sub" id="citasRecSub">Recibidas: 0 (0%)</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">NO SHOW</span><div class="kpi-tile-val txt-err" id="citasNsVal">0%</div><div class="kpi-tile-sub" id="citasNsSub">0 · Reag: 0 · Perd: 0</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">MANT. REC / FACT</span><div class="kpi-tile-val" id="citasMantVal">0 / 0</div><div class="kpi-tile-sub" id="citasSinCitaSub">Sin cita: 0</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">CAPACIDAD / ÓRD.</span><div class="kpi-tile-val" id="citasCapVal">0</div><div class="kpi-tile-sub" id="citasCapSub">Obj/día: 0 · 0 hrs</div></div>
+                    </div>
+
+                    <article class="m-card">
+                        <div class="card-head">
+                            <div><h2 class="card-title">Control Diario (hasta hoy)</h2><p class="card-sub">Citas agendadas y % No Show</p></div>
+                            <span class="status-pill" id="citasDiagRepBadge">D:0 · R:0</span>
+                        </div>
+                        <div class="chart-box"><canvas id="chartCitasDiarias"></canvas></div>
+                    </article>
+
+                    <article class="m-card">
+                        <div class="card-head"><div><h2 class="card-title">No Show Promedio por Día</h2><p class="card-sub">% de citas que no asistieron cada día</p></div></div>
+                        <div class="weekday-grid" id="citasWeekdayGrid"></div>
+                    </article>
+
+                    <article class="m-card">
+                        <div class="card-head"><div><h2 class="card-title">Motivos de No Show</h2><p class="card-sub" id="citasMotivosSub">Reagendadas vs Perdidas</p></div></div>
+                        <div id="citasMotivosList" class="division-list"></div>
+                    </article>
+
+                    <div class="section-head"><h2>🛠️ Rep. / Diag. en Taller</h2><span class="count-pill" id="citasSleepDrCount">0</span></div>
+                    <div class="card-list" id="citasSleepDrList"></div>
+
+                    <div class="section-head"><h2>🔧 Mantenimientos en Taller</h2><span class="count-pill" id="citasSleepMantCount">0</span></div>
+                    <div class="card-list" id="citasSleepMantList"></div>
                 </div>
 
-                <div class="kpi-grid-2">
-                    <div class="kpi-tile static">
-                        <span class="kpi-tile-lbl">TOTAL CITAS</span>
-                        <div class="kpi-tile-val" id="citasTotVal">0</div>
-                        <div class="kpi-tile-sub" id="citasRecSub">Recibidas: 0 (0%)</div>
+                <!-- 3B. PREPIKING EN VIVO -->
+                <div id="sub-cit-prepiking" class="sub-view">
+                    <div class="chip-scroll" id="prepMobFiltro">
+                        <button type="button" class="chip activa" data-prepf="hoy">Hoy</button>
+                        <button type="button" class="chip" data-prepf="manana">Próximo día</button>
+                        <button type="button" class="chip" data-prepf="mes">Mes</button>
+                        <button type="button" class="chip" data-prepf="noshow">No Show</button>
                     </div>
-                    <div class="kpi-tile static">
-                        <span class="kpi-tile-lbl">NO SHOW</span>
-                        <div class="kpi-tile-val txt-err" id="citasNsVal">0%</div>
-                        <div class="kpi-tile-sub" id="citasNsSub">0 · Reag: 0 · Perd: 0</div>
+                    <input type="search" id="prepMobBuscar" class="m-search-inp" placeholder="Buscar cliente, placas, folio o asesor…">
+                    <div class="metric-row-3" style="margin-bottom:10px;">
+                        <div class="metric-mini"><span>Total</span><strong id="mPrepTot">0</strong></div>
+                        <div class="metric-mini"><span>Asistieron</span><strong id="mPrepAsis" class="txt-ok">0</strong></div>
+                        <div class="metric-mini"><span>No Show</span><strong id="mPrepNs" class="txt-err">0</strong></div>
                     </div>
-                    <div class="kpi-tile static">
-                        <span class="kpi-tile-lbl">MANT. RECIBIDOS</span>
-                        <div class="kpi-tile-val" id="citasMantVal">0</div>
-                        <div class="kpi-tile-sub" id="citasSinCitaSub">Sin cita: 0</div>
-                    </div>
-                    <div class="kpi-tile static">
-                        <span class="kpi-tile-lbl">DIAG. / REP.</span>
-                        <div class="kpi-tile-val" id="citasDiagRepVal">0</div>
-                        <div class="kpi-tile-sub" id="citasDiagRepSub">Diag: 0 · Rep: 0</div>
-                    </div>
+                    <div class="card-list" id="mPrepLista"></div>
                 </div>
 
-                <article class="m-card">
-                    <div class="card-head">
-                        <div>
-                            <h2 class="card-title">Tendencia Diaria (hasta hoy)</h2>
-                            <p class="card-sub">Citas agendadas por día y % No Show</p>
+                <!-- 3C. AUDITORÍA CITAS -->
+                <div id="sub-cit-auditoria" class="sub-view">
+                    <div class="m-card" style="padding:10px 12px;">
+                        <div style="display:flex; gap:8px; align-items:center;">
+                            <input type="date" id="mAudFecha" class="m-select" style="flex:1; height:36px;">
+                            <button type="button" id="btnMobAudHoy" class="btn-soft-sm">Hoy</button>
+                            <button type="button" id="btnMobAudReload" class="btn-dark-sm">↻</button>
                         </div>
                     </div>
-                    <div class="chart-box">
-                        <canvas id="chartCitasDiarias"></canvas>
-                    </div>
-                </article>
 
-                <article class="m-card">
-                    <div class="card-head">
-                        <div>
-                            <h2 class="card-title">No Show Promedio por Día</h2>
-                            <p class="card-sub">% de citas que no asistieron cada día de la semana</p>
-                        </div>
+                    <div class="kpi-grid-2">
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">META HOY</span><div class="kpi-tile-val" id="mAudMeta">0 / 0</div><div class="kpi-tile-sub" id="mAudMetaPct">Sin meta</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">GESTIONES</span><div class="kpi-tile-val" id="mAudGest">0</div><div class="kpi-tile-sub" id="mAudJornada">--:-- a --:--</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">CITAS AGEND.</span><div class="kpi-tile-val txt-ok" id="mAudCitas">0</div><div class="kpi-tile-sub" id="mAudSegPerd">Seg:0 · Perd:0</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">BANDERAS ROJAS</span><div class="kpi-tile-val txt-err" id="mAudAlertas">0</div><div class="kpi-tile-sub" id="mAudHueco">Hueco máx: --</div></div>
                     </div>
-                    <div class="weekday-grid" id="citasWeekdayGrid"></div>
-                </article>
 
-                <article class="m-card">
-                    <div class="card-head">
-                        <div>
-                            <h2 class="card-title">Motivos de No Show</h2>
-                            <p class="card-sub" id="citasMotivosSub">Reagendadas vs Perdidas</p>
-                        </div>
-                    </div>
-                    <div id="citasMotivosList" class="division-list">
-                        <div class="empty-state">Sin No Shows en el periodo.</div>
-                    </div>
-                </article>
+                    <article class="m-card">
+                        <div class="card-head"><h2 class="card-title">Alertas Detectadas del Día</h2></div>
+                        <div class="division-list" id="mAudAlertasList"></div>
+                    </article>
 
-                <div class="section-head">
-                    <h2>Sleeping Over (Sin Entregar)</h2>
-                    <span class="count-pill" id="citasSleepingCount">0</span>
+                    <article class="m-card">
+                        <div class="card-head"><h2 class="card-title">Historial Mensual (Toca un día)</h2></div>
+                        <div class="division-list" id="mAudHistList"></div>
+                    </article>
                 </div>
-                <div class="card-list" id="citasSleepingList"></div>
             </section>
 
-            <!-- ==================== VISTA 4: TALLER ==================== -->
+            <!-- ==================== 4. TALLER (4 SUB-VISTAS) ==================== -->
             <section id="view-taller" class="m-view">
-                <div class="kpi-grid-2">
-                    <div class="kpi-tile static">
-                        <span class="kpi-tile-lbl">EN BAHÍA HOY</span>
-                        <div class="kpi-tile-val txt-info" id="tallerEnBahia">0</div>
-                        <div class="kpi-tile-sub" id="tallerAdicSub">Adicionales activos: 0</div>
+
+                <!-- 4A. EN VIVO -->
+                <div id="sub-tal-vivo" class="sub-view activa">
+                    <div class="kpi-grid-2">
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">EN BAHÍA HOY</span><div class="kpi-tile-val txt-info" id="tallerEnBahia">0</div><div class="kpi-tile-sub" id="tallerAdicSub">Adicionales: 0 · Pausados: 0</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">EN ESPERA</span><div class="kpi-tile-val txt-warn" id="tallerEspera">0</div><div class="kpi-tile-sub" id="tallerFinHoySub">Finalizados hoy: 0</div></div>
                     </div>
-                    <div class="kpi-tile static">
-                        <span class="kpi-tile-lbl">EN ESPERA</span>
-                        <div class="kpi-tile-val txt-warn" id="tallerEspera">0</div>
-                        <div class="kpi-tile-sub" id="tallerFinHoySub">Finalizados hoy: 0</div>
-                    </div>
+                    <div class="section-head"><h2>Unidades Activas en Taller</h2><span class="count-pill" id="tallerActivosCount">0</span></div>
+                    <div class="card-list" id="tallerActivosList"></div>
                 </div>
 
-                <div class="section-head">
-                    <h2>Unidades Activas en Taller</h2>
-                    <span class="count-pill" id="tallerActivosCount">0</span>
-                </div>
-                <div class="card-list" id="tallerActivosList">
-                    <div class="empty-state">Sin trabajos activos en este momento.</div>
-                </div>
-
-                <article class="m-card">
-                    <div class="card-head">
-                        <div>
-                            <h2 class="card-title">Órdenes al Día (Abiertas)</h2>
-                            <p class="card-sub" id="ordenesSyncSub">Esperando datos en vivo…</p>
+                <!-- 4B. ÓRDENES AL DÍA -->
+                <div id="sub-tal-ordenes" class="sub-view">
+                    <article class="m-card">
+                        <div class="card-head">
+                            <div><h2 class="card-title">Órdenes al Día (Abiertas)</h2><p class="card-sub" id="ordenesSyncSub">Esperando datos…</p></div>
+                            <strong id="ordenesTotalDinero" style="font-size:0.95rem;">$0</strong>
                         </div>
-                        <strong id="ordenesTotalDinero" style="font-size:0.9rem;">$0</strong>
-                    </div>
-                    <div class="semaforo-row" id="ordenesSemaforoRow">
-                        <div class="sem-pill ok"><span>&lt;15d</span><strong id="ordOk">0</strong></div>
-                        <div class="sem-pill warn"><span>15-29d</span><strong id="ordWarn">0</strong></div>
-                        <div class="sem-pill err"><span>≥30d</span><strong id="ordErr">0</strong></div>
-                        <div class="sem-pill info"><span>BO</span><strong id="ordBo">0</strong></div>
-                    </div>
-                    <div class="division-list" id="ordenesDeptoList" style="margin-top:10px;"></div>
-                </article>
-
-                <article class="m-card">
-                    <div class="card-head">
-                        <div>
-                            <h2 class="card-title">Productividad Técnicos</h2>
-                            <p class="card-sub" id="tecMesSub">Trabajos terminados del mes</p>
+                        <div class="semaforo-row">
+                            <div class="sem-pill ok"><span>&lt;15d</span><strong id="ordOk">0</strong></div>
+                            <div class="sem-pill warn"><span>15-29d</span><strong id="ordWarn">0</strong></div>
+                            <div class="sem-pill err"><span>≥30d</span><strong id="ordErr">0</strong></div>
+                            <div class="sem-pill info"><span>BO</span><strong id="ordBo">0</strong></div>
                         </div>
-                        <span class="status-pill" id="tecTotalPill">0 trab.</span>
+                        <div class="division-list" id="ordenesDeptoList" style="margin-top:10px;"></div>
+                    </article>
+                </div>
+
+                <!-- 4C. PRODUCTIVIDAD Y DESTAJO -->
+                <div id="sub-tal-destajo" class="sub-view">
+                    <div class="chip-scroll" id="tallerCorteFiltro">
+                        <button type="button" class="chip activa" data-corte="mes">Mes completo</button>
+                        <button type="button" class="chip" data-corte="actual">Corte actual (Vie–Jue)</button>
+                        <button type="button" class="chip" data-corte="anterior">Corte anterior</button>
                     </div>
-                    <div class="division-list" id="tecnicosList">
-                        <div class="empty-state">Sin registros de técnicos este mes.</div>
+
+                    <div class="kpi-grid-2">
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">TRABAJOS</span><div class="kpi-tile-val" id="mTalTotTrab">0</div><div class="kpi-tile-sub" id="mTalMixSub">M:0 · R:0 · D:0</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">DESTAJO EST.</span><div class="kpi-tile-val txt-ok" id="mTalDestajoTot">$0</div><div class="kpi-tile-sub" id="mTalDestajoSub">0 mant. facturados</div></div>
                     </div>
-                </article>
+
+                    <article class="m-card">
+                        <div class="card-head"><div><h2 class="card-title">Productividad y Destajo por Técnico</h2><p class="card-sub" id="mTalCorteSub">Rango mensual</p></div></div>
+                        <div class="division-list" id="tecnicosList"></div>
+                    </article>
+
+                    <input type="search" id="mTalBuscar" class="m-search-inp" placeholder="Buscar trabajo por placa, folio, técnico o comentario…">
+                    <div class="card-list" id="mTalDetalleList"></div>
+                </div>
+
+                <!-- 4D. ANÁLISIS DE TIEMPOS -->
+                <div id="sub-tal-tiempos" class="sub-view">
+                    <div class="chip-scroll" id="tallerTiemposModo">
+                        <button type="button" class="chip activa" data-tm="tecnico">Por Técnico</button>
+                        <button type="button" class="chip" data-tm="servicio">Por Servicio (10k–100k+)</button>
+                        <button type="button" class="chip" data-tm="modelo">Por Modelo</button>
+                    </div>
+                    <article class="m-card">
+                        <div class="card-head"><div><h2 class="card-title" id="mTalTiemposTitulo">Tiempos Promedio por Técnico</h2><p class="card-sub">Basado en el corte activo</p></div></div>
+                        <div class="division-list" id="mTalTiemposList"></div>
+                    </article>
+                </div>
             </section>
 
-            <!-- ==================== VISTA 5: ALERTAS Y LEPA ==================== -->
-            <section id="view-alertas" class="m-view">
-                <div class="lepa-hero">
-                    <div class="lepa-hero-avatar" id="lepaViewAvatar"></div>
-                    <div>
-                        <h2 class="lepa-hero-title">Centro de Alertas LEPA</h2>
-                        <p class="lepa-hero-sub" id="lepaViewSub">Todo al corriente</p>
+            <!-- ==================== 5. CALIDAD (PSFU + LEPA + ADICIONALES) ==================== -->
+            <section id="view-calidad" class="m-view">
+
+                <!-- 5A. PSFU -->
+                <div id="sub-cal-psfu" class="sub-view activa">
+                    <div class="chip-scroll" id="psfuCorteFiltro">
+                        <button type="button" class="chip activa" data-pcorte="Q1">1 al 15</button>
+                        <button type="button" class="chip" data-pcorte="Q2">16 al 31</button>
+                        <button type="button" class="chip" data-pcorte="MES">Mes completo</button>
                     </div>
+
+                    <div class="kpi-grid-2">
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">AVANCE CORTE</span><div class="kpi-tile-val" id="mPsfuAvance">0 / 0</div><div class="kpi-tile-sub" id="mPsfuAvancePct">0% contactados</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">PUNTUALIDAD (2D)</span><div class="kpi-tile-val txt-ok" id="mPsfuPunt">100%</div><div class="kpi-tile-sub" id="mPsfuPuntSub">Tol:0 · Rezag:0</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">NPS PROMEDIO</span><div class="kpi-tile-val" id="mPsfuNps">—</div><div class="kpi-tile-sub" id="mPsfuCalSub">Molestos:0 · Malo:0</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">OMISIONES ASESOR</span><div class="kpi-tile-val txt-err" id="mPsfuOmis">0</div><div class="kpi-tile-sub" id="mPsfuOmisSub">No entregó:0 · Datos:0</div></div>
+                    </div>
+
+                    <article class="m-card">
+                        <div class="card-head"><h2 class="card-title">Comparativa por Asesor · PSFU</h2></div>
+                        <div class="division-list" id="mPsfuAsesoresList"></div>
+                    </article>
+
+                    <div class="section-head"><h2>🚨 Alertas de Omisiones Asesores</h2><span class="count-pill" id="mPsfuOmisCnt">0</span></div>
+                    <div class="card-list" id="mPsfuOmisList"></div>
+
+                    <div class="section-head"><h2>Seguimiento Reciente PSFU</h2><span class="count-pill" id="mPsfuDetCnt">0</span></div>
+                    <div class="card-list" id="mPsfuDetList"></div>
                 </div>
 
-                <div class="chip-scroll" id="alertasFiltro">
-                    <button type="button" class="chip activa" data-tab="pendientes">Pendientes (<span id="cntPend">0</span>)</button>
-                    <button type="button" class="chip" data-tab="historial">Historial LEPA</button>
-                    <button type="button" class="chip" data-tab="vp">Ventas Perdidas (<span id="cntVp">0</span>)</button>
-                    <button type="button" class="chip" data-tab="adicionales">Adicionales (<span id="cntAdic">0</span>)</button>
+                <!-- 5B. ALERTAS LEPA -->
+                <div id="sub-cal-lepa" class="sub-view">
+                    <div class="lepa-hero">
+                        <div class="lepa-hero-avatar" id="lepaViewAvatar"></div>
+                        <div>
+                            <h2 class="lepa-hero-title">Centro de Alertas LEPA</h2>
+                            <p class="lepa-hero-sub" id="lepaViewSub">Todo al corriente</p>
+                        </div>
+                    </div>
+                    <div class="chip-scroll" id="alertasFiltro">
+                        <button type="button" class="chip activa" data-tab="pendientes">Pendientes (<span id="cntPend">0</span>)</button>
+                        <button type="button" class="chip" data-tab="historial">Historial LEPA</button>
+                    </div>
+                    <div class="card-list" id="alertasLista"></div>
                 </div>
 
-                <div class="card-list" id="alertasLista">
-                    <div class="empty-state">Cargando alertas…</div>
+                <!-- 5C. ADICIONALES VENDIDOS -->
+                <div id="sub-cal-adicionales" class="sub-view">
+                    <article class="m-card">
+                        <div class="card-head">
+                            <div><h2 class="card-title">⚡ Adicionales Vendidos del Mes</h2><p class="card-sub" id="mAdicSub">Ventas adicionales registradas por asesores</p></div>
+                            <strong id="mAdicTotal" class="txt-ok">$0</strong>
+                        </div>
+                    </article>
+                    <div class="card-list" id="mAdicLista"></div>
                 </div>
             </section>
 
         </main>
 
-        <!-- BARRA DE NAVEGACIÓN INFERIOR -->
+        <!-- BARRA DE NAVEGACIÓN INFERIOR (5 PESTAÑAS) -->
         <nav class="bottom-nav" aria-label="Navegación principal">
             <button type="button" class="nav-item activa" data-view="inicio">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 0 0 1 1h3m10-11l2 2m-2-2v10a1 1 0 0 1-1 1h-3m-6 0a1 1 0 0 0 1-1v-4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1m-6 0h6"/></svg>
                 <span>Inicio</span>
             </button>
-            <button type="button" class="nav-item" data-view="rentabilidad">
+            <button type="button" class="nav-item" data-view="finanzas">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                <span>Rentab.</span>
+                <span>Finanzas</span>
             </button>
             <button type="button" class="nav-item" data-view="citas">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -440,12 +640,12 @@
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
                 <span>Taller</span>
             </button>
-            <button type="button" class="nav-item" data-view="alertas">
+            <button type="button" class="nav-item" data-view="calidad">
                 <span class="nav-icon-wrap">
                     <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                     <span class="nav-badge oculto" id="navAlertBadge">0</span>
                 </span>
-                <span>Alertas</span>
+                <span>Calidad</span>
             </button>
         </nav>
     </div>
@@ -470,5 +670,7 @@
     <div id="mToast" class="m-toast" role="status" aria-live="polite"></div>
 
     <script src="./app.js" defer></script>
+    <script src="./mod_operativo.js" defer></script>
+    <script src="./mod_taller_calidad.js" defer></script>
 </body>
 </html>

@@ -1,9 +1,11 @@
-const CACHE_NAME = 'kpi-hyundai-movil-v1';
+const CACHE_NAME = 'kpi-hyundai-movil-v2';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
+  './mod_operativo.js',
+  './mod_taller_calidad.js',
   './manifest.json',
   './icon.svg'
 ];
@@ -27,11 +29,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-
-  // Nunca cachear Firebase / APIs externas; dejar pasar directo a red
   if (url.origin !== self.location.origin) return;
 
-  // Network-first para recibir siempre la versión más reciente al abrir la app
   event.respondWith(
     fetch(event.request)
       .then((response) => {

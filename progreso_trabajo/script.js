@@ -808,6 +808,7 @@ function renderizarTaller() {
         if (gestion || state.userRole === tech) {
             bahiasList.push(item);
             if (estado === "confirmado") countTrabajando++;
+            else if (estado === "pausado") countTrabajando++;
             else countAsignados++;
         }
     }
@@ -820,9 +821,10 @@ function renderizarTaller() {
     });
 
     bahiasList.sort((a, b) => {
-        const aConf = a.cita.estado_taller === "confirmado" ? 1 : 0;
-        const bConf = b.cita.estado_taller === "confirmado" ? 1 : 0;
-        if (aConf !== bConf) return aConf - bConf;
+        const peso = (e) => (e === "pausado" ? 2 : (e === "confirmado" ? 1 : 0));
+        const pa = peso(a.cita.estado_taller);
+        const pb = peso(b.cita.estado_taller);
+        if (pa !== pb) return pa - pb;
         return (b.cita.ts_asignacion || 0) - (a.cita.ts_asignacion || 0);
     });
 
@@ -937,7 +939,9 @@ function renderizarEspera(lista) {
 
 function renderizarBahias(lista) {
     const filtrada = lista.filter(({ cita }) => {
-        const estado = cita.estado_taller === "confirmado" ? "confirmado" : "asignado";
+        const estado = cita.estado_taller === "pausado"
+            ? "pausado"
+            : (cita.estado_taller === "confirmado" ? "confirmado" : "asignado");
         if (state.filtroBahiaEstado !== "todos" && estado !== state.filtroBahiaEstado) return false;
         if (state.filtroBahiaTecnico && String(cita.tecnico || "").trim().toLowerCase() !== state.filtroBahiaTecnico) return false;
         return true;
@@ -961,6 +965,7 @@ function renderizarBahias(lista) {
     const gestion = puedeGestionar();
 
     grid.innerHTML = filtrada.map(({ key, cita }) => {
+        const isPausado = cita.estado_taller === "pausado";
         const isConfirmado = cita.estado_taller === "confirmado";
         const esAdic = Boolean(cita.es_adicional);
         const techId = String(cita.tecnico || "").trim().toLowerCase();
@@ -975,20 +980,30 @@ function renderizarBahias(lista) {
         const categoria = escapeHtml(cita.categoria || "Sin categoría");
         const notas = escapeHtml(cita.lineas_extra || "");
         const adicionales = extraerAdicionales(cita);
-        const tiempoRef = isConfirmado
-            ? `Inicio: ${escapeHtml(cita.hora_confirmacion || cita.hora_asignacion || "-")}`
-            : `Asig: ${escapeHtml(cita.hora_asignacion || "-")}`;
+        const minsAcum = Math.round(Number(cita.tiempo_trabajado_ms || 0) / 60000);
+        const acumTxt = minsAcum > 0 ? ` · Neto: ${minsAcum}m` : "";
+        const tiempoRef = isPausado
+            ? `Pausado ${escapeHtml(cita.pausa_hora || "")}${acumTxt}`
+            : (isConfirmado
+                ? `Inicio: ${escapeHtml(cita.hora_confirmacion || cita.hora_asignacion || "-")}${acumTxt}`
+                : `Asig: ${escapeHtml(cita.hora_asignacion || "-")}`);
 
         let accionesHTML = "";
         if (esMiUnidad) {
-            if (!isConfirmado) {
+            if (!isConfirmado && !isPausado) {
                 accionesHTML += `
                     <button type="button" class="btn-card ok" data-action="confirmar" data-key="${escapeHtml(key)}">Aceptar</button>
                     <button type="button" class="btn-card danger" data-action="rechazar" data-key="${escapeHtml(key)}">Devolver</button>
                 `;
+            } else if (isPausado) {
+                accionesHTML += `
+                    <button type="button" class="btn-card primary" data-action="reanudar" data-key="${escapeHtml(key)}">▶ Reanudar</button>
+                    <button type="button" class="btn-card ok" data-action="terminar" data-key="${escapeHtml(key)}">✓ Terminar</button>
+                `;
             } else {
                 accionesHTML += `
-                    <button type="button" class="btn-card ok" data-action="terminar" data-key="${escapeHtml(key)}">Terminar Trabajo</button>
+                    <button type="button" class="btn-card warn" data-action="pausar" data-key="${escapeHtml(key)}">⏸ Pausar</button>
+                    <button type="button" class="btn-card ok" data-action="terminar" data-key="${escapeHtml(key)}">✓ Terminar</button>
                 `;
             }
             accionesHTML += `
@@ -996,6 +1011,11 @@ function renderizarBahias(lista) {
             `;
         }
         if (gestion) {
+            if (isConfirmado) {
+                accionesHTML += `<button type="button" class="btn-card warn" data-action="pausar" data-key="${escapeHtml(key)}">⏸ Pausar</button>`;
+            } else if (isPausado) {
+                accionesHTML += `<button type="button" class="btn-card primary" data-action="reanudar" data-key="${escapeHtml(key)}">▶ Reanudar</button>`;
+            }
             accionesHTML += `
                 <button type="button" class="btn-card" data-action="mensaje" data-key="${escapeHtml(key)}">💬 Mensaje</button>
                 <button type="button" class="btn-card warn" data-action="desasignar" data-key="${escapeHtml(key)}">Desasignar</button>
@@ -1006,8 +1026,14 @@ function renderizarBahias(lista) {
             ? `<div class="adicional-tags">${adicionales.map(t => `<span class="adicional-tag">${escapeHtml(t)}</span>`).join("")}</div>`
             : `<span>Ninguno</span>`;
 
+        const estadoCls = isPausado ? "pausado" : (isConfirmado ? "confirmado" : "asignado");
+        const estadoLbl = isPausado
+            ? `⏸ Pausado${cita.pausa_motivo ? ` (${escapeHtml(cita.pausa_motivo)})` : ""} · ${escapeHtml(nombreTecnico(techId))}`
+            : `${isConfirmado ? "Trabajando" : "Por aceptar"} · ${escapeHtml(nombreTecnico(techId))}`;
+        const ultCom = String(cita.ultimo_comentario_tecnico || "").trim();
+
         return `
-            <article class="car-card ${isConfirmado ? "estado-confirmado" : "estado-asignado"} ${esAdic ? "car-adicional-card" : ""}">
+            <article class="car-card estado-${estadoCls} ${esAdic ? "car-adicional-card" : ""}">
                 <div class="car-top">
                     <div>
                         <div class="car-modelo">${vehiculo}</div>
@@ -1017,8 +1043,8 @@ function renderizarBahias(lista) {
                 </div>
 
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
-                    <span class="status-pill ${isConfirmado ? "confirmado" : "asignado"}">
-                        ${isConfirmado ? "Trabajando" : "Por aceptar"} · ${escapeHtml(nombreTecnico(techId))}
+                    <span class="status-pill ${estadoCls}">
+                        ${estadoLbl}
                     </span>
                     ${esAdic ? `<span class="badge-adicional-taller">⚡ ADICIONAL</span>` : ""}
                 </div>
@@ -1054,6 +1080,13 @@ function renderizarBahias(lista) {
                         </div>
                     ` : ""}
                 </div>
+
+                ${ultCom ? `
+                    <div class="car-nota-voz-box">
+                        <div class="cnv-head">🎙️ Último reporte técnico (${escapeHtml(cita.ultima_hora_comentario || "")})</div>
+                        <div>${escapeHtml(ultCom)}</div>
+                    </div>
+                ` : ""}
 
                 ${accionesHTML ? `<div class="car-actions">${accionesHTML}</div>` : ""}
             </article>
@@ -1756,11 +1789,14 @@ async function ejecutarAccionUnidad(action, key, triggerBtn) {
 
     if (action === "confirmar") {
         triggerBtn.disabled = true;
+        const ahora = Date.now();
         try {
             const multi = {
                 [`${rutaBase}/estado_taller`]: "confirmado",
-                [`${rutaBase}/hora_confirmacion`]: horaActualTexto(),
-                [`${rutaBase}/ts_confirmacion`]: Date.now()
+                [`${rutaBase}/hora_confirmacion`]: cita.hora_confirmacion || horaActualTexto(),
+                [`${rutaBase}/ts_confirmacion`]: cita.ts_confirmacion || ahora,
+                [`${rutaBase}/ts_ultimo_inicio`]: ahora,
+                [`${rutaBase}/tiempo_trabajado_ms`]: Number(cita.tiempo_trabajado_ms || 0)
             };
             if (rutaEstadoAdic) multi[rutaEstadoAdic] = "confirmado";
             await update(ref(db), multi);
@@ -1768,6 +1804,49 @@ async function ejecutarAccionUnidad(action, key, triggerBtn) {
         } catch (err) {
             console.error(err);
             mostrarToast("No se pudo aceptar el trabajo.", "error");
+            triggerBtn.disabled = false;
+        }
+        return;
+    }
+
+    if (action === "pausar") {
+        abrirModalNotaTecnico(key, "pausa");
+        return;
+    }
+
+    if (action === "reanudar") {
+        triggerBtn.disabled = true;
+        const ahora = Date.now();
+        const horaStr = horaActualTexto();
+        const prevBit = Array.isArray(cita.bitacora_taller) ? cita.bitacora_taller : [];
+        const nuevaBit = [
+            ...prevBit,
+            {
+                tipo: "reanudar",
+                motivo: "",
+                comentario: "Trabajo reanudado en bahía",
+                tecnico: nombreTecnico(cita.tecnico || state.userRole),
+                hora: horaStr,
+                fecha: new Date().toLocaleDateString("es-MX"),
+                ts: ahora,
+                minutos_acumulados: Math.round(Number(cita.tiempo_trabajado_ms || 0) / 60000)
+            }
+        ];
+        try {
+            const multi = {
+                [`${rutaBase}/estado_taller`]: "confirmado",
+                [`${rutaBase}/ts_ultimo_inicio`]: ahora,
+                [`${rutaBase}/pausa_motivo`]: null,
+                [`${rutaBase}/pausa_hora`]: null,
+                [`${rutaBase}/pausa_ts`]: null,
+                [`${rutaBase}/bitacora_taller`]: nuevaBit
+            };
+            if (rutaEstadoAdic) multi[rutaEstadoAdic] = "confirmado";
+            await update(ref(db), multi);
+            mostrarToast("Trabajo reanudado. Reloj activo nuevamente.", "ok");
+        } catch (err) {
+            console.error(err);
+            mostrarToast("No se pudo reanudar el trabajo.", "error");
             triggerBtn.disabled = false;
         }
         return;
@@ -1840,40 +1919,7 @@ async function ejecutarAccionUnidad(action, key, triggerBtn) {
     }
 
     if (action === "terminar") {
-        const ok = await pedirConfirmacion({
-            titulo: "Finalizar trabajo",
-            mensaje: `¿Confirmas que el trabajo en ${descUnidad} está terminado al 100%?`,
-            textoOk: "Marcar como terminado",
-            variante: "ok"
-        });
-        if (!ok) return;
-
-        triggerBtn.disabled = true;
-        const ahora = Date.now();
-        const horaFin = horaActualTexto();
-        const registroKpi = {
-            ...cita,
-            estado_taller: "terminado",
-            hora_termino: horaFin,
-            ts_termino: ahora
-        };
-        const kpiKey = cita.es_adicional ? `${folio}_ADIC_${ahora}` : `${folio}_${ahora}`;
-
-        try {
-            const multi = {
-                [`${rutaBase}/estado_taller`]: "terminado",
-                [`${rutaBase}/hora_termino`]: horaFin,
-                [`${rutaBase}/ts_termino`]: ahora,
-                [`kpi_taller/${kpiKey}`]: registroKpi
-            };
-            if (rutaEstadoAdic) multi[rutaEstadoAdic] = "terminado";
-            await update(ref(db), multi);
-            mostrarToast("Trabajo finalizado y registrado en KPI.", "ok");
-        } catch (err) {
-            console.error(err);
-            mostrarToast("Error al finalizar el trabajo.", "error");
-            triggerBtn.disabled = false;
-        }
+        abrirModalNotaTecnico(key, "termino");
         return;
     }
 
@@ -2114,12 +2160,27 @@ function registrarEventos() {
     document.getElementById("btnConfirmOk").addEventListener("click", () => cerrarConfirmacion(true));
     document.getElementById("btnConfirmCancel").addEventListener("click", () => cerrarConfirmacion(false));
 
+    // Modal Nota Técnico (Pausar / Terminar con Dictado por Voz)
+    document.getElementById("formNotaTecnico")?.addEventListener("submit", guardarNotaTecnico);
+    document.getElementById("btnCerrarNotaTec")?.addEventListener("click", cerrarModalNotaTecnico);
+    document.getElementById("btnCancelarNotaTec")?.addEventListener("click", cerrarModalNotaTecnico);
+    document.getElementById("btnVozNotaTec")?.addEventListener("click", alternarDictadoVozTaller);
+    document.getElementById("notaTecMotivosChips")?.addEventListener("click", (e) => {
+        const chip = e.target.closest(".chip-motivo-pausa");
+        if (!chip) return;
+        document.querySelectorAll("#notaTecMotivosChips .chip-motivo-pausa").forEach(c => c.classList.remove("activo"));
+        chip.classList.add("activo");
+        notaTecState.motivo = chip.dataset.motivo || "";
+        document.getElementById("notaTecError").textContent = "";
+    });
+
     // Cerrar modales al hacer clic fuera o con Escape
     document.querySelectorAll(".fondo-modal").forEach(overlay => {
         overlay.addEventListener("click", (e) => {
             if (e.target !== overlay) return;
             if (overlay.id === "modalConfirm") cerrarConfirmacion(false);
             else if (overlay.id === "modalAsignar") cerrarModalAsignar();
+            else if (overlay.id === "modalNotaTecnico") cerrarModalNotaTecnico();
             else overlay.classList.remove("abierto");
         });
     });
@@ -2127,6 +2188,7 @@ function registrarEventos() {
     document.addEventListener("keydown", (e) => {
         if (e.key !== "Escape") return;
         if (document.getElementById("modalConfirm").classList.contains("abierto")) cerrarConfirmacion(false);
+        else if (document.getElementById("modalNotaTecnico")?.classList.contains("abierto")) cerrarModalNotaTecnico();
         else if (document.getElementById("modalAsignar").classList.contains("abierto")) cerrarModalAsignar();
         else if (document.getElementById("modalAdicionales").classList.contains("abierto")) {
             document.getElementById("modalAdicionales").classList.remove("abierto");
@@ -2134,6 +2196,274 @@ function registrarEventos() {
         configPanel.classList.add("oculto");
     });
 }
+
+// #region 9.5 CONTROLISTA DE TIEMPOS: PAUSA, TÉRMINO Y DICTADO POR VOZ
+const notaTecState = {
+    key: null,
+    modo: "termino", // "pausa" | "termino"
+    obligatorio: false,
+    motivo: "",
+    recognition: null,
+    escuchando: false
+};
+
+function requiereComentarioVoz(cita) {
+    if (!cita) return false;
+    const cat = String(cita.categoria || "").trim();
+    if (cat && !esCategoriaMantenimiento(cat)) return true;
+    const serv = String(cita.Servicio || cita.servicio || "").toUpperCase();
+    return /DIAGN|REPARA|FALLA|RUIDO|CHECK|GARANT/.test(serv) && !esCategoriaMantenimiento(cat);
+}
+
+function detenerDictadoVozTaller() {
+    if (notaTecState.recognition) {
+        try { notaTecState.recognition.stop(); } catch { /* noop */ }
+        notaTecState.recognition = null;
+    }
+    notaTecState.escuchando = false;
+    const btn = document.getElementById("btnVozNotaTec");
+    if (btn) {
+        btn.classList.remove("escuchando");
+        btn.textContent = "🎙️ Dictar por voz";
+    }
+}
+
+function alternarDictadoVozTaller() {
+    if (notaTecState.escuchando) {
+        detenerDictadoVozTaller();
+        return;
+    }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const estEl = document.getElementById("notaTecVozEstado");
+    if (!SR) {
+        if (estEl) estEl.textContent = "Tu navegador no soporta dictado por voz. Escribe el comentario en el cuadro.";
+        mostrarToast("Usa Chrome o Edge para dictado por voz, o escribe el comentario.", "error");
+        return;
+    }
+
+    const rec = new SR();
+    rec.lang = "es-MX";
+    rec.continuous = true;
+    rec.interimResults = true;
+
+    const textarea = document.getElementById("notaTecTexto");
+    const baseText = (textarea?.value || "").trim();
+    let textoConfirmado = baseText ? baseText + " " : "";
+
+    rec.onstart = () => {
+        notaTecState.escuchando = true;
+        const btn = document.getElementById("btnVozNotaTec");
+        if (btn) {
+            btn.classList.add("escuchando");
+            btn.textContent = "⏹ Detener dictado";
+        }
+        if (estEl) estEl.textContent = "🔴 Escuchando… habla claro cerca del micrófono.";
+    };
+
+    rec.onresult = (event) => {
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+            const tr = event.results[i][0].transcript;
+            if (event.results[i].isFinal) textoConfirmado += tr.trim() + " ";
+            else interim += tr;
+        }
+        if (textarea) textarea.value = (textoConfirmado + interim).trim();
+    };
+
+    rec.onerror = (ev) => {
+        if (estEl) estEl.textContent = `Error de micrófono (${ev.error || "permiso"}). Puedes escribir directamente.`;
+        detenerDictadoVozTaller();
+    };
+
+    rec.onend = () => {
+        if (notaTecState.escuchando) {
+            detenerDictadoVozTaller();
+            if (estEl) estEl.textContent = "Dictado finalizado. Revisa el texto o vuelve a tocar el micrófono.";
+        }
+    };
+
+    notaTecState.recognition = rec;
+    try { rec.start(); } catch { detenerDictadoVozTaller(); }
+}
+
+function abrirModalNotaTecnico(key, modo) {
+    const info = obtenerTrabajoPorKey(key);
+    const cita = info?.cita;
+    if (!cita) {
+        mostrarToast("La unidad ya no está disponible.", "error");
+        return;
+    }
+
+    detenerDictadoVozTaller();
+    notaTecState.key = key;
+    notaTecState.modo = modo;
+    notaTecState.motivo = "";
+    notaTecState.obligatorio = requiereComentarioVoz(cita);
+
+    const esPausa = modo === "pausa";
+    const folio = cita.Folio || key;
+    const cat = cita.categoria || "Sin categoría";
+
+    document.getElementById("notaTecTitulo").textContent = esPausa
+        ? "⏸ Pausar Trabajo — Control de Tiempos"
+        : "✓ Finalizar Trabajo — Reporte Técnico";
+    document.getElementById("notaTecResumen").textContent =
+        `${cita.Vehiculo || "Unidad"} · Placas ${cita.Placas || "S/P"} · Folio ${folio} · ${cat}`;
+
+    const banner = document.getElementById("notaTecObligBanner");
+    if (banner) {
+        banner.className = `nota-oblig-banner ${notaTecState.obligatorio ? "" : "opcional"}`;
+        banner.textContent = notaTecState.obligatorio
+            ? "🎙️ Obligatorio (Reparación / Diagnóstico): dicta por voz o escribe qué encontraste o qué falta (mínimo 10 caracteres)."
+            : "✓ Opcional (Mantenimiento): puedes dictar una observación si lo deseas o guardar directo.";
+    }
+
+    const motWrap = document.getElementById("notaTecMotivoWrap");
+    if (motWrap) motWrap.classList.toggle("oculto", !esPausa);
+    document.querySelectorAll("#notaTecMotivosChips .chip-motivo-pausa").forEach(c => c.classList.remove("activo"));
+
+    const txt = document.getElementById("notaTecTexto");
+    if (txt) txt.value = "";
+    document.getElementById("notaTecError").textContent = "";
+    const estEl = document.getElementById("notaTecVozEstado");
+    if (estEl) estEl.textContent = "Toca el micrófono para dictar lo que diagnosticaste o reparaste (también puedes escribir o corregir).";
+
+    const btnSubmit = document.getElementById("btnConfirmarNotaTec");
+    if (btnSubmit) btnSubmit.textContent = esPausa ? "⏸ Confirmar Pausa" : "✓ Marcar Terminado";
+
+    document.getElementById("modalNotaTecnico").classList.add("abierto");
+}
+
+function cerrarModalNotaTecnico() {
+    detenerDictadoVozTaller();
+    notaTecState.key = null;
+    document.getElementById("modalNotaTecnico")?.classList.remove("abierto");
+}
+
+async function guardarNotaTecnico(e) {
+    e.preventDefault();
+    detenerDictadoVozTaller();
+
+    const key = notaTecState.key;
+    const modo = notaTecState.modo;
+    const info = obtenerTrabajoPorKey(key);
+    const cita = info?.cita;
+    if (!cita) {
+        cerrarModalNotaTecnico();
+        return;
+    }
+
+    const esPausa = modo === "pausa";
+    const errEl = document.getElementById("notaTecError");
+    const comentario = (document.getElementById("notaTecTexto")?.value || "").trim();
+
+    if (esPausa && !notaTecState.motivo) {
+        errEl.textContent = "Selecciona un motivo de pausa para el control de tiempos.";
+        return;
+    }
+    if (notaTecState.obligatorio && comentario.length < 10) {
+        errEl.textContent = "En Reparación/Diagnóstico el comentario técnico es obligatorio (mínimo 10 caracteres). Usa el micrófono 🎙️ o escríbelo.";
+        return;
+    }
+    errEl.textContent = "";
+
+    const btn = document.getElementById("btnConfirmarNotaTec");
+    btn.disabled = true;
+    btn.textContent = "Guardando...";
+
+    const ahora = Date.now();
+    const horaStr = horaActualTexto();
+    const fechaStr = new Date().toLocaleDateString("es-MX");
+    const rutaBase = `${info.nodo}/${key}`;
+    const rutaEstadoAdic = (cita.adicional_mes && cita.adicional_id)
+        ? `adicionales_vendidos/${cita.adicional_mes}/${cita.adicional_id}/estado_taller`
+        : "";
+    const folio = cita.Folio || key;
+    const techNombre = nombreTecnico(cita.tecnico || state.userRole);
+
+    // Calcular tiempo neto trabajado acumulado (excluyendo pausas)
+    let tiempoAcumMs = Number(cita.tiempo_trabajado_ms || 0);
+    if (cita.estado_taller === "confirmado") {
+        const refIni = Number(cita.ts_ultimo_inicio || cita.ts_confirmacion || cita.ts_asignacion || 0);
+        if (refIni > 0 && ahora > refIni) {
+            const tramo = ahora - refIni;
+            if (tramo > 0 && tramo < 12 * 3600 * 1000) tiempoAcumMs += tramo;
+        }
+    }
+    const minsAcum = Math.round(tiempoAcumMs / 60000);
+
+    const prevBit = Array.isArray(cita.bitacora_taller) ? cita.bitacora_taller : [];
+    const nuevaEntrada = {
+        tipo: esPausa ? "pausa" : "termino",
+        motivo: esPausa ? notaTecState.motivo : "Finalizado",
+        comentario: comentario || (esPausa ? `Pausado: ${notaTecState.motivo}` : "Trabajo finalizado"),
+        tecnico: techNombre,
+        hora: horaStr,
+        fecha: fechaStr,
+        ts: ahora,
+        minutos_acumulados: minsAcum
+    };
+    const nuevaBit = [...prevBit, nuevaEntrada];
+
+    try {
+        if (esPausa) {
+            const multi = {
+                [`${rutaBase}/estado_taller`]: "pausado",
+                [`${rutaBase}/pausa_motivo`]: notaTecState.motivo,
+                [`${rutaBase}/pausa_hora`]: horaStr,
+                [`${rutaBase}/pausa_ts`]: ahora,
+                [`${rutaBase}/tiempo_trabajado_ms`]: tiempoAcumMs,
+                [`${rutaBase}/ultimo_comentario_tecnico`]: nuevaEntrada.comentario,
+                [`${rutaBase}/ultimo_evento_tecnico`]: "pausa",
+                [`${rutaBase}/ultima_hora_comentario`]: `${fechaStr} ${horaStr}`,
+                [`${rutaBase}/tecnico_ultimo_comentario`]: techNombre,
+                [`${rutaBase}/bitacora_taller`]: nuevaBit
+            };
+            if (rutaEstadoAdic) multi[rutaEstadoAdic] = "pausado";
+            await update(ref(db), multi);
+            cerrarModalNotaTecnico();
+            mostrarToast(`Trabajo pausado (${notaTecState.motivo}). Reloj detenido en ${minsAcum} min.`, "ok");
+        } else {
+            const registroKpi = {
+                ...cita,
+                estado_taller: "terminado",
+                hora_termino: horaStr,
+                ts_termino: ahora,
+                tiempo_trabajado_ms: tiempoAcumMs,
+                ultimo_comentario_tecnico: comentario || cita.ultimo_comentario_tecnico || "",
+                ultimo_evento_tecnico: "termino",
+                ultima_hora_comentario: `${fechaStr} ${horaStr}`,
+                tecnico_ultimo_comentario: techNombre,
+                bitacora_taller: nuevaBit
+            };
+            const kpiKey = cita.es_adicional ? `${folio}_ADIC_${ahora}` : `${folio}_${ahora}`;
+            const multi = {
+                [`${rutaBase}/estado_taller`]: "terminado",
+                [`${rutaBase}/hora_termino`]: horaStr,
+                [`${rutaBase}/ts_termino`]: ahora,
+                [`${rutaBase}/pausa_motivo`]: null,
+                [`${rutaBase}/tiempo_trabajado_ms`]: tiempoAcumMs,
+                [`${rutaBase}/ultimo_comentario_tecnico`]: registroKpi.ultimo_comentario_tecnico,
+                [`${rutaBase}/ultimo_evento_tecnico`]: "termino",
+                [`${rutaBase}/ultima_hora_comentario`]: `${fechaStr} ${horaStr}`,
+                [`${rutaBase}/tecnico_ultimo_comentario`]: techNombre,
+                [`${rutaBase}/bitacora_taller`]: nuevaBit,
+                [`kpi_taller/${kpiKey}`]: registroKpi
+            };
+            if (rutaEstadoAdic) multi[rutaEstadoAdic] = "terminado";
+            await update(ref(db), multi);
+            cerrarModalNotaTecnico();
+            mostrarToast("Trabajo finalizado y registrado con reporte técnico.", "ok");
+        }
+    } catch (err) {
+        console.error("Error guardando pausa/término técnico:", err);
+        errEl.textContent = "No se pudo guardar en Firebase. Revisa tu conexión.";
+    } finally {
+        btn.disabled = false;
+        btn.textContent = esPausa ? "⏸ Confirmar Pausa" : "✓ Marcar Terminado";
+    }
+}
+// #endregion
 
 function arrancar() {
     poblarSelectores();

@@ -2,25 +2,238 @@
 let refRefaccionesActual = null;
 let listenerRefacciones = null;
 
+let refRefaccionesManualActual = null;
+let listenerRefaccionesManual = null;
+let ultimoRespaldoRefacciones = null;
+
 let refAccesoriosActual = null;
 let listenerAccesorios = null;
 
 const formatoSimple = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const mesesNombres = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"];
 
+const LINEAS_REF_MANUAL = [
+    { id: 'mobis', dbKey: 'MOBIS' },
+    { id: 'semi', dbKey: 'SEMI-SINTETICO' },
+    { id: 'sint', dbKey: 'SINTETICO' },
+    { id: 'wurth', dbKey: 'WURTH' },
+    { id: 'llantas', dbKey: 'LLANTAS' },
+    { id: 'acc', dbKey: 'ACCESORIOS' }
+];
+
 window.datosTallerRaw = {};
 window.datosRefaccionesGrafica = { labels: [], objetivos: [], compras: [] };
 window.datosTallerGrafica = { mant: 0, rep: 0, diag: 0 };
 // #endregion
 
-// #region 2. MÓDULO REFACCIONES (EN VIVO)
+// #region 2. MÓDULO REFACCIONES (CONTROL MANUAL EXCLUSIVO ERICK + OBSOLETOS)
 
-// #region 2.1 COMPRAS, VENTAS Y OBSOLETOS
-window.actualizarRelojRefacciones = function () {
-    const el = document.getElementById('refacciones-fecha-act');
-    if (el) {
-        el.innerText = `● ÚLT. ACT: EN VIVO (${new Date().toLocaleTimeString('es-MX')})`;
+// #region 2.1 COMPRAS, VENTAS (MANUAL EXCLUSIVO) Y OBSOLETOS
+function setInputOValor(id, val) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const num = window.parseNumero(val);
+    if (el.tagName === 'INPUT') {
+        if (document.activeElement !== el) {
+            el.value = Number.isFinite(num) ? num : 0;
+        }
+    } else {
+        el.innerText = formatoSimple.format(num);
     }
+}
+
+function getInputOValor(id) {
+    const el = document.getElementById(id);
+    if (!el) return 0;
+    return window.parseNumero(el.tagName === 'INPUT' ? el.value : el.innerText);
+}
+
+window.recalcularTablasRefaccionesManual = function () {
+    let totObjComp = 0, totComp = 0;
+    const gLabels = [], gObjs = [], gComps = [];
+
+    LINEAS_REF_MANUAL.forEach(linea => {
+        const obj = getInputOValor(`obj-${linea.id}`);
+        const real = getInputOValor(`comp-${linea.id}`);
+
+        gLabels.push(linea.dbKey);
+        gObjs.push(obj);
+        gComps.push(real);
+
+        totObjComp += obj;
+        totComp += real;
+        const alc = obj > 0 ? (real / obj) * 100 : 0;
+        const dif = real - obj;
+
+        const elAlc = document.getElementById(`alc-${linea.id}`);
+        const elDif = document.getElementById(`dif-${linea.id}`);
+        if (elAlc) {
+            elAlc.innerText = alc.toFixed(0) + '%';
+            elAlc.style.color = alc >= 100 ? 'var(--color-ok)' : 'var(--color-error)';
+            elAlc.style.fontWeight = '700';
+        }
+        if (elDif) {
+            elDif.innerText = window.mxnFormat.format(dif);
+            elDif.style.color = dif < 0 ? 'var(--color-error)' : 'var(--color-ok)';
+        }
+    });
+
+    window.datosRefaccionesGrafica = { labels: gLabels, objetivos: gObjs, compras: gComps };
+
+    const totAlcComp = totObjComp > 0 ? (totComp / totObjComp) * 100 : 0;
+    const totDifComp = totComp - totObjComp;
+
+    if (document.getElementById('tot-obj-comp')) document.getElementById('tot-obj-comp').innerText = window.mxnFormat.format(totObjComp);
+    if (document.getElementById('tot-comp')) document.getElementById('tot-comp').innerText = window.mxnFormat.format(totComp);
+    const elTotAlc = document.getElementById('tot-alc-comp');
+    if (elTotAlc) { elTotAlc.innerText = totAlcComp.toFixed(0) + '%'; elTotAlc.style.color = totAlcComp >= 100 ? 'var(--color-ok)' : 'var(--color-error)'; }
+    const elTotDif = document.getElementById('tot-dif-comp');
+    if (elTotDif) { elTotDif.innerText = window.mxnFormat.format(totDifComp); elTotDif.style.color = totDifComp < 0 ? 'var(--color-error)' : 'var(--color-ok)'; }
+
+    // Ventas Mostrador y Taller
+    const objMost = getInputOValor('obj-mostrador');
+    const venMost = getInputOValor('ven-mostrador');
+    const cosMost = getInputOValor('cos-mostrador');
+    const objTall = getInputOValor('obj-taller');
+    const venTall = getInputOValor('ven-taller');
+    const cosTall = getInputOValor('cos-taller');
+
+    const objTotRef = objMost + objTall;
+    const venTotRef = venMost + venTall;
+    const cosTotRef = cosMost + cosTall;
+
+    if (document.getElementById('obj-tot-ref')) document.getElementById('obj-tot-ref').innerText = window.mxnFormat.format(objTotRef);
+    if (document.getElementById('cos-tot-ref')) document.getElementById('cos-tot-ref').innerText = window.mxnFormat.format(cosTotRef);
+
+    const elVenMost = document.getElementById('ven-mostrador');
+    if (elVenMost && elVenMost.tagName !== 'INPUT') {
+        elVenMost.innerText = formatoSimple.format(venMost);
+    }
+    if (elVenMost) elVenMost.style.color = venMost >= objMost ? 'var(--color-ok)' : 'var(--color-error)';
+
+    const elVenTall = document.getElementById('ven-taller');
+    if (elVenTall && elVenTall.tagName !== 'INPUT') {
+        elVenTall.innerText = formatoSimple.format(venTall);
+    }
+    if (elVenTall) elVenTall.style.color = venTall >= objTall ? 'var(--color-ok)' : 'var(--color-error)';
+
+    const elVenTot = document.getElementById('ven-tot-ref');
+    if (elVenTot) {
+        elVenTot.innerText = window.mxnFormat.format(venTotRef);
+        elVenTot.style.color = venTotRef >= objTotRef ? 'var(--color-ok)' : 'var(--color-error)';
+        elVenTot.style.fontWeight = '700';
+    }
+
+    const utMost = venMost - cosMost;
+    const utTall = venTall - cosTall;
+    const utTotRef = utMost + utTall;
+
+    if (document.getElementById('ut-mostrador')) document.getElementById('ut-mostrador').innerText = window.mxnFormat.format(utMost);
+    if (document.getElementById('ut-taller')) document.getElementById('ut-taller').innerText = window.mxnFormat.format(utTall);
+    if (document.getElementById('ut-tot-ref')) document.getElementById('ut-tot-ref').innerText = window.mxnFormat.format(utTotRef);
+
+    const alcTotRef = objTotRef > 0 ? (venTotRef / objTotRef) * 100 : 0;
+    const elAlcTotRef = document.getElementById('alcance-tot-ref');
+    if (elAlcTotRef) { elAlcTotRef.innerText = alcTotRef.toFixed(0) + '%'; elAlcTotRef.style.color = alcTotRef >= 100 ? 'var(--color-ok)' : 'var(--color-error)'; }
+
+    // Sincronización con KPI Ejecutivo (Dashboard) y Rentabilidad
+    if (document.getElementById('dash-ref-alc')) {
+        document.getElementById('dash-ref-alc').innerText = alcTotRef.toFixed(0) + '%';
+        document.getElementById('dash-ref-alc').style.color = alcTotRef >= 100 ? 'var(--color-ok)' : 'var(--texto-principal)';
+    }
+    if (document.getElementById('dash-ref-util')) document.getElementById('dash-ref-util').innerText = 'Utilidad: ' + window.mxnFormat.format(utTotRef);
+
+    window.utilidadMostrador = utMost;
+    if (typeof window.calcularRentabilidad === 'function') window.calcularRentabilidad();
+    if (typeof window.actualizarGraficas === 'function') window.actualizarGraficas();
+};
+
+function aplicarDatosRefaccionesAInputs(data) {
+    const compras = (data && data.compras) || {};
+    const ventas = (data && data.ventas) || {};
+
+    LINEAS_REF_MANUAL.forEach(linea => {
+        setInputOValor(`obj-${linea.id}`, compras[linea.dbKey]?.obj ?? 0);
+        setInputOValor(`comp-${linea.id}`, compras[linea.dbKey]?.real ?? 0);
+    });
+
+    setInputOValor('obj-mostrador', ventas.mostrador?.obj ?? 0);
+    setInputOValor('ven-mostrador', ventas.mostrador?.venta ?? 0);
+    setInputOValor('cos-mostrador', ventas.mostrador?.costo ?? 0);
+    setInputOValor('obj-taller', ventas.taller?.obj ?? 0);
+    setInputOValor('ven-taller', ventas.taller?.venta ?? 0);
+    setInputOValor('cos-taller', ventas.taller?.costo ?? 0);
+
+    window.recalcularTablasRefaccionesManual();
+}
+
+window.guardarRefaccionesManual = function (silencioso = false) {
+    if (!window.appPython) {
+        if (!silencioso && window.mostrarToast) window.mostrarToast("Sin conexión a Firebase.");
+        return;
+    }
+    const mes = document.getElementById('select-mes')?.value || '01';
+    const anio = document.getElementById('select-anio')?.value || '2026';
+    const llaveMes = `${anio}-${mes}`;
+
+    const compras = {};
+    LINEAS_REF_MANUAL.forEach(linea => {
+        compras[linea.dbKey] = {
+            obj: getInputOValor(`obj-${linea.id}`),
+            real: getInputOValor(`comp-${linea.id}`)
+        };
+    });
+
+    const ventas = {
+        mostrador: {
+            obj: getInputOValor('obj-mostrador'),
+            venta: getInputOValor('ven-mostrador'),
+            costo: getInputOValor('cos-mostrador')
+        },
+        taller: {
+            obj: getInputOValor('obj-taller'),
+            venta: getInputOValor('ven-taller'),
+            costo: getInputOValor('cos-taller')
+        }
+    };
+
+    const ahoraStr = new Date().toLocaleString('es-MX');
+    const payload = {
+        compras,
+        ventas,
+        actualizado_en: ahoraStr,
+        actualizado_por: 'Erick',
+        ts: Date.now()
+    };
+
+    const stEl = document.getElementById('ref-manual-estado');
+    if (stEl) stEl.innerText = 'Guardando cambios…';
+
+    window.appPython.database().ref(`refacciones_manual/${llaveMes}`).set(payload)
+        .then(() => {
+            if (stEl) stEl.innerText = `✓ Guardado por ti (${ahoraStr})`;
+            const pill = document.getElementById('refacciones-fecha-act');
+            if (pill) pill.innerText = `🔒 Control Manual · ${ahoraStr}`;
+            if (!silencioso && window.mostrarToast) window.mostrarToast(`Refacciones ${mes}/${anio} guardadas (control manual exclusivo).`);
+        })
+        .catch(err => {
+            console.error("Error guardando refacciones_manual:", err);
+            if (stEl) stEl.innerText = 'Error al guardar';
+            if (!silencioso && window.mostrarToast) window.mostrarToast("No se pudo guardar en Firebase.");
+        });
+};
+
+window.importarRespaldoARefaccionesManual = function () {
+    if (!ultimoRespaldoRefacciones || (!ultimoRespaldoRefacciones.compras && !ultimoRespaldoRefacciones.ventas)) {
+        if (window.mostrarToast) window.mostrarToast("No hay respaldo anterior para este mes.");
+        return;
+    }
+    aplicarDatosRefaccionesAInputs(ultimoRespaldoRefacciones);
+    window.guardarRefaccionesManual(false);
+};
+
+window.actualizarRelojRefacciones = function () {
+    // Mantenido por compatibilidad con accesorios
 };
 
 window.escucharRefaccionesEnVivo = function () {
@@ -28,113 +241,43 @@ window.escucharRefaccionesEnVivo = function () {
     const anio = document.getElementById('select-anio')?.value || '2026';
     const llaveMes = `${anio}-${mes}`;
 
+    if (refRefaccionesManualActual && listenerRefaccionesManual) {
+        refRefaccionesManualActual.off('value', listenerRefaccionesManual);
+    }
     if (refRefaccionesActual && listenerRefacciones) {
         refRefaccionesActual.off('value', listenerRefacciones);
     }
     if (!window.appPython) return;
 
-    refRefaccionesActual = window.appPython.database().ref(`respaldos/${llaveMes}`);
+    const dbPy = window.appPython.database();
+
+    // 1. Nodo EXCLUSIVO de Erick (refacciones_manual/{YYYY-MM}) — nadie de Refacciones puede sobrescribirlo
+    refRefaccionesManualActual = dbPy.ref(`refacciones_manual/${llaveMes}`);
+    listenerRefaccionesManual = refRefaccionesManualActual.on('value', (snap) => {
+        const manualData = snap.val();
+        const stEl = document.getElementById('ref-manual-estado');
+        const pill = document.getElementById('refacciones-fecha-act');
+
+        if (manualData) {
+            aplicarDatosRefaccionesAInputs(manualData);
+            if (stEl) stEl.innerText = `✓ Última captura tuya: ${manualData.actualizado_en || 'Guardado'}`;
+            if (pill) pill.innerText = `🔒 Control Manual · ${manualData.actualizado_en || 'Guardado'}`;
+        } else {
+            aplicarDatosRefaccionesAInputs({ compras: {}, ventas: {} });
+            if (stEl) stEl.innerText = 'Sin captura manual aún en este mes (puedes capturar o copiar del respaldo).';
+            if (pill) pill.innerText = '🔒 Control Manual (Sin captura en este mes)';
+        }
+    }, (err) => console.error("Error leyendo refacciones_manual:", err));
+
+    // 2. Solo Obsoletos G3/G4 (y cache de respaldo opcional) desde respaldos/{YYYY-MM}
+    refRefaccionesActual = dbPy.ref(`respaldos/${llaveMes}`);
     listenerRefacciones = refRefaccionesActual.on('value', (snapshot) => {
-        window.actualizarRelojRefacciones();
         const data = snapshot.val() || {};
-        const compras = data.compras || {};
-        const ventas = data.ventas || { mostrador: { obj: 0, venta: 0, costo: 0 }, taller: { obj: 0, venta: 0, costo: 0 } };
+        ultimoRespaldoRefacciones = data;
+
         const obsoletosRaw = data.obsoletos || [];
         const obsoletos = Array.isArray(obsoletosRaw) ? obsoletosRaw : Object.values(obsoletosRaw);
 
-        const lineas = [
-            { id: 'mobis', dbKey: 'MOBIS' },
-            { id: 'semi', dbKey: 'SEMI-SINTETICO' },
-            { id: 'sint', dbKey: 'SINTETICO' },
-            { id: 'wurth', dbKey: 'WURTH' },
-            { id: 'llantas', dbKey: 'LLANTAS' },
-            { id: 'acc', dbKey: 'ACCESORIOS' }
-        ];
-
-        let totObjComp = 0, totComp = 0;
-        const gLabels = [], gObjs = [], gComps = [];
-
-        lineas.forEach(linea => {
-            const obj = window.parseNumero(compras[linea.dbKey]?.obj);
-            const real = window.parseNumero(compras[linea.dbKey]?.real);
-
-            gLabels.push(linea.dbKey);
-            gObjs.push(obj);
-            gComps.push(real);
-
-            totObjComp += obj;
-            totComp += real;
-            const alc = obj > 0 ? (real / obj) * 100 : 0;
-            const dif = real - obj;
-
-            if (document.getElementById(`obj-${linea.id}`)) document.getElementById(`obj-${linea.id}`).innerText = formatoSimple.format(obj);
-            if (document.getElementById(`comp-${linea.id}`)) document.getElementById(`comp-${linea.id}`).innerText = formatoSimple.format(real);
-
-            const elAlc = document.getElementById(`alc-${linea.id}`);
-            const elDif = document.getElementById(`dif-${linea.id}`);
-            if (elAlc) {
-                elAlc.innerText = alc.toFixed(0) + '%';
-                elAlc.style.color = alc >= 100 ? 'var(--color-ok)' : 'var(--color-error)';
-                elAlc.style.fontWeight = '700';
-            }
-            if (elDif) {
-                elDif.innerText = window.mxnFormat.format(dif);
-                elDif.style.color = dif < 0 ? 'var(--color-error)' : 'var(--color-ok)';
-            }
-        });
-
-        window.datosRefaccionesGrafica = { labels: gLabels, objetivos: gObjs, compras: gComps };
-
-        const totAlcComp = totObjComp > 0 ? (totComp / totObjComp) * 100 : 0;
-        const totDifComp = totComp - totObjComp;
-
-        if (document.getElementById('tot-obj-comp')) document.getElementById('tot-obj-comp').innerText = window.mxnFormat.format(totObjComp);
-        if (document.getElementById('tot-comp')) document.getElementById('tot-comp').innerText = window.mxnFormat.format(totComp);
-        const elTotAlc = document.getElementById('tot-alc-comp');
-        if (elTotAlc) { elTotAlc.innerText = totAlcComp.toFixed(0) + '%'; elTotAlc.style.color = totAlcComp >= 100 ? 'var(--color-ok)' : 'var(--color-error)'; }
-        const elTotDif = document.getElementById('tot-dif-comp');
-        if (elTotDif) { elTotDif.innerText = window.mxnFormat.format(totDifComp); elTotDif.style.color = totDifComp < 0 ? 'var(--color-error)' : 'var(--color-ok)'; }
-
-        // Ventas Mostrador y Taller
-        const objMost = window.parseNumero(ventas.mostrador?.obj);
-        const venMost = window.parseNumero(ventas.mostrador?.venta);
-        const cosMost = window.parseNumero(ventas.mostrador?.costo);
-        const objTall = window.parseNumero(ventas.taller?.obj);
-        const venTall = window.parseNumero(ventas.taller?.venta);
-        const cosTall = window.parseNumero(ventas.taller?.costo);
-
-        if (document.getElementById('obj-mostrador')) document.getElementById('obj-mostrador').innerText = formatoSimple.format(objMost);
-        if (document.getElementById('cos-mostrador')) document.getElementById('cos-mostrador').innerText = formatoSimple.format(cosMost);
-        if (document.getElementById('obj-taller')) document.getElementById('obj-taller').innerText = formatoSimple.format(objTall);
-        if (document.getElementById('cos-taller')) document.getElementById('cos-taller').innerText = formatoSimple.format(cosTall);
-
-        const objTotRef = objMost + objTall;
-        const venTotRef = venMost + venTall;
-        const cosTotRef = cosMost + cosTall;
-
-        if (document.getElementById('obj-tot-ref')) document.getElementById('obj-tot-ref').innerText = window.mxnFormat.format(objTotRef);
-        if (document.getElementById('cos-tot-ref')) document.getElementById('cos-tot-ref').innerText = window.mxnFormat.format(cosTotRef);
-
-        const elVenMost = document.getElementById('ven-mostrador');
-        if (elVenMost) { elVenMost.innerText = formatoSimple.format(venMost); elVenMost.style.color = venMost >= objMost ? 'var(--color-ok)' : 'var(--color-error)'; elVenMost.style.fontWeight = '700'; }
-        const elVenTall = document.getElementById('ven-taller');
-        if (elVenTall) { elVenTall.innerText = formatoSimple.format(venTall); elVenTall.style.color = venTall >= objTall ? 'var(--color-ok)' : 'var(--color-error)'; elVenTall.style.fontWeight = '700'; }
-        const elVenTot = document.getElementById('ven-tot-ref');
-        if (elVenTot) { elVenTot.innerText = window.mxnFormat.format(venTotRef); elVenTot.style.color = venTotRef >= objTotRef ? 'var(--color-ok)' : 'var(--color-error)'; elVenTot.style.fontWeight = '700'; }
-
-        const utMost = venMost - cosMost;
-        const utTall = venTall - cosTall;
-        const utTotRef = utMost + utTall;
-
-        if (document.getElementById('ut-mostrador')) document.getElementById('ut-mostrador').innerText = window.mxnFormat.format(utMost);
-        if (document.getElementById('ut-taller')) document.getElementById('ut-taller').innerText = window.mxnFormat.format(utTall);
-        if (document.getElementById('ut-tot-ref')) document.getElementById('ut-tot-ref').innerText = window.mxnFormat.format(utTotRef);
-
-        const alcTotRef = objTotRef > 0 ? (venTotRef / objTotRef) * 100 : 0;
-        const elAlcTotRef = document.getElementById('alcance-tot-ref');
-        if (elAlcTotRef) { elAlcTotRef.innerText = alcTotRef.toFixed(0) + '%'; elAlcTotRef.style.color = alcTotRef >= 100 ? 'var(--color-ok)' : 'var(--color-error)'; }
-
-        // Obsoletos G3 y G4
         let g3_count = 0, g3_imp = 0, g4_count = 0, g4_imp = 0;
         obsoletos.forEach(item => {
             if (!item || !item.clasificacion) return;
@@ -146,18 +289,7 @@ window.escucharRefaccionesEnVivo = function () {
         if (document.getElementById('g3-monto-val')) document.getElementById('g3-monto-val').innerText = window.mxnFormat.format(g3_imp);
         if (document.getElementById('g4-sku-val')) document.getElementById('g4-sku-val').innerText = g4_count;
         if (document.getElementById('g4-monto-val')) document.getElementById('g4-monto-val').innerText = window.mxnFormat.format(g4_imp);
-
-        // Sincronización con KPI Ejecutivo (Dashboard) y Rentabilidad
-        if (document.getElementById('dash-ref-alc')) {
-            document.getElementById('dash-ref-alc').innerText = alcTotRef.toFixed(0) + '%';
-            document.getElementById('dash-ref-alc').style.color = alcTotRef >= 100 ? 'var(--color-ok)' : 'var(--texto-principal)';
-        }
-        if (document.getElementById('dash-ref-util')) document.getElementById('dash-ref-util').innerText = 'Utilidad: ' + window.mxnFormat.format(utTotRef);
-
-        window.utilidadMostrador = utMost;
-        if (typeof window.calcularRentabilidad === 'function') window.calcularRentabilidad();
-        if (typeof window.actualizarGraficas === 'function') window.actualizarGraficas();
-    }, (err) => console.error("Error leyendo respaldos de refacciones:", err));
+    }, (err) => console.error("Error leyendo obsoletos de respaldos:", err));
 };
 // #endregion
 
@@ -976,6 +1108,17 @@ document.addEventListener("DOMContentLoaded", () => {
             programarProcesarTaller();
         });
     }
+
+    document.getElementById('btnGuardarRefManual')?.addEventListener('click', () => window.guardarRefaccionesManual(false));
+    document.getElementById('btnImportarRespaldoRef')?.addEventListener('click', () => window.importarRespaldoARefaccionesManual());
+    document.querySelectorAll('.ref-man-inp').forEach(inp => {
+        inp.addEventListener('input', () => {
+            window.recalcularTablasRefaccionesManual();
+            const stEl = document.getElementById('ref-manual-estado');
+            if (stEl) stEl.innerText = 'Cambios sin guardar…';
+        });
+        inp.addEventListener('change', () => window.guardarRefaccionesManual(true));
+    });
 
     setTimeout(refrescarPeriodo, 400);
 });
