@@ -1,9 +1,9 @@
 // ============================================================================
 // AVISO DE NOVEDADES Y MEJORAS — REFACCIONES (LECTURA ÚNICA CON CONFIRMACIÓN)
-// Estado actual: ACTIVO (AVISO_NOVEDADES_ACTIVO = true)
+// Estado actual: DESACTIVADO (AVISO_NOVEDADES_ACTIVO = false)
 // ============================================================================
 
-export const AVISO_NOVEDADES_ACTIVO = true;
+export const AVISO_NOVEDADES_ACTIVO = false;
 export const VERSION_AVISO_NOVEDADES = "v2026_12_21";
 
 const STORAGE_KEY = `hyundai_aviso_novedades_${VERSION_AVISO_NOVEDADES}_refacciones`;

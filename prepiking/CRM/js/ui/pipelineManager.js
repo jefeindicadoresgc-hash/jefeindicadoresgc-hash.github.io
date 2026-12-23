@@ -32,16 +32,47 @@ import {
 
 function calcularFechaVentaPrimerServicio(client) {
     if (client?.fecha_venta && client.fecha_venta !== 'Sin Fecha' && client.fecha_venta !== 'N/D') {
-        return { texto: String(client.fecha_venta).trim(), estimada: false };
+        return { texto: String(client.fecha_venta).trim(), estimada: false, corregidaSwap: false, proxTxt: client.proximo_servicio || '' };
     }
     const proxObj = parseExcelDate(client?.proximo_servicio);
     if (!proxObj || isNaN(proxObj.getTime())) {
-        return { texto: 'Sin fecha registrada', estimada: false };
+        return { texto: 'Sin fecha registrada', estimada: false, corregidaSwap: false, proxTxt: '' };
     }
-    const lastDay = new Date(proxObj.getFullYear(), proxObj.getMonth() - 5, 0).getDate();
+
+    // Resta exacta de 6 meses calendario usando índice lineal de meses (evita desfases en años/meses)
+    const totalMeses = proxObj.getFullYear() * 12 + proxObj.getMonth() - 6;
+    const yVenta = Math.floor(totalMeses / 12);
+    const mVenta = totalMeses - yVenta * 12; // 0..11
+    const lastDay = new Date(yVenta, mVenta + 1, 0).getDate();
     const safeDay = Math.min(proxObj.getDate(), lastDay);
-    const ventaEst = new Date(proxObj.getFullYear(), proxObj.getMonth() - 6, safeDay);
-    return { texto: formatDateDDMMYYYY(ventaEst), estimada: true };
+    let ventaEst = new Date(yVenta, mVenta, safeDay);
+    let corregidaSwap = false;
+
+    // Detectar si una carga anterior invirtió DD/MM ↔ MM/DD (ej. 06/07/2026 leído como 6 de julio en vez de 7 de junio)
+    if (client?.mes_anio && String(client.mes_anio).includes('-')) {
+        const [yM, mM] = String(client.mes_anio).split('-').map(Number);
+        if (!isNaN(yM) && !isNaN(mM)) {
+            const totEsp = yM * 12 + (mM - 1) - 6;
+            const yEsp = Math.floor(totEsp / 12);
+            const mEsp = totEsp - yEsp * 12; // 0..11 (ej. 5 = junio para base de diciembre)
+            const diaCalc = ventaEst.getDate();
+            const mesCalc1 = ventaEst.getMonth() + 1; // 1..12
+            if (ventaEst.getMonth() !== mEsp && diaCalc === (mEsp + 1) && mesCalc1 >= 1 && mesCalc1 <= 31) {
+                const maxDiaEsp = new Date(yEsp, mEsp + 1, 0).getDate();
+                if (mesCalc1 <= maxDiaEsp) {
+                    ventaEst = new Date(yEsp, mEsp, mesCalc1);
+                    corregidaSwap = true;
+                }
+            }
+        }
+    }
+
+    return {
+        texto: formatDateDDMMYYYY(ventaEst),
+        estimada: true,
+        corregidaSwap,
+        proxTxt: formatDateDDMMYYYY(proxObj)
+    };
 }
 
 export { TIMELINE_STEPS, TIMELINE_STEPS_REZAGADOS, TIMELINE_STEPS_INACTIVOS };
@@ -160,6 +191,45 @@ export function initPipelineManager(dbRef, syncFn, renderFn) {
             } catch (err) {
                 console.error('Error al actualizar teléfono:', err);
                 showToast('No se pudo guardar el teléfono en la nube.', 'error');
+            }
+        });
+    }
+
+    // Editar Fecha de Venta en Primer Servicio (y sincronizar proximo_servicio +6 meses)
+    const btnEditFechaVenta = document.getElementById('btn-edit-fecha-venta');
+    if (btnEditFechaVenta) {
+        btnEditFechaVenta.addEventListener('click', async () => {
+            const client = getEditingClient();
+            if (!client || !client.firebaseId) return;
+            const actual = calcularFechaVentaPrimerServicio(client).texto;
+            const nueva = prompt('Ingresa la Fecha de Venta real (formato DD/MM/AAAA):', actual === 'Sin fecha registrada' ? '' : actual);
+            if (nueva === null) return;
+            const parsed = parseExcelDate(nueva.trim());
+            if (!parsed) {
+                return showToast('Formato inválido. Usa DD/MM/AAAA (ej. 15/06/2026).', 'warn');
+            }
+            const fechaVentaFmt = formatDateDDMMYYYY(parsed);
+            const totProx = parsed.getFullYear() * 12 + parsed.getMonth() + 6;
+            const yProx = Math.floor(totProx / 12);
+            const mProx = totProx - yProx * 12;
+            const safeProxDay = Math.min(parsed.getDate(), new Date(yProx, mProx + 1, 0).getDate());
+            const nuevoProxFmt = formatDateDDMMYYYY(new Date(yProx, mProx, safeProxDay));
+
+            try {
+                await updateDoc(doc(db, 'clientes', client.firebaseId), {
+                    fecha_venta: fechaVentaFmt,
+                    proximo_servicio: nuevoProxFmt
+                });
+                client.fecha_venta = fechaVentaFmt;
+                client.proximo_servicio = nuevoProxFmt;
+                const elFv = document.getElementById('modal-fecha-venta');
+                if (elFv) elFv.textContent = fechaVentaFmt;
+                renderTimelineUI(client);
+                renderCallback();
+                showToast(`Fecha de venta guardada (${fechaVentaFmt}) · Próx. servicio actualizado a ${nuevoProxFmt}.`, 'success');
+            } catch (err) {
+                console.error('Error actualizando fecha de venta:', err);
+                showToast('No se pudo guardar la fecha en la nube.', 'error');
             }
         });
     }
@@ -446,7 +516,10 @@ window.openModal = function (clientRef) {
     if (fechaVentaWrap && fechaVentaEl) {
         if (d.tab_type === 'primer') {
             const infoVenta = calcularFechaVentaPrimerServicio(d);
-            fechaVentaEl.textContent = infoVenta.estimada ? `${infoVenta.texto} (calc. −6m)` : infoVenta.texto;
+            fechaVentaEl.textContent = infoVenta.corregidaSwap
+                ? `${infoVenta.texto} (ajustada de DD/MM)`
+                : (infoVenta.estimada ? `${infoVenta.texto} (calc. −6m)` : infoVenta.texto);
+            fechaVentaEl.title = infoVenta.proxTxt ? `Próximo servicio registrado: ${infoVenta.proxTxt}` : '';
             fechaVentaWrap.classList.remove('hidden');
         } else {
             fechaVentaEl.textContent = '';

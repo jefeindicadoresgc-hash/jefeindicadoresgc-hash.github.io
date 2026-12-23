@@ -96,26 +96,24 @@ function reproducirChimeLepa() {
 }
 
 function svgLepaMensajero(alerta = true) {
-    const ink = "#3a2630";
-    const ojos = alerta
-        ? `<circle cx="45" cy="49" r="6.6" fill="#261921"/><circle cx="43" cy="46.8" r="2.3" fill="#fff"/>
-           <circle cx="75" cy="49" r="6.6" fill="#261921"/><circle cx="73" cy="46.8" r="2.3" fill="#fff"/>`
-        : `<path d="M39 50 Q45 43.5 51 50" stroke="#261921" stroke-width="3" stroke-linecap="round" fill="none"/>
-           <path d="M69 50 Q75 43.5 81 50" stroke="#261921" stroke-width="3" stroke-linecap="round" fill="none"/>`;
+    const ink = "#1e242b";
     const badge = alerta
-        ? `<circle cx="98" cy="20" r="11" fill="#b83227" stroke="#fff" stroke-width="2"/><text x="98" y="25" text-anchor="middle" font-size="14" font-weight="900" fill="#fff">!</text>`
-        : `<circle cx="98" cy="20" r="11" fill="#256d47" stroke="#fff" stroke-width="2"/><text x="98" y="25" text-anchor="middle" font-size="13" font-weight="900" fill="#fff">✓</text>`;
+        ? `<circle cx="96" cy="20" r="10.5" fill="#b83227" stroke="#fff" stroke-width="2"/><text x="96" y="24.8" text-anchor="middle" font-size="14" font-weight="900" fill="#fff">!</text>`
+        : `<circle cx="96" cy="20" r="10.5" fill="#256d47" stroke="#fff" stroke-width="2"/><text x="96" y="24.8" text-anchor="middle" font-size="13" font-weight="900" fill="#fff">✓</text>`;
     return `
-        <svg viewBox="6 8 108 80" width="66" height="50" aria-hidden="true">
-            <path d="M29 36 C15 24, 10 31, 22 41" fill="#ff5c8d" stroke="${ink}" stroke-width="2.3" stroke-linejoin="round"/>
-            <path d="M25 46 C8 42, 7 52, 23 53" fill="#ff5c8d" stroke="${ink}" stroke-width="2.3" stroke-linejoin="round"/>
-            <path d="M91 36 C105 24, 110 31, 98 41" fill="#ff5c8d" stroke="${ink}" stroke-width="2.3" stroke-linejoin="round"/>
-            <path d="M95 46 C112 42, 113 52, 97 53" fill="#ff5c8d" stroke="${ink}" stroke-width="2.3" stroke-linejoin="round"/>
-            <ellipse cx="60" cy="49" rx="35" ry="29" fill="#ffd2e0" stroke="${ink}" stroke-width="2.6"/>
-            <ellipse cx="34" cy="56" rx="5.5" ry="3.2" fill="#ff7aa8" opacity="0.72"/>
-            <ellipse cx="86" cy="56" rx="5.5" ry="3.2" fill="#ff7aa8" opacity="0.72"/>
-            ${ojos}
-            <path d="M53 58 Q60 64 67 58" stroke="${ink}" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+        <svg viewBox="12 10 98 78" width="66" height="52" aria-hidden="true">
+            <path d="M24 85 C24 52, 40 36, 60 36 C80 36, 96 52, 96 85 Z" fill="#b5693d" stroke="${ink}" stroke-width="2.4"/>
+            <ellipse cx="60" cy="51" rx="30.5" ry="26" fill="#78c8e8" stroke="${ink}" stroke-width="2.6"/>
+            <path d="M35 61 C42 73, 78 73, 85 61 C77 76, 43 76, 35 61 Z" fill="#4fa3c7" opacity="0.5"/>
+            <ellipse cx="48" cy="33" rx="10" ry="4" fill="#ffffff" opacity="0.45" transform="rotate(-12 48 33)"/>
+            <ellipse cx="36" cy="58.5" rx="4.8" ry="2.6" fill="#ff8ba0" opacity="0.5"/>
+            <ellipse cx="84" cy="58.5" rx="4.8" ry="2.6" fill="#ff8ba0" opacity="0.5"/>
+            <path d="M27 42 L57 45 L53 56 Q41 59 30 53 Z" fill="#1a1820" stroke="#100e14" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M93 42 L63 45 L67 56 Q79 59 90 53 Z" fill="#1a1820" stroke="#100e14" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M56 46 Q60 44 64 46" stroke="#100e14" stroke-width="2.6" fill="none"/>
+            <path d="M34 45.5 L45 47" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" opacity="0.72"/>
+            <path d="M74 47 L85 45.5" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" opacity="0.72"/>
+            <path d="M51 61 Q60 67.5 69 60.5" stroke="${ink}" stroke-width="2.4" stroke-linecap="round" fill="none"/>
             ${badge}
         </svg>
     `;

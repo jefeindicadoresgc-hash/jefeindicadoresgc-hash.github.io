@@ -7,18 +7,21 @@
 
 (function () {
     const SVG_TORTUGA_LEPA = `
-        <svg viewBox="0 0 80 76" width="44" height="42" aria-hidden="true">
-            <ellipse cx="40" cy="54" rx="22" ry="15" fill="#5e7f48" stroke="#2c3325" stroke-width="2.4"/>
-            <path d="M22 54 Q40 42 58 54" fill="none" stroke="#3c522d" stroke-width="2"/>
-            <ellipse cx="40" cy="30" rx="18" ry="15" fill="#90b86b" stroke="#2c3325" stroke-width="2.4"/>
-            <rect x="25" y="24" width="12" height="9" rx="3" fill="#ffffff" stroke="#181818" stroke-width="2"/>
-            <rect x="43" y="24" width="12" height="9" rx="3" fill="#ffffff" stroke="#181818" stroke-width="2"/>
-            <line x1="37" y1="28.5" x2="43" y2="28.5" stroke="#181818" stroke-width="2"/>
-            <circle cx="31" cy="28.5" r="2.6" fill="#181818"/>
-            <circle cx="49" cy="28.5" r="2.6" fill="#181818"/>
-            <path d="M35 37 Q40 40.5 45 37" fill="none" stroke="#2c3325" stroke-width="2.1" stroke-linecap="round"/>
-            <circle cx="64" cy="14" r="9.5" fill="#b83227" stroke="#ffffff" stroke-width="2"/>
-            <text x="64" y="18.5" text-anchor="middle" font-size="13" font-weight="900" fill="#ffffff">!</text>
+        <svg viewBox="12 10 98 78" width="46" height="40" aria-hidden="true">
+            <path d="M24 85 C24 52, 40 36, 60 36 C80 36, 96 52, 96 85 Z" fill="#b5693d" stroke="#1e242b" stroke-width="2.4"/>
+            <ellipse cx="60" cy="51" rx="30.5" ry="26" fill="#78c8e8" stroke="#1e242b" stroke-width="2.6"/>
+            <path d="M35 61 C42 73, 78 73, 85 61 C77 76, 43 76, 35 61 Z" fill="#4fa3c7" opacity="0.5"/>
+            <ellipse cx="48" cy="33" rx="10" ry="4" fill="#ffffff" opacity="0.45" transform="rotate(-12 48 33)"/>
+            <ellipse cx="36" cy="58.5" rx="4.8" ry="2.6" fill="#ff8ba0" opacity="0.5"/>
+            <ellipse cx="84" cy="58.5" rx="4.8" ry="2.6" fill="#ff8ba0" opacity="0.5"/>
+            <path d="M27 42 L57 45 L53 56 Q41 59 30 53 Z" fill="#1a1820" stroke="#100e14" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M93 42 L63 45 L67 56 Q79 59 90 53 Z" fill="#1a1820" stroke="#100e14" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M56 46 Q60 44 64 46" stroke="#100e14" stroke-width="2.6" fill="none"/>
+            <path d="M34 45.5 L45 47" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" opacity="0.72"/>
+            <path d="M74 47 L85 45.5" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" opacity="0.72"/>
+            <path d="M51 61 Q60 67.5 69 60.5" stroke="#1e242b" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+            <circle cx="96" cy="20" r="10" fill="#b83227" stroke="#ffffff" stroke-width="2"/>
+            <text x="96" y="24.5" text-anchor="middle" font-size="13.5" font-weight="900" fill="#ffffff">!</text>
         </svg>
     `;
 

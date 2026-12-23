@@ -423,8 +423,10 @@ function iniciarSesion(user, isAdmin) {
     }, 900);
 }
 
+const AVISO_NOVEDADES_TALLER_ACTIVO = false;
 const VERSION_AVISO_TALLER = "v2026_12_21";
 function mostrarAvisoNovedadesTaller(rolUsuario, forzar = false) {
+    if (!AVISO_NOVEDADES_TALLER_ACTIVO && !forzar) return;
     const key = `hyundai_aviso_novedades_${VERSION_AVISO_TALLER}_taller_${String(rolUsuario || "USR").toUpperCase()}`;
     if (!forzar) {
         try {

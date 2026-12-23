@@ -670,13 +670,6 @@ function agregarMensajeChat(autor, html, modo = "hablando") {
 function construirUI() {
     if (document.getElementById("lepaCrmRoot")) return;
 
-    const paletasHtml = LISTA_PALETAS_TORTUGA.map(p => `
-        <button type="button" class="lepa-crm-paleta-btn ${p.id === paletaActual ? "activo" : ""}" data-paleta="${p.id}">
-            ${generarSvgTortuga("normal", 36, p.id, false)}
-            <span>${escapeHtml(p.nombre)}</span>
-        </button>
-    `).join("");
-
     const contenedorLepa = document.getElementById("main-screen") || document.body;
     contenedorLepa.insertAdjacentHTML("beforeend", `
         <div id="lepaCrmRoot" class="lepa-crm-escenario">
@@ -686,40 +679,65 @@ function construirUI() {
                     <div class="lepa-crm-globo-txt" id="lepaCrmGloboTexto"></div>
                     <div class="lepa-crm-globo-acciones">
                         <button type="button" class="lepa-crm-btn-accion hidden" id="lepaCrmBtnAccion"></button>
-                        <button type="button" class="lepa-crm-btn-mini" id="lepaCrmBtnAbrirPanel" title="Abrir panel de Lepa">💬</button>
+                        <button type="button" class="lepa-crm-btn-mini" id="lepaCrmBtnAbrirPanel" title="Abrir Chat IA de Lepa">💬</button>
                         <button type="button" class="lepa-crm-btn-cerrar" id="lepaCrmBtnCerrarGlobo">✓ Va</button>
                     </div>
                 </div>
 
-                <button type="button" class="lepa-crm-personaje" id="lepaCrmPersonaje" title="Haz clic para platicar con Lepa">
+                <!-- Burbujas difuminadas radiales alrededor de Lepa (mismo diseño que Prepiking) -->
+                <div class="lepa-burbujas-menu" id="lepaCrmMenuBurbujas" aria-label="Menú rápido de Lepa">
+                    <button type="button" class="lepa-burbuja-item" id="lepaCrmBurbujaChat" style="--bx:-24px; --by:-112px;" title="Abrir Chat IA de Lepa">
+                        <span class="lepa-burbuja-icono">💬</span>
+                        <span class="lepa-burbuja-lbl">Chat IA</span>
+                    </button>
+                    <button type="button" class="lepa-burbuja-item" id="lepaCrmBurbujaMensajes" style="--bx:48px; --by:-122px;" title="Mensajes vía Lepa">
+                        <span class="lepa-burbuja-icono">📩</span>
+                        <span class="lepa-burbuja-lbl">Mensajes</span>
+                    </button>
+                    <button type="button" class="lepa-burbuja-item reservada" style="--bx:106px; --by:-82px;" title="Espacio reservado" disabled>
+                        <span class="lepa-burbuja-icono">＋</span>
+                        <span class="lepa-burbuja-lbl">Próximo</span>
+                    </button>
+                    <button type="button" class="lepa-burbuja-item reservada" style="--bx:120px; --by:-14px;" title="Espacio reservado" disabled>
+                        <span class="lepa-burbuja-icono">＋</span>
+                        <span class="lepa-burbuja-lbl">Próximo</span>
+                    </button>
+                </div>
+
+                <button type="button" class="lepa-crm-personaje" id="lepaCrmPersonaje" title="Clic para ver opciones de Lepa">
                     <span id="lepaCrmPersonajeSvg">${generarSvgTortuga("normal", 90, paletaActual, true)}</span>
                     <span class="lepa-crm-badge hidden" id="lepaCrmBadge">0</span>
                 </button>
             </div>
 
-            <!-- Llamador discreto en esquina inferior izquierda -->
-            <button type="button" class="lepa-crm-llamador visible" id="lepaCrmLlamador" title="Llamar a Lepa (Tu asistente tortuga)">
+            <!-- Caparazón en esquina inferior izquierda: al darle clic sale Lepa -->
+            <button type="button" class="lepa-crm-llamador visible" id="lepaCrmLlamador" title="Clic en el caparazón para que salga Lepa">
                 <span id="lepaCrmLlamadorSvg">${generarSvgTortugaLlamador(paletaActual, 0)}</span>
                 <span class="lepa-crm-badge hidden" id="lepaCrmBadgeLlamador">0</span>
             </button>
 
-            <!-- Panel interactivo de ayuda -->
-            <div class="lepa-crm-panel oculto" id="lepaCrmPanel" role="dialog" aria-label="Asistente Lepa">
+            <!-- Panel minimalista de Chat IA -->
+            <div class="lepa-crm-panel oculto" id="lepaCrmPanel" role="dialog" aria-label="Chat IA de Lepa">
                 <div class="lepa-crm-panel-head">
                     <div class="lepa-crm-head-id">
                         <span class="lepa-crm-head-av" id="lepaCrmHeaderAvatar">${generarSvgTortuga("normal", 46, paletaActual, false)}</span>
                         <div>
-                            <div class="lepa-crm-head-title"><strong>Lepa</strong> <span class="lepa-crm-pill">AYUDA</span></div>
-                            <div class="lepa-crm-head-sub" id="lepaCrmEstadoTxt">Lista para ayudarte · 0 lecturas nube</div>
+                            <div class="lepa-crm-head-title"><strong>Lepa</strong> <span class="lepa-crm-pill">IA</span></div>
+                            <div class="lepa-crm-head-sub" id="lepaCrmEstadoTxt">En línea · Lista para orientarte</div>
                         </div>
                     </div>
-                    <button type="button" class="lepa-crm-x" id="lepaCrmCerrarPanel" title="Cerrar">✕</button>
+                    <div style="display:flex; align-items:center; gap:5px;">
+                        <button type="button" class="lepa-crm-x" id="lepaCrmToggleGeminiBox" title="Configurar Gemini Worker" style="font-size:13px;">⚙</button>
+                        <button type="button" class="lepa-crm-x" id="lepaCrmCerrarPanel" title="Cerrar">✕</button>
+                    </div>
                 </div>
 
-                <div class="lepa-crm-tabs" id="lepaCrmTabs">
-                    <button type="button" class="lepa-crm-tab activo" data-tab="chat">Ayuda</button>
-                    <button type="button" class="lepa-crm-tab" data-tab="pulso">Pulso</button>
-                    <button type="button" class="lepa-crm-tab" data-tab="ajustes">Lepa 😎</button>
+                <div class="lepa-crm-bloque oculto" id="lepaCrmGeminiBox" style="padding:8px 12px; border-bottom:1px solid rgba(0,0,0,0.08); background:#faf8f2;">
+                    <span class="lepa-crm-label" style="display:block; margin-bottom:4px;">✨ Endpoint Gemini Worker</span>
+                    <div style="display:flex; gap:5px;">
+                        <input type="text" id="lepaCrmGeminiUrl" class="lepa-crm-input" style="font-size:11px; padding:6px 10px;" placeholder="URL de Worker o AIza... (solo esta PC)" value="${escapeHtml(obtenerEndpointGemini())}">
+                        <button type="button" id="lepaCrmGeminiSave" class="lepa-crm-chip" style="font-weight:700;">Guardar</button>
+                    </div>
                 </div>
 
                 <div class="lepa-crm-body" id="lepaCrmTab-chat">
@@ -730,51 +748,6 @@ function construirUI() {
                         <button type="submit" class="lepa-crm-send" title="Enviar">➤</button>
                     </form>
                 </div>
-
-                <div class="lepa-crm-body oculto" id="lepaCrmTab-pulso">
-                    <div id="lepaCrmPulsoBox"></div>
-                    <button type="button" class="btn-corp-outline lepa-crm-fullbtn" id="lepaCrmBtnMsgPulso" style="margin-top:8px;">💬 Enviar mensaje a Refacciones / Asesores / Garantías</button>
-                    <button type="button" class="btn-corp-outline lepa-crm-fullbtn" id="lepaCrmBtnChistePulso" style="margin-top:6px;">😂 Cuéntame un chiste</button>
-                </div>
-
-                <div class="lepa-crm-body oculto" id="lepaCrmTab-ajustes">
-                    <div class="lepa-crm-bloque">
-                        <span class="lepa-crm-label">Estilo de Lepa (Squirtle Squad 😎)</span>
-                        <div class="lepa-crm-paletas" id="lepaCrmPaletas">${paletasHtml}</div>
-                    </div>
-                    <div class="lepa-crm-bloque">
-                        <span class="lepa-crm-label">Actividades, Saxofón y Travesuras</span>
-                        <div class="lepa-crm-demo-row">
-                            <button type="button" class="lepa-crm-chip" data-act="sax">🎷 Tocar Sax</button>
-                            <button type="button" class="lepa-crm-chip" data-act="rubik">🧊 Cubo Rubik</button>
-                            <button type="button" class="lepa-crm-chip" data-act="dormida">😴 Dormir</button>
-                            <button type="button" class="lepa-crm-chip" data-act="maldad">😈 Comer letras</button>
-                            <button type="button" class="lepa-crm-chip" data-act="caminar">🐾 Caminar</button>
-                            <button type="button" class="lepa-crm-chip" data-act="chiste">😂 Chiste</button>
-                        </div>
-                    </div>
-                    <div class="lepa-crm-bloque">
-                        <span class="lepa-crm-label">Probar fases de enojo</span>
-                        <div class="lepa-crm-demo-row">
-                            <button type="button" class="lepa-crm-chip" data-demo="normal">😎 Cool</button>
-                            <button type="button" class="lepa-crm-chip" data-demo="atenta">🤨 Atenta</button>
-                            <button type="button" class="lepa-crm-chip" data-demo="molesta">😒 Baja lentes</button>
-                            <button type="button" class="lepa-crm-chip" data-demo="enojada">😤 ¡Avienta lentes!</button>
-                        </div>
-                    </div>
-                    <div class="lepa-crm-bloque">
-                        <span class="lepa-crm-label">✨ Gemini + Google (Worker URL o Clave local)</span>
-                        <div style="display:flex; gap:5px;">
-                            <input type="text" id="lepaCrmGeminiUrl" class="lepa-crm-input" style="font-size:11px; padding:6px 10px;" placeholder="URL de Worker o AIza... (solo en esta PC)" value="${escapeHtml(obtenerEndpointGemini())}">
-                            <button type="button" id="lepaCrmGeminiSave" class="lepa-crm-chip" style="font-weight:700;">Guardar</button>
-                        </div>
-                    </div>
-                    <div class="lepa-crm-bloque" style="display:flex; flex-direction:column; gap:6px;">
-                        <button type="button" class="btn-corp-outline lepa-crm-fullbtn" id="lepaCrmToggleSonidoSax"></button>
-                        <button type="button" class="btn-corp-outline lepa-crm-fullbtn" id="lepaCrmToggleChistes"></button>
-                        <button type="button" class="btn-corp-outline lepa-crm-fullbtn" id="lepaCrmToggleSilencio"></button>
-                    </div>
-                </div>
             </div>
         </div>
     `);
@@ -782,6 +755,7 @@ function construirUI() {
     ui.actor = document.getElementById("lepaCrmActor");
     ui.personaje = document.getElementById("lepaCrmPersonaje");
     ui.personajeSvg = document.getElementById("lepaCrmPersonajeSvg");
+    ui.menuBurbujas = document.getElementById("lepaCrmMenuBurbujas");
     ui.llamador = document.getElementById("lepaCrmLlamador");
     ui.llamadorSvg = document.getElementById("lepaCrmLlamadorSvg");
     ui.badge = document.getElementById("lepaCrmBadge");
@@ -794,17 +768,15 @@ function construirUI() {
     ui.headerAvatar = document.getElementById("lepaCrmHeaderAvatar");
     ui.estadoTxt = document.getElementById("lepaCrmEstadoTxt");
     ui.chatBox = document.getElementById("lepaCrmChatBox");
-    ui.pulsoBox = document.getElementById("lepaCrmPulsoBox");
+    ui.pulsoBox = null;
     ui.input = document.getElementById("lepaCrmInput");
-    ui.btnChistes = document.getElementById("lepaCrmToggleChistes");
-    ui.btnSilencio = document.getElementById("lepaCrmToggleSilencio");
 
     const renderChipsPersonalizados = () => {
         const cont = document.getElementById("lepaCrmChips");
         if (!cont) return;
         const lista = adminMode
             ? [
-                { q: "¿Cómo voy hoy?", lbl: "Pulso general" },
+                { q: "¿Cómo voy hoy?", lbl: "¿Cómo voy?" },
                 { q: "Garantía Hyundai", lbl: "Garantía" },
                 { q: "Servicio 40,000 km", lbl: "Guía 40k" },
                 { q: "Cuéntame un chiste", lbl: "😂 Chiste" }
@@ -820,27 +792,76 @@ function construirUI() {
     };
     renderChipsPersonalizados();
 
+    const toggleBurbujas = (abrir = null) => {
+        if (!ui.menuBurbujas) return;
+        const abrirReal = abrir === null ? !ui.menuBurbujas.classList.contains("abierto") : abrir;
+        if (abrirReal) {
+            ui.panel.classList.add("oculto");
+            ui.globo.classList.add("oculto");
+            mostrarActor(true);
+            actualizarVisualTortuga("saludar");
+            ui.menuBurbujas.classList.add("abierto");
+        } else {
+            ui.menuBurbujas.classList.remove("abierto");
+            if (ui.panel.classList.contains("oculto") && ui.globo.classList.contains("oculto")) {
+                mostrarActor(false);
+            }
+        }
+    };
+
     const togglePanel = (abrir = null) => {
         const abrirReal = abrir === null ? ui.panel.classList.contains("oculto") : abrir;
+        if (ui.menuBurbujas) ui.menuBurbujas.classList.remove("abierto");
         ui.panel.classList.toggle("oculto", !abrirReal);
         if (abrirReal) {
             ui.globo.classList.add("oculto");
             mostrarActor(true);
             renderChipsPersonalizados();
-            renderPulsoCrm();
             if (ui.chatBox.children.length === 0) {
                 const perfilSaludo = adminMode ? "Modo Administrador" : "Control de Citas";
-                agregarMensajeChat("ia", `¡Hola (${perfilSaludo})! Soy <strong>Lepa</strong> 🐢👓. Pregúntame por cualquier cliente/VIN, objeciones, dudas técnicas (busco con Google/Gemini) o pídeme un chiste.`, "saludar");
+                agregarMensajeChat("ia", `¡Hola (${perfilSaludo})! Soy <strong>Lepa</strong> 🐢😎. Pregúntame por cualquier cliente/VIN, objeciones, dudas técnicas (busco con Google/Gemini) o pídeme un chiste.`, "saludar");
             }
+            setTimeout(() => ui.input?.focus(), 60);
         } else {
             if (ui.globo.classList.contains("oculto")) mostrarActor(false);
         }
     };
 
-    ui.personaje.addEventListener("click", () => togglePanel());
-    ui.llamador.addEventListener("click", () => togglePanel(true));
+    ui.llamador.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleBurbujas(true);
+    });
+    ui.personaje.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (!ui.panel.classList.contains("oculto")) {
+            togglePanel(false);
+        } else {
+            toggleBurbujas();
+        }
+    });
+
+    document.getElementById("lepaCrmBurbujaChat")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        togglePanel(true);
+    });
+    document.getElementById("lepaCrmBurbujaMensajes")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleBurbujas(false);
+        if (typeof window.abrirMensajeClienteCrm === "function") {
+            window.abrirMensajeClienteCrm(null);
+        }
+    });
+    document.addEventListener("click", (e) => {
+        if (!ui.menuBurbujas?.classList.contains("abierto")) return;
+        if (e.target.closest("#lepaCrmActor") || e.target.closest("#lepaCrmLlamador")) return;
+        toggleBurbujas(false);
+    });
+
     document.getElementById("lepaCrmBtnAbrirPanel").addEventListener("click", () => togglePanel(true));
     document.getElementById("lepaCrmCerrarPanel").addEventListener("click", () => togglePanel(false));
+    document.getElementById("lepaCrmToggleGeminiBox")?.addEventListener("click", () => {
+        document.getElementById("lepaCrmGeminiBox")?.classList.toggle("oculto");
+    });
 
     ui.btnAccion.addEventListener("click", () => {
         if (typeof accionGloboActual === "function") accionGloboActual();
@@ -856,18 +877,6 @@ function construirUI() {
         claveAlertaActual = null;
         accionGloboActual = null;
         ocultarGloboYEsconder();
-    });
-
-    // Pestañas
-    document.getElementById("lepaCrmTabs").addEventListener("click", (e) => {
-        const btn = e.target.closest(".lepa-crm-tab");
-        if (!btn) return;
-        const tab = btn.dataset.tab;
-        document.querySelectorAll("#lepaCrmTabs .lepa-crm-tab").forEach(t => t.classList.toggle("activo", t === btn));
-        ["chat", "pulso", "ajustes"].forEach(id => {
-            document.getElementById(`lepaCrmTab-${id}`)?.classList.toggle("oculto", id !== tab);
-        });
-        if (tab === "pulso") renderPulsoCrm();
     });
 
     // Chat submit + chips (local instantáneo -> Gemini + Google Search si es duda abierta)
@@ -913,18 +922,6 @@ function construirUI() {
         if (chip) enviar(chip.dataset.q);
     });
 
-    document.getElementById("lepaCrmBtnMsgPulso")?.addEventListener("click", () => {
-        togglePanel(false);
-        if (typeof window.abrirMensajeClienteCrm === "function") {
-            window.abrirMensajeClienteCrm(null);
-        }
-    });
-
-    document.getElementById("lepaCrmBtnChistePulso").addEventListener("click", () => {
-        togglePanel(false);
-        setTimeout(() => contarChisteEspontaneo(true), 120);
-    });
-
     document.getElementById("lepaCrmGeminiSave")?.addEventListener("click", () => {
         const inp = document.getElementById("lepaCrmGeminiUrl");
         const btn = document.getElementById("lepaCrmGeminiSave");
@@ -934,80 +931,6 @@ function construirUI() {
             btn.textContent = "✓ Guardado";
             setTimeout(() => { btn.textContent = "Guardar"; }, 1800);
         }
-    });
-
-    // Selector de paletas
-    document.getElementById("lepaCrmPaletas").addEventListener("click", (e) => {
-        const btn = e.target.closest(".lepa-crm-paleta-btn");
-        if (!btn || !PALETAS_TORTUGA[btn.dataset.paleta]) return;
-        paletaActual = btn.dataset.paleta;
-        try { localStorage.setItem(PALETA_KEY, paletaActual); } catch { /* cuota */ }
-        document.querySelectorAll(".lepa-crm-paleta-btn").forEach(b => b.classList.toggle("activo", b === btn));
-        actualizarVisualTortuga("saludar");
-    });
-
-    // Probar animaciones y caras (incluyendo ¡aventar lentes!)
-    document.querySelectorAll("[data-demo]").forEach(btn => {
-        btn.addEventListener("click", () => {
-            const modo = btn.dataset.demo;
-            const msgs = {
-                normal: "<strong>Fase 0 · Amigable:</strong><br>Hola, cuando puedas revisamos tus clientes de hoy sin presión 🐢👓",
-                atenta: "<strong>Fase 1 · Atenta:</strong><br>Psst… ya te recordé una vez, ¿le echamos ojo al pendiente?",
-                molesta: "<strong>Fase 2 · Se baja los lentes:</strong><br>Mmm… ya van 3 veces que me ignoras y el pendiente sigue igual 😒",
-                enojada: "<strong>Fase 3 · ¡Avienta los lentes! 😤</strong><br>¡Ya estuvo bueno! Me hiciste aventar los anteojos… ¡atiende ese pendiente y vuelvo a sonreír!",
-                chiste: `<strong>🐢 Chiste al instante:</strong><br>${escapeHtml(obtenerChisteAleatorioLepa())}`
-            };
-            togglePanel(false);
-            setTimeout(() => {
-                mostrarGlobo({
-                    html: msgs[modo] || msgs.normal,
-                    modo,
-                    clave: null,
-                    textoCerrar: modo === "enojada" ? "Perdón Lepa 😅" : "✓ Va",
-                    autoOcultarMs: 9000
-                });
-            }, 100);
-        });
-    });
-
-    // Botones de actividades divertidas (Sax, Rubik, Dormir, Comer letras, Caminar, Chiste)
-    document.querySelectorAll("[data-act]").forEach(btn => {
-        btn.addEventListener("click", () => {
-            const act = btn.dataset.act;
-            togglePanel(false);
-            setTimeout(() => ejecutarActividadLepa(act, true), 100);
-        });
-    });
-
-    // Toggles de sonido sax, vida/chistes y silencio
-    const btnSonidoSax = document.getElementById("lepaCrmToggleSonidoSax");
-    const syncBtns = () => {
-        if (btnSonidoSax) btnSonidoSax.textContent = estaSonidoSaxActivo() ? "🔊 Sonido Saxofón: Activo" : "🔇 Sonido Saxofón: Silenciado";
-        ui.btnChistes.textContent = chistesActivos ? "✨ Actividades / Chistes en reposo: Activos" : "💤 Actividades en reposo: Apagadas";
-        ui.btnSilencio.textContent = estaSilenciada() ? "🔔 Reactivar burbujas de Lepa" : "🔕 Silenciar burbujas (1 hr)";
-    };
-    syncBtns();
-
-    btnSonidoSax?.addEventListener("click", () => {
-        toggleSonidoSax();
-        if (!estaSonidoSaxActivo()) detenerSaxofonAudio();
-        syncBtns();
-    });
-
-    ui.btnChistes.addEventListener("click", () => {
-        chistesActivos = !chistesActivos;
-        try { localStorage.setItem(CHISTES_KEY, chistesActivos ? "1" : "0"); } catch { /* cuota */ }
-        syncBtns();
-    });
-
-    ui.btnSilencio.addEventListener("click", () => {
-        if (estaSilenciada()) {
-            localStorage.removeItem(SILENCIO_KEY);
-        } else {
-            localStorage.setItem(SILENCIO_KEY, String(Date.now() + 60 * 60 * 1000));
-            ocultarGloboYEsconder();
-        }
-        syncBtns();
     });
 }
 
