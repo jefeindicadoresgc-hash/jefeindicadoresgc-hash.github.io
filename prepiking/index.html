@@ -63,7 +63,8 @@
             "YCR0": { destino: "PRINCIPAL/asesor.html?u=eugenia", registrarActividad: true },
             "YCE":  { destino: "PRINCIPAL/citas.html", registrarActividad: true },
             "CRM":  { destino: "CRM/index.html", registrarActividad: false, esCrm: true },
-            "0520": { destino: "../erick-kpi_hyundai/index.html", registrarActividad: false }
+            "0520": { destino: "../erick-kpi_hyundai/index.html", registrarActividad: false },
+            "2099": { destino: "../movil/index.html", registrarActividad: false, esMovil: true }
         };
 
         const reto = retos[Math.floor(Math.random() * retos.length)];
@@ -137,25 +138,14 @@
                 if (directo.esCrm) {
                     sessionStorage.setItem("crm_from_prepiking", "PORTAL");
                 }
+                if (directo.esMovil) {
+                    localStorage.setItem("kpi_hyundai_movil_auth_v1", "1");
+                }
                 window.location.href = directo.destino;
                 return;
             }
 
-            // 2. Respaldo Súper Administrador de Órdenes (2099)
-            if (claveRaw === "2099") {
-                sessionStorage.setItem("hyundai_ordenes_sesion", JSON.stringify({
-                    clave: "2099",
-                    nombre: "Súper Administrador (2099)",
-                    rol: "Administrador",
-                    secciones: ["A", "S", "N", "V", "G", "I"],
-                    esAdmin: true,
-                    esSuperAdmin: true
-                }));
-                window.location.href = "PRINCIPAL/ordenes.html";
-                return;
-            }
-
-            // 3. Usuarios registrados en Control de Órdenes (Firebase: Miguel YCA0, Garantías, Siniestros, etc.)
+            // 2. Usuarios registrados en Control de Órdenes (Firebase: Miguel YCA0, Garantías, Siniestros, etc.)
             validando = true;
             btnEntrar.disabled = true;
             btnEntrar.innerText = "Validando...";
