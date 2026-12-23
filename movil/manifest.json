@@ -1,0 +1,20 @@
+{
+  "name": "KPI Ejecutivo · Hyundai Coatzacoalcos",
+  "short_name": "KPI Hyundai",
+  "description": "Tablero ejecutivo móvil en tiempo real de Postventa Hyundai Coatzacoalcos (Rentabilidad, Citas, Taller, Refacciones y Alertas LEPA).",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f3ec",
+  "theme_color": "#181818",
+  "lang": "es-MX",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

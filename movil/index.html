@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#181818">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="KPI Hyundai">
+    <title>KPI Móvil · Hyundai Coatzacoalcos</title>
+
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/svg+xml" href="./icon.svg">
+    <link rel="apple-touch-icon" href="./icon.svg">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./style.css">
+
+    <!-- Firebase v8 (mismas instancias que main) + Chart.js -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+
+    <!-- #region PANTALLA DE ACCESO PIN -->
+    <div id="pinGate" class="pin-gate" aria-label="Acceso Ejecutivo">
+        <div class="pin-card">
+            <img src="./icon.svg" alt="KPI Hyundai" class="pin-logo">
+            <h1 class="pin-title">KPI Ejecutivo</h1>
+            <p class="pin-sub">Hyundai Coatzacoalcos · Postventa</p>
+
+            <div class="pin-dots" id="pinDots" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+            </div>
+            <div class="pin-error" id="pinError"></div>
+
+            <div class="pin-pad" role="group" aria-label="Teclado numérico">
+                <button type="button" class="pin-key" data-digit="1">1</button>
+                <button type="button" class="pin-key" data-digit="2">2</button>
+                <button type="button" class="pin-key" data-digit="3">3</button>
+                <button type="button" class="pin-key" data-digit="4">4</button>
+                <button type="button" class="pin-key" data-digit="5">5</button>
+                <button type="button" class="pin-key" data-digit="6">6</button>
+                <button type="button" class="pin-key" data-digit="7">7</button>
+                <button type="button" class="pin-key" data-digit="8">8</button>
+                <button type="button" class="pin-key" data-digit="9">9</button>
+                <button type="button" class="pin-key pin-key-muted" id="btnPinClear">C</button>
+                <button type="button" class="pin-key" data-digit="0">0</button>
+                <button type="button" class="pin-key pin-key-muted" id="btnPinBack" aria-label="Borrar">⌫</button>
+            </div>
+            <p class="pin-hint">Tu sesión queda guardada en este teléfono.</p>
+        </div>
+    </div>
+    <!-- #endregion -->
+
+    <!-- #region APP SHELL -->
+    <div id="appShell" class="app-shell oculto">
+
+        <!-- BARRA SUPERIOR FIJA -->
+        <header class="m-header">
+            <div class="m-header-top">
+                <div class="m-brand">
+                    <span class="m-live-dot" id="liveDot" title="Conectado en vivo"></span>
+                    <div>
+                        <div class="m-title" id="headerTitle">Pulso Ejecutivo</div>
+                        <div class="m-subtitle" id="headerSync">Conectando en vivo…</div>
+                    </div>
+                </div>
+                <div class="m-header-actions">
+                    <button type="button" class="m-icon-btn" id="btnRefresh" title="Actualizar datos" aria-label="Actualizar">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                    </button>
+                    <a href="../index.html" class="m-icon-btn" title="Abrir versión escritorio" aria-label="Escritorio">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                    </a>
+                    <button type="button" class="m-icon-btn" id="btnLock" title="Bloquear pantalla" aria-label="Bloquear">
+                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="m-period-bar">
+                <select id="selMes" class="m-select" aria-label="Mes">
+                    <option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option>
+                    <option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option>
+                    <option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option>
+                    <option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
+                </select>
+                <select id="selAnio" class="m-select m-select-year" aria-label="Año">
+                    <option value="2024">2024</option><option value="2025">2025</option>
+                    <option value="2026">2026</option><option value="2027">2027</option>
+                </select>
+                <span class="m-period-pill" id="headerSnapshotDate">Snapshot: —</span>
+            </div>
+        </header>
+
+        <!-- CONTENIDO PRINCIPAL -->
+        <main class="m-main">
+
+            <!-- ==================== VISTA 1: INICIO ==================== -->
+            <section id="view-inicio" class="m-view activa">
+                <!-- Tarjeta Héroe: Venta Sin IVA vs Objetivo -->
+                <article class="hero-card">
+                    <div class="hero-top">
+                        <span class="hero-label">VENTA POSTVENTA (SIN IVA)</span>
+                        <span class="hero-badge" id="homeAlcanceBadge">0%</span>
+                    </div>
+                    <div class="hero-value" id="homeVentaTotal">$0</div>
+                    <div class="hero-meta">
+                        <span id="homeObjetivoTxt">Objetivo: $0</span>
+                        <span id="homeFaltanteTxt">Faltante: $0</span>
+                    </div>
+                    <div class="progress-track progress-track-dark">
+                        <div class="progress-fill" id="homeProgressBar" style="width:0%"></div>
+                    </div>
+                    <div class="hero-footer">
+                        <div>
+                            <div class="hero-mini-lbl">Utilidad Global</div>
+                            <div class="hero-mini-val" id="homeUtilidadGlobal">$0</div>
+                        </div>
+                        <div style="text-align:right;">
+                            <div class="hero-mini-lbl">Margen</div>
+                            <div class="hero-mini-val" id="homeMargenPct">0%</div>
+                        </div>
+                    </div>
+                </article>
+
+                <!-- Semáforo 2x2 -->
+                <div class="kpi-grid-2">
+                    <button type="button" class="kpi-tile" data-goto="citas">
+                        <div class="kpi-tile-top">
+                            <span class="kpi-tile-lbl">CITAS DEL MES</span>
+                            <span class="kpi-dot" id="dotCitas"></span>
+                        </div>
+                        <div class="kpi-tile-val" id="homeCitasTotal">0</div>
+                        <div class="kpi-tile-sub" id="homeCitasSub">Recibidas: 0 (0%)</div>
+                    </button>
+
+                    <button type="button" class="kpi-tile" data-goto="citas">
+                        <div class="kpi-tile-top">
+                            <span class="kpi-tile-lbl">NO SHOW</span>
+                            <span class="kpi-dot" id="dotNoShow"></span>
+                        </div>
+                        <div class="kpi-tile-val" id="homeNoShowPct">0%</div>
+                        <div class="kpi-tile-sub" id="homeNoShowSub">0 citas · Reag: 0</div>
+                    </button>
+
+                    <button type="button" class="kpi-tile" data-goto="rentabilidad">
+                        <div class="kpi-tile-top">
+                            <span class="kpi-tile-lbl">REFACCIONES</span>
+                            <span class="kpi-dot" id="dotRef"></span>
+                        </div>
+                        <div class="kpi-tile-val" id="homeRefAlc">0%</div>
+                        <div class="kpi-tile-sub" id="homeRefSub">Util: $0</div>
+                    </button>
+
+                    <button type="button" class="kpi-tile" data-goto="taller">
+                        <div class="kpi-tile-top">
+                            <span class="kpi-tile-lbl">TALLER HOY</span>
+                            <span class="kpi-dot" id="dotTaller"></span>
+                        </div>
+                        <div class="kpi-tile-val" id="homeTallerBahia">0</div>
+                        <div class="kpi-tile-sub" id="homeTallerSub">Sleeping: 0 · Órd: 0</div>
+                    </button>
+                </div>
+
+                <!-- Alerta rápida LEPA (solo visible si hay pendientes) -->
+                <button type="button" id="homeLepaBanner" class="lepa-banner oculto" data-goto="alertas">
+                    <div class="lepa-banner-ico" id="homeLepaIcon"></div>
+                    <div class="lepa-banner-txt">
+                        <strong id="homeLepaTitle">Alertas LEPA pendientes</strong>
+                        <span id="homeLepaSub">Toca para revisar y confirmar enterado</span>
+                    </div>
+                    <span class="lepa-banner-arrow">›</span>
+                </button>
+
+                <!-- Sleeping Over en Taller -->
+                <div class="section-head">
+                    <h2>Autos en Taller (Sleeping Over)</h2>
+                    <span class="count-pill" id="homeSleepingCount">0</span>
+                </div>
+                <div class="card-list" id="homeSleepingList">
+                    <div class="empty-state">Cargando unidades activas…</div>
+                </div>
+            </section>
+
+            <!-- ==================== VISTA 2: RENTABILIDAD ==================== -->
+            <section id="view-rentabilidad" class="m-view">
+                <article class="m-card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Resumen Rentabilidad</h2>
+                            <p class="card-sub" id="rentFechaSub">Basado en último mes guardado en Main</p>
+                        </div>
+                        <span class="status-pill" id="rentAlcancePill">0%</span>
+                    </div>
+                    <div class="metric-row-3">
+                        <div class="metric-mini">
+                            <span>Venta S/IVA</span>
+                            <strong id="rentVentaSinIva">$0</strong>
+                        </div>
+                        <div class="metric-mini">
+                            <span>Util. Servicio</span>
+                            <strong id="rentUtilServ" class="txt-ok">$0</strong>
+                        </div>
+                        <div class="metric-mini">
+                            <span>Util. Mostrador</span>
+                            <strong id="rentUtilMost" class="txt-info">$0</strong>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="m-card">
+                    <div class="card-head">
+                        <h2 class="card-title">Venta vs Objetivo por División</h2>
+                    </div>
+                    <div class="chart-box-tall">
+                        <canvas id="chartRentabilidad"></canvas>
+                    </div>
+                    <div class="division-list" id="rentDivisionList"></div>
+                </article>
+
+                <article class="m-card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Refacciones en Vivo</h2>
+                            <p class="card-sub">Mostrador, Taller, Compras y Obsoletos</p>
+                        </div>
+                        <span class="status-pill" id="refLiveAlcPill">0%</span>
+                    </div>
+                    <div class="metric-row-2">
+                        <div class="metric-box">
+                            <span class="metric-box-lbl">Venta Mostrador</span>
+                            <strong id="refVenMost">$0</strong>
+                            <small id="refObjMost">Obj: $0 · Util: $0</small>
+                        </div>
+                        <div class="metric-box">
+                            <span class="metric-box-lbl">Venta Taller</span>
+                            <strong id="refVenTall">$0</strong>
+                            <small id="refObjTall">Obj: $0 · Util: $0</small>
+                        </div>
+                    </div>
+                    <div class="metric-row-2" style="margin-top:8px;">
+                        <div class="metric-box">
+                            <span class="metric-box-lbl">Compras Totales</span>
+                            <strong id="refComprasTot">$0</strong>
+                            <small id="refComprasObj">Obj: $0 (0%)</small>
+                        </div>
+                        <div class="metric-box">
+                            <span class="metric-box-lbl">Obsoletos G3 / G4</span>
+                            <strong id="refObsMonto">$0</strong>
+                            <small id="refObsSku">G3: 0 · G4: 0 SKUs</small>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="m-card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Avance de Asesores</h2>
+                            <p class="card-sub" id="asesoresSub">Objetivos vs Ventas del mes</p>
+                        </div>
+                    </div>
+                    <div class="division-list" id="asesoresList">
+                        <div class="empty-state">Sin datos de asesores en este mes.</div>
+                    </div>
+                </article>
+            </section>
+
+            <!-- ==================== VISTA 3: CITAS ==================== -->
+            <section id="view-citas" class="m-view">
+                <!-- Filtros rápidos -->
+                <div class="chip-scroll" id="citasFiltroTipo">
+                    <button type="button" class="chip activa" data-tipo="todos">Todas</button>
+                    <button type="button" class="chip" data-tipo="mantenimiento">Solo Mant.</button>
+                    <button type="button" class="chip" data-tipo="diagrep">Diag. y Rep.</button>
+                </div>
+
+                <div class="kpi-grid-2">
+                    <div class="kpi-tile static">
+                        <span class="kpi-tile-lbl">TOTAL CITAS</span>
+                        <div class="kpi-tile-val" id="citasTotVal">0</div>
+                        <div class="kpi-tile-sub" id="citasRecSub">Recibidas: 0 (0%)</div>
+                    </div>
+                    <div class="kpi-tile static">
+                        <span class="kpi-tile-lbl">NO SHOW</span>
+                        <div class="kpi-tile-val txt-err" id="citasNsVal">0%</div>
+                        <div class="kpi-tile-sub" id="citasNsSub">0 · Reag: 0 · Perd: 0</div>
+                    </div>
+                    <div class="kpi-tile static">
+                        <span class="kpi-tile-lbl">MANT. RECIBIDOS</span>
+                        <div class="kpi-tile-val" id="citasMantVal">0</div>
+                        <div class="kpi-tile-sub" id="citasSinCitaSub">Sin cita: 0</div>
+                    </div>
+                    <div class="kpi-tile static">
+                        <span class="kpi-tile-lbl">DIAG. / REP.</span>
+                        <div class="kpi-tile-val" id="citasDiagRepVal">0</div>
+                        <div class="kpi-tile-sub" id="citasDiagRepSub">Diag: 0 · Rep: 0</div>
+                    </div>
+                </div>
+
+                <article class="m-card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Tendencia Diaria (hasta hoy)</h2>
+                            <p class="card-sub">Citas agendadas por día y % No Show</p>
+                        </div>
+                    </div>
+                    <div class="chart-box">
+                        <canvas id="chartCitasDiarias"></canvas>
+                    </div>
+                </article>
+
+                <article class="m-card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">No Show Promedio por Día</h2>
+                            <p class="card-sub">% de citas que no asistieron cada día de la semana</p>
+                        </div>
+                    </div>
+                    <div class="weekday-grid" id="citasWeekdayGrid"></div>
+                </article>
+
+                <article class="m-card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Motivos de No Show</h2>
+                            <p class="card-sub" id="citasMotivosSub">Reagendadas vs Perdidas</p>
+                        </div>
+                    </div>
+                    <div id="citasMotivosList" class="division-list">
+                        <div class="empty-state">Sin No Shows en el periodo.</div>
+                    </div>
+                </article>
+
+                <div class="section-head">
+                    <h2>Sleeping Over (Sin Entregar)</h2>
+                    <span class="count-pill" id="citasSleepingCount">0</span>
+                </div>
+                <div class="card-list" id="citasSleepingList"></div>
+            </section>
+
+            <!-- ==================== VISTA 4: TALLER ==================== -->
+            <section id="view-taller" class="m-view">
+                <div class="kpi-grid-2">
+                    <div class="kpi-tile static">
+                        <span class="kpi-tile-lbl">EN BAHÍA HOY</span>
+                        <div class="kpi-tile-val txt-info" id="tallerEnBahia">0</div>
+                        <div class="kpi-tile-sub" id="tallerAdicSub">Adicionales activos: 0</div>
+                    </div>
+                    <div class="kpi-tile static">
+                        <span class="kpi-tile-lbl">EN ESPERA</span>
+                        <div class="kpi-tile-val txt-warn" id="tallerEspera">0</div>
+                        <div class="kpi-tile-sub" id="tallerFinHoySub">Finalizados hoy: 0</div>
+                    </div>
+                </div>
+
+                <div class="section-head">
+                    <h2>Unidades Activas en Taller</h2>
+                    <span class="count-pill" id="tallerActivosCount">0</span>
+                </div>
+                <div class="card-list" id="tallerActivosList">
+                    <div class="empty-state">Sin trabajos activos en este momento.</div>
+                </div>
+
+                <article class="m-card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Órdenes al Día (Abiertas)</h2>
+                            <p class="card-sub" id="ordenesSyncSub">Esperando datos en vivo…</p>
+                        </div>
+                        <strong id="ordenesTotalDinero" style="font-size:0.9rem;">$0</strong>
+                    </div>
+                    <div class="semaforo-row" id="ordenesSemaforoRow">
+                        <div class="sem-pill ok"><span>&lt;15d</span><strong id="ordOk">0</strong></div>
+                        <div class="sem-pill warn"><span>15-29d</span><strong id="ordWarn">0</strong></div>
+                        <div class="sem-pill err"><span>≥30d</span><strong id="ordErr">0</strong></div>
+                        <div class="sem-pill info"><span>BO</span><strong id="ordBo">0</strong></div>
+                    </div>
+                    <div class="division-list" id="ordenesDeptoList" style="margin-top:10px;"></div>
+                </article>
+
+                <article class="m-card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Productividad Técnicos</h2>
+                            <p class="card-sub" id="tecMesSub">Trabajos terminados del mes</p>
+                        </div>
+                        <span class="status-pill" id="tecTotalPill">0 trab.</span>
+                    </div>
+                    <div class="division-list" id="tecnicosList">
+                        <div class="empty-state">Sin registros de técnicos este mes.</div>
+                    </div>
+                </article>
+            </section>
+
+            <!-- ==================== VISTA 5: ALERTAS Y LEPA ==================== -->
+            <section id="view-alertas" class="m-view">
+                <div class="lepa-hero">
+                    <div class="lepa-hero-avatar" id="lepaViewAvatar"></div>
+                    <div>
+                        <h2 class="lepa-hero-title">Centro de Alertas LEPA</h2>
+                        <p class="lepa-hero-sub" id="lepaViewSub">Todo al corriente</p>
+                    </div>
+                </div>
+
+                <div class="chip-scroll" id="alertasFiltro">
+                    <button type="button" class="chip activa" data-tab="pendientes">Pendientes (<span id="cntPend">0</span>)</button>
+                    <button type="button" class="chip" data-tab="historial">Historial LEPA</button>
+                    <button type="button" class="chip" data-tab="vp">Ventas Perdidas (<span id="cntVp">0</span>)</button>
+                    <button type="button" class="chip" data-tab="adicionales">Adicionales (<span id="cntAdic">0</span>)</button>
+                </div>
+
+                <div class="card-list" id="alertasLista">
+                    <div class="empty-state">Cargando alertas…</div>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- BARRA DE NAVEGACIÓN INFERIOR -->
+        <nav class="bottom-nav" aria-label="Navegación principal">
+            <button type="button" class="nav-item activa" data-view="inicio">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 0 0 1 1h3m10-11l2 2m-2-2v10a1 1 0 0 1-1 1h-3m-6 0a1 1 0 0 0 1-1v-4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1m-6 0h6"/></svg>
+                <span>Inicio</span>
+            </button>
+            <button type="button" class="nav-item" data-view="rentabilidad">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                <span>Rentab.</span>
+            </button>
+            <button type="button" class="nav-item" data-view="citas">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span>Citas</span>
+            </button>
+            <button type="button" class="nav-item" data-view="taller">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                <span>Taller</span>
+            </button>
+            <button type="button" class="nav-item" data-view="alertas">
+                <span class="nav-icon-wrap">
+                    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                    <span class="nav-badge oculto" id="navAlertBadge">0</span>
+                </span>
+                <span>Alertas</span>
+            </button>
+        </nav>
+    </div>
+    <!-- #endregion -->
+
+    <!-- #region BOTTOM SHEET DETALLE -->
+    <div id="sheetBackdrop" class="sheet-backdrop oculto" role="dialog" aria-modal="true">
+        <div class="sheet-panel">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+                <div>
+                    <h3 id="sheetTitle">Detalle</h3>
+                    <div id="sheetSub" class="sheet-sub"></div>
+                </div>
+                <button type="button" class="sheet-close" id="btnCloseSheet" aria-label="Cerrar">✕</button>
+            </div>
+            <div id="sheetBody" class="sheet-body"></div>
+        </div>
+    </div>
+    <!-- #endregion -->
+
+    <div id="mToast" class="m-toast" role="status" aria-live="polite"></div>
+
+    <script src="./app.js" defer></script>
+</body>
+</html>
