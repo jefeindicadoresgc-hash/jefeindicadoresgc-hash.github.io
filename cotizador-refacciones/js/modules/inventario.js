@@ -2,6 +2,7 @@ import { db, dbCorporativo } from "../config/firebase.js";
 import { doc, setDoc, getDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { ref as refRTDB, onValue as onValueRTDB } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 import { escapeHTML, cleanPartNumber, getTodayDDMMYYYY, isSameDayEsMX, readExcelAsMatrix } from "../utils/formatters.js";
+import { normalizarUbicacionesAlmacen } from "./anaquel.js";
 
 window.piezasInventario = [];
 window.inventarioMap = new Map();
@@ -148,6 +149,14 @@ export async function cargarInventarioDesdeDB() {
             for (const key in rawUbi) {
                 const cleanKey = cleanPartNumber(key);
                 if (cleanKey) window.ubicacionesAlmacen[cleanKey] = rawUbi[key];
+            }
+            const { migrados } = normalizarUbicacionesAlmacen(window.ubicacionesAlmacen);
+            if (migrados > 0) {
+                setDoc(
+                    doc(db, "configuracion", "ubicaciones_almacen"),
+                    { datos: window.ubicacionesAlmacen },
+                    { merge: true }
+                ).catch((err) => console.warn("Migración ubicaciones pendiente de guardar:", err));
             }
         }
 

@@ -9,7 +9,7 @@ function cleanAnaquelLabel(text) {
 window.inicializarMapas = function () {
     const mapasHTML = `
         <div class="map-section"><h3 class="map-title">📍 ALMACÉN PRINCIPAL</h3>
-            <div class="layout-grid" style="grid-template-columns: 65px 65px 1fr 1fr 75px; grid-template-rows: 20px repeat(6, 1fr) 25px;">
+            <div class="layout-grid" style="grid-template-columns: 65px 65px 1fr 1fr 132px; grid-template-rows: 20px repeat(6, 1fr) 25px;">
                 <div class="anaquel" id="anq-ACEITES1" style="grid-column: 1; grid-row: 1 / span 4; background:#fff9c4; border-color:#fbc02d; color:#f57f17; font-size:9px;">ACEITES</div>
                 <div class="anaquel" id="anq-ACEITES2" style="grid-column: 2; grid-row: 1 / span 2; background:#fff9c4; border-color:#fbc02d; color:#f57f17; font-size:9px;">ACEITES</div>
                 <div style="grid-column: 3 / span 3; grid-row: 1; text-align: center; border-bottom: 1px solid #ccc; font-size: 10px; font-weight: bold; color: #666; display:flex; align-items:flex-end; justify-content:center; padding-bottom:2px;">ALMACÉN PRINCIPAL</div>
@@ -17,7 +17,10 @@ window.inicializarMapas = function () {
                 <div class="anaquel" id="anq-E2" style="grid-column: 4 / span 2; grid-row: 2;">ANAQUEL E2</div>
                 <div class="pasillo vertical" style="grid-column: 2; grid-row: 3 / span 5;">PASILLO</div>
                 <div class="pasillo" style="grid-column: 3 / span 2; grid-row: 3;">PASILLO</div>
-                <div class="anaquel" id="anq-C1C2" style="grid-column: 5; grid-row: 3; font-size: 9px;">ANAQUEL<br>C1 Y C2</div>
+                <div class="anaquel-split-group" style="grid-column: 5; grid-row: 3;">
+                    <div class="anaquel anaquel-split-item" id="anq-C1">ANAQUEL<br>C1</div>
+                    <div class="anaquel anaquel-split-item" id="anq-C2">ANAQUEL<br>C2</div>
+                </div>
                 <div class="anaquel" id="anq-B1" style="grid-column: 3; grid-row: 4;">ANAQUEL B1</div>
                 <div class="anaquel" id="anq-B2" style="grid-column: 4 / span 2; grid-row: 4;">ANAQUEL B2</div>
                 <div class="anaquel" id="anq-ADUANA" style="grid-column: 1; grid-row: 5 / span 3; background:#ffe0b2; border-color:#ffb74d; color:#e65100; font-size:9px;">ADUANA</div>
@@ -123,14 +126,32 @@ window.abrirModalAsignacion = function (serie) {
 
     if (infoPrevia && infoPrevia.anaquelKey) {
         let targetKey = infoPrevia.anaquelKey;
-        if (targetKey === "C1" || targetKey === "C2") targetKey = "C1C2";
+        let extraPrevia = infoPrevia.extra || "";
+
+        if (targetKey === "C1C2") {
+            const match = String(extraPrevia).match(/^NIVEL\s+(\d+)\s*-\s*S(\d+)$/i);
+            if (match && parseInt(match[2], 10) >= 8) {
+                targetKey = "C2";
+                extraPrevia = `NIVEL ${parseInt(match[1], 10)} - S${parseInt(match[2], 10) - 7}`;
+            } else {
+                targetKey = "C1";
+            }
+        }
+        if (targetKey === "G" && /^NIVEL\s+4\s*-\s*S[1-6]$/i.test(String(extraPrevia))) {
+            extraPrevia = "NIVEL 4 - S1-S6";
+        }
 
         const target = document.getElementById(`asignar-anq-${targetKey}`);
         if (target) {
             target.click();
-            if (infoPrevia.extra) {
-                document.getElementById("modal-ubi-extra").value = infoPrevia.extra;
-                document.getElementById("btn-guardar-coordenada").style.display = "block";
+            if (extraPrevia) {
+                const celdaActiva = document.querySelector(`#contenedor-micro-grid-asignar .micro-sec[data-extra="${CSS.escape(extraPrevia)}"]`);
+                if (celdaActiva) {
+                    celdaActiva.click();
+                } else {
+                    document.getElementById("modal-ubi-extra").value = extraPrevia;
+                    document.getElementById("btn-guardar-coordenada").style.display = "block";
+                }
             }
             setTimeout(() => { target.scrollIntoView({ behavior: "smooth", block: "center" }); }, 100);
         }
@@ -189,8 +210,18 @@ window.resaltarAnaquelEnMapa = function (claveBuscada, prefijo) {
     if (!claveBuscada || claveBuscada === "N/A") return false;
 
     let claveFinal = claveBuscada;
-    if (claveFinal === "C1" || claveFinal === "C2") claveFinal = "C1C2";
     if (claveFinal === "ACEITES") claveFinal = "ACEITES1";
+
+    if (claveFinal === "C1C2") {
+        const c1 = document.getElementById(`${prefijo}anq-C1`);
+        const c2 = document.getElementById(`${prefijo}anq-C2`);
+        if (c1) c1.classList.add("highlight");
+        if (c2) c2.classList.add("highlight");
+        if (c1) {
+            c1.scrollIntoView({ behavior: "smooth", block: "center" });
+            return true;
+        }
+    }
 
     if (claveBuscada === "ACEITES" || claveFinal === "ACEITES1") {
         const aceites1 = document.getElementById(`${prefijo}anq-ACEITES1`);
