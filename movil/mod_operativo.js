@@ -125,14 +125,14 @@
                 type: 'bar',
                 data: {
                     labels: cats.map(c => c === '100 o más' ? '100k+' : `${c}k`),
-                    datasets: [{ label: 'Servicios', data: totalsCat, backgroundColor: '#3b82f6', borderRadius: 6 }]
+                    datasets: [{ label: 'Servicios', data: totalsCat, backgroundColor: '#002C5F', borderRadius: 6 }]
                 },
                 options: {
                     responsive: true, maintainAspectRatio: false, animation: { duration: 240 },
                     plugins: { legend: { display: false } },
                     scales: {
-                        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', stepSize: 2, font: { size: 9 } } },
-                        x: { ticks: { color: '#94a3b8', font: { size: 9 } }, grid: { display: false } }
+                        y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.06)' }, ticks: { color: '#6E6E73', stepSize: 2, font: { size: 9 } } },
+                        x: { ticks: { color: '#6E6E73', font: { size: 9 } }, grid: { display: false } }
                     }
                 }
             });
@@ -442,16 +442,16 @@
         cont.innerHTML = list.map((u, idx) => {
             const sev = u._dias >= 5 ? 'err' : (u._dias >= 2 ? 'warn' : 'info');
             const techNom = u.tecnico ? String(u.tecnico).charAt(0).toUpperCase() + String(u.tecnico).slice(1).toLowerCase() : '';
-            const pausaTag = u.estado_taller === 'pausado' ? ` · ⏸ ${u.pausa_motivo || 'Pausado'}` : (u.estado_taller === 'confirmado' ? ' · 🔧 En bahía' : '');
+            const pausaTag = u.estado_taller === 'pausado' ? ` · Pausado (${u.pausa_motivo || 'Sin motivo'})` : (u.estado_taller === 'confirmado' ? ' · En bahía' : '');
             const vozCom = String(u.ultimo_comentario_tecnico || '').trim();
             const uKey = M.construirUnidadKey ? M.construirUnidadKey(u) : '';
             const stChat = M.obtenerConteoConversacion ? M.obtenerConteoConversacion(uKey) : { total: 0, noLeidos: 0 };
-            const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(u) : '📡 Aviso Equipo';
+            const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(u) : 'Aviso Equipo';
             return `<div class="unit-card unit-card-wrap ${sev}">
                 <button type="button" class="unit-card-main" data-sl-idx="${idx}">
                     <div class="unit-top"><span class="unit-title">${M.esc(u.cliente)}</span><span class="unit-tag ${sev}">${u._dias} ${u._dias === 1 ? 'día' : 'días'}</span></div>
                     <div class="unit-sub">${M.esc(M.modeloCorto(u.vehiculo))} · ${M.esc(u.placas)} · ${M.esc(techNom ? `${techNom}${pausaTag}` : u.asesor)}</div>
-                    <div class="unit-desc">${M.esc(vozCom ? `🎙️ ${vozCom}` : u.servicio)}</div>
+                    <div class="unit-desc">${M.esc(vozCom || u.servicio)}</div>
                 </button>
                 <div class="unit-footer-actions">
                     <button type="button" class="btn-unit-chat ${stChat.noLeidos > 0 ? 'has-unread' : ''}" data-sl-chat="${idx}">${M.esc(chatLbl)}</button>
@@ -475,23 +475,23 @@
                 const techNom = u.tecnico ? String(u.tecnico).charAt(0).toUpperCase() + String(u.tecnico).slice(1).toLowerCase() : 'Sin asignar';
                 const minsNeto = Math.round(Number(u.tiempo_trabajado_ms || 0) / 60000);
                 const bit = Array.isArray(u.bitacora_taller) ? u.bitacora_taller : [];
-                const bitTxt = bit.length ? bit.slice().reverse().map(b => `${b.tipo === 'pausa' ? '⏸' : (b.tipo === 'termino' ? '✓' : '▶')} [${b.fecha || ''} ${b.hora || ''}] ${b.motivo ? b.motivo + ': ' : ''}${b.comentario || ''}`).join('\n') : (u.ultimo_comentario_tecnico || '');
+                const bitTxt = bit.length ? bit.slice().reverse().map(b => `${b.tipo === 'pausa' ? '[Pausa]' : (b.tipo === 'termino' ? '[Fin]' : '[Inicio]')} [${b.fecha || ''} ${b.hora || ''}] ${b.motivo ? b.motivo + ': ' : ''}${b.comentario || ''}`).join('\n') : (u.ultimo_comentario_tecnico || '');
                 M.openSheet({
                     title: u.cliente,
                     sub: `Ingresó ${u._fechaFmt} · ${u._dias} ${u._dias === 1 ? 'día' : 'días'} en taller`,
                     cells: [
                         { label: 'Vehículo', value: u.vehiculo || '—' },
                         { label: 'Placas', value: u.placas || '—' },
-                        { label: 'Técnico / Estado', value: `${techNom}${u.estado_taller === 'pausado' ? ` (⏸ ${u.pausa_motivo || 'Pausado'})` : ''}` },
+                        { label: 'Técnico / Estado', value: `${techNom}${u.estado_taller === 'pausado' ? ` (Pausado: ${u.pausa_motivo || 'Sin motivo'})` : ''}` },
                         { label: 'Asesor / Neto', value: `${u.asesor}${minsNeto > 0 ? ` · ${minsNeto}m` : ''}` }
                     ],
                     blocks: [
                         { label: 'A qué llegó (Servicio)', value: u.servicio },
-                        { label: '🎙️ Reporte y Bitácora Técnica', value: bitTxt },
+                        { label: 'Reporte y Bitácora Técnica', value: bitTxt },
                         { label: 'Comentarios Asesor / Seguimiento', value: u.comentarios || u.observaciones || u.comentario || '' }
                     ],
                     action: {
-                        label: '📡 Enviar Aviso Simultáneo (Jefe · Técnico · Asesor)',
+                        label: 'Enviar Aviso Simultáneo (Jefe · Técnico · Asesor)',
                         onClick: () => M.abrirChatUnidad?.(u)
                     }
                 });
@@ -555,22 +555,22 @@
 
         if (M.state.vista === 'citas' && M.state.subVista.citas === 'citas') {
             const keys = Object.keys(c.porDia).sort().slice(-14);
-            M.renderChart('citasDiar', 'chartCitasDiarias', {
+            M.renderChart('citasDia', 'chartCitasDiarias', {
                 type: 'bar',
                 data: {
                     labels: keys.map(k => c.porDia[k].label),
                     datasets: [
-                        { type: 'bar', label: 'Citas', data: keys.map(k => c.porDia[k].total), backgroundColor: '#3b82f6', borderRadius: 6, yAxisID: 'y' },
-                        { type: 'line', label: '% No Show', data: keys.map(k => c.porDia[k].total ? Math.round((c.porDia[k].ns / c.porDia[k].total) * 100) : 0), borderColor: '#f43f5e', tension: 0.3, pointRadius: 3, borderWidth: 2.2, yAxisID: 'y1' }
+                        { type: 'bar', label: 'Citas', data: keys.map(k => c.porDia[k].total), backgroundColor: '#002C5F', borderRadius: 6, yAxisID: 'y' },
+                        { type: 'line', label: '% No Show', data: keys.map(k => c.porDia[k].total ? Math.round((c.porDia[k].ns / c.porDia[k].total) * 100) : 0), borderColor: '#DC2626', tension: 0.3, pointRadius: 3, borderWidth: 2.2, yAxisID: 'y1' }
                     ]
                 },
                 options: {
                     responsive: true, maintainAspectRatio: false, animation: { duration: 240 },
-                    plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 10, font: { size: 10 } } } },
+                    plugins: { legend: { position: 'bottom', labels: { color: '#3A3A3C', boxWidth: 10, font: { size: 10 } } } },
                     scales: {
-                        x: { ticks: { color: '#94a3b8', font: { size: 9 } }, grid: { display: false } },
-                        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', stepSize: 5, font: { size: 9 } } },
-                        y1: { position: 'right', beginAtZero: true, max: 50, grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 9 }, callback: v => `${v}%` } }
+                        x: { ticks: { color: '#6E6E73', font: { size: 9 } }, grid: { display: false } },
+                        y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.06)' }, ticks: { color: '#6E6E73', stepSize: 5, font: { size: 9 } } },
+                        y1: { position: 'right', beginAtZero: true, max: 50, grid: { display: false }, ticks: { color: '#6E6E73', font: { size: 9 }, callback: v => `${v}%` } }
                     }
                 }
             });
@@ -658,11 +658,11 @@
             const isNs = M.esNoShow(c), isRec = M.esRecibidoCita(c);
             const sev = isNs ? 'err' : (c._refEstado === 'rechazada' ? 'err' : (isRec ? 'ok' : 'info'));
             const tag = isNs ? 'NO SHOW' : (isRec ? 'ASISTIÓ' : (c.Hora || 'PEND.'));
-            const refTxt = c._refEstado === 'rechazada' ? ' · ❌ Ref. Rechazada' : (c._refEstado === 'ok' ? ' · ✅ Ref. OK' : ' · ⏳ Ref. Pend.');
-            const techNom = c.tecnico ? ` · 🔧 ${String(c.tecnico).charAt(0).toUpperCase() + String(c.tecnico).slice(1).toLowerCase()}` : '';
+            const refTxt = c._refEstado === 'rechazada' ? ' · Ref. Rechazada' : (c._refEstado === 'ok' ? ' · Ref. OK' : ' · Ref. Pend.');
+            const techNom = c.tecnico ? ` · Tec: ${String(c.tecnico).charAt(0).toUpperCase() + String(c.tecnico).slice(1).toLowerCase()}` : '';
             const uKey = M.construirUnidadKey ? M.construirUnidadKey(c) : '';
             const stChat = M.obtenerConteoConversacion ? M.obtenerConteoConversacion(uKey) : { total: 0, noLeidos: 0 };
-            const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(c) : '📡 Aviso Equipo';
+            const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(c) : 'Aviso Equipo';
             return `<div class="unit-card unit-card-wrap ${sev}">
                 <button type="button" class="unit-card-main" data-prep-idx="${idx}">
                     <div class="unit-top"><span class="unit-title">${M.esc(c.Cliente || 'Cliente')}</span><span class="unit-tag ${sev}">${M.esc(tag)}</span></div>
@@ -696,7 +696,7 @@
         const M = getM();
         const refObj = c.refacciones_prepiking || {};
         const refEst = c._refEstado || obtenerEstadoRefPrepiking(c);
-        const refLabel = refEst === 'ok' ? '✅ Confirmada' : (refEst === 'rechazada' ? '❌ Rechazada' : '⏳ Pendiente');
+        const refLabel = refEst === 'ok' ? 'Confirmada' : (refEst === 'rechazada' ? 'Rechazada' : 'Pendiente');
         const refDet = [refObj.motivo, refObj.comentario].filter(Boolean).join(' · ');
         M.openSheet({
             title: c.Cliente || 'Cita del Día',
@@ -713,7 +713,7 @@
                 { label: 'Motivo / Comentarios', value: c.motivo || c.comentarios || c.observaciones || '' }
             ],
             action: {
-                label: '📡 Enviar Aviso Simultáneo (Jefe · Técnico · Asesor)',
+                label: 'Enviar Aviso Simultáneo (Jefe · Técnico · Asesor)',
                 onClick: () => M.abrirChatUnidad?.(c)
             }
         });
@@ -755,12 +755,12 @@
             const isNs = M.esNoShow(c), isRec = M.esRecibidoCita(c);
             const sev = isNs ? 'err' : (c._refEstado === 'rechazada' ? 'err' : (isRec ? 'ok' : 'info'));
             const tag = isNs ? 'NO SHOW' : (isRec ? 'ASISTIÓ' : (c.Hora || 'PEND.'));
-            const refTxt = c._refEstado === 'rechazada' ? ' · ❌ Ref. Rechazada' : (c._refEstado === 'ok' ? ' · ✅ Ref. OK' : ' · ⏳ Ref. Pend.');
-            const techNom = c.tecnico ? ` · 🔧 ${String(c.tecnico).charAt(0).toUpperCase() + String(c.tecnico).slice(1).toLowerCase()}` : '';
+            const refTxt = c._refEstado === 'rechazada' ? ' · Ref. Rechazada' : (c._refEstado === 'ok' ? ' · Ref. OK' : ' · Ref. Pend.');
+            const techNom = c.tecnico ? ` · Tec: ${String(c.tecnico).charAt(0).toUpperCase() + String(c.tecnico).slice(1).toLowerCase()}` : '';
             const horaSub = (isNs || isRec) && c.Hora ? `${c.Hora} · ` : '';
             const uKey = M.construirUnidadKey ? M.construirUnidadKey(c) : '';
             const stChat = M.obtenerConteoConversacion ? M.obtenerConteoConversacion(uKey) : { total: 0, noLeidos: 0 };
-            const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(c) : '📡 Aviso Equipo';
+            const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(c) : 'Aviso Equipo';
 
             return `<div class="unit-card unit-card-wrap ${sev}">
                 <button type="button" class="unit-card-main" data-hc-idx="${idx}">
@@ -860,7 +860,7 @@
                     <div class="div-row-top"><span class="txt-err">${M.esc(a.tipo || a.codigo || 'ALERTA')}</span><span>${M.esc(a.hora || '')}</span></div>
                     <div class="div-row-meta" style="margin-bottom:0;"><span>${M.esc(a.detalle || a.mensaje || a.cliente || 'Bandera roja detectada')}</span></div>
                 </div>
-            `).join('') : `<div class="empty-state">✓ Sin banderas rojas este día.</div>`;
+            `).join('') : `<div class="empty-state">Sin banderas rojas este día.</div>`;
         }
     }
 

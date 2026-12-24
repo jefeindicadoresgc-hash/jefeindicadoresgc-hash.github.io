@@ -66,7 +66,7 @@
     const MESES_CORTOS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
     const SUBTABS_CONFIG = {
-        inicio: { titulo: 'Erick KPI', tabs: [] },
+        inicio: { titulo: 'Inicio', tabs: [] },
         citas: {
             titulo: 'Citas',
             tabs: [
@@ -314,8 +314,9 @@
         if (typeof Chart === 'undefined') return;
         const cv = $(canvasId);
         if (!cv) return;
-        Chart.defaults.color = '#94a3b8';
-        Chart.defaults.borderColor = 'rgba(255, 255, 255, 0.07)';
+        Chart.defaults.color = '#6E6E73';
+        Chart.defaults.borderColor = 'rgba(0, 0, 0, 0.06)';
+        if (Chart.defaults.font) Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif";
         if (state.charts[key]) {
             try { state.charts[key].destroy(); } catch {}
         }
@@ -828,16 +829,16 @@
                 data: {
                     labels: r.divisiones.map(d => d.nombre.slice(0, 12)),
                     datasets: [
-                        { label: 'Venta S/IVA', data: r.divisiones.map(d => Math.round(d.ventaSinIva)), backgroundColor: '#3b82f6', borderRadius: 6 },
-                        { label: 'Objetivo', data: r.divisiones.map(d => Math.round(d.objetivo)), backgroundColor: 'rgba(148,163,184,0.28)', borderRadius: 6 }
+                        { label: 'Venta S/IVA', data: r.divisiones.map(d => Math.round(d.ventaSinIva)), backgroundColor: '#002C5F', borderRadius: 6 },
+                        { label: 'Objetivo', data: r.divisiones.map(d => Math.round(d.objetivo)), backgroundColor: 'rgba(0,0,0,0.12)', borderRadius: 6 }
                     ]
                 },
                 options: {
                     indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: { duration: 240 },
-                    plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 10, font: { size: 10 } } } },
+                    plugins: { legend: { position: 'bottom', labels: { color: '#3A3A3C', boxWidth: 10, font: { size: 10 } } } },
                     scales: {
-                        x: { grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } },
-                        y: { ticks: { color: '#e2e8f0', font: { size: 10, weight: '700' } }, grid: { display: false } }
+                        x: { grid: { color: 'rgba(0,0,0,0.06)' }, ticks: { color: '#6E6E73', font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } },
+                        y: { ticks: { color: '#1D1D1F', font: { size: 10, weight: '600' } }, grid: { display: false } }
                     }
                 }
             });
@@ -854,16 +855,16 @@
                 data: {
                     labels: cLabels,
                     datasets: [
-                        { label: 'Real', data: cReal, borderColor: '#22c55e', backgroundColor: 'rgba(34,197,94,0.16)', fill: true, tension: 0.32, borderWidth: 2.5 },
-                        { label: 'Ideal', data: cIdeal, borderColor: '#f59e0b', borderDash: [5, 4], tension: 0, borderWidth: 2, pointRadius: 0 }
+                        { label: 'Real', data: cReal, borderColor: '#002C5F', backgroundColor: 'rgba(0,44,95,0.10)', fill: true, tension: 0.32, borderWidth: 2.4 },
+                        { label: 'Ideal', data: cIdeal, borderColor: '#8E8E93', borderDash: [5, 4], tension: 0, borderWidth: 1.8, pointRadius: 0 }
                     ]
                 },
                 options: {
                     responsive: true, maintainAspectRatio: false, animation: { duration: 240 },
-                    plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 10, font: { size: 10 } } } },
+                    plugins: { legend: { position: 'bottom', labels: { color: '#3A3A3C', boxWidth: 10, font: { size: 10 } } } },
                     scales: {
-                        y: { grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } },
-                        x: { ticks: { color: '#94a3b8', font: { size: 9 } }, grid: { display: false } }
+                        y: { grid: { color: 'rgba(0,0,0,0.06)' }, ticks: { color: '#6E6E73', font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } },
+                        x: { ticks: { color: '#6E6E73', font: { size: 9 } }, grid: { display: false } }
                     }
                 }
             });
@@ -906,7 +907,7 @@
             setV(`m-obj-${l.id}`, d.compras?.[l.dbKey]?.obj);
             setV(`m-comp-${l.id}`, d.compras?.[l.dbKey]?.real);
         });
-        setTxt('mRefManualSub', d.actualizado_en ? `✓ Última captura tuya: ${d.actualizado_en}` : 'Sin captura manual aún en este mes');
+        setTxt('mRefManualSub', d.actualizado_en ? `Última captura tuya: ${d.actualizado_en}` : 'Sin captura manual aún en este mes');
         recalcularRefaccionesInputsMovil();
     }
 
@@ -1098,7 +1099,7 @@
         setTxt('mAlmSkus', `${d.inventario.length} SKUs`);
         setTxt('mAlmAbc', `A:${cA} · B:${cB} · C:${cC} · Sob:${d.sobrantes.length}`);
 
-        setTxt('mRefSemTitulo', `📅 Cotizaciones ${MESES_MAYUS[mesIdx]} ${anioNum}`);
+        setTxt('mRefSemTitulo', `Cotizaciones ${MESES_MAYUS[mesIdx]} ${anioNum}`);
         setTxt('mRefSemSub', `${cotMes} cotizaciones · ${fmtMoney.format(montoMes)}`);
 
         if (state.vista === 'gestion' && state.subVista.gestion === 'refacciones') {
@@ -1107,17 +1108,17 @@
                 data: {
                     labels: semanasMes.map(s => `S${s.num} (${s.diaIni}-${s.diaFin})`),
                     datasets: [
-                        { type: 'bar', label: 'Cotizaciones', data: semanasMes.map(s => s.cotizaciones), backgroundColor: '#3b82f6', borderRadius: 6, yAxisID: 'y' },
-                        { type: 'line', label: 'Monto ($)', data: semanasMes.map(s => Math.round(s.monto)), borderColor: '#22c55e', tension: 0.3, borderWidth: 2.4, yAxisID: 'y1' }
+                        { type: 'bar', label: 'Cotizaciones', data: semanasMes.map(s => s.cotizaciones), backgroundColor: '#002C5F', borderRadius: 6, yAxisID: 'y' },
+                        { type: 'line', label: 'Monto ($)', data: semanasMes.map(s => Math.round(s.monto)), borderColor: '#15803D', tension: 0.3, borderWidth: 2.2, yAxisID: 'y1' }
                     ]
                 },
                 options: {
                     responsive: true, maintainAspectRatio: false, animation: { duration: 240 },
-                    plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 10, font: { size: 10 } } } },
+                    plugins: { legend: { position: 'bottom', labels: { color: '#3A3A3C', boxWidth: 10, font: { size: 10 } } } },
                     scales: {
-                        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', stepSize: 1, font: { size: 9 } } },
-                        y1: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } },
-                        x: { ticks: { color: '#94a3b8', font: { size: 9 } }, grid: { display: false } }
+                        y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.06)' }, ticks: { color: '#6E6E73', stepSize: 1, font: { size: 9 } } },
+                        y1: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: '#6E6E73', font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } },
+                        x: { ticks: { color: '#6E6E73', font: { size: 9 } }, grid: { display: false } }
                     }
                 }
             });

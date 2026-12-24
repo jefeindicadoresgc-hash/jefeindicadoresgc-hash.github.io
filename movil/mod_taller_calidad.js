@@ -30,10 +30,10 @@
             if (tieneFin) { if (fInt === hoyInt) finHoy++; }
             else if (estT === 'PAUSADO') {
                 enBahia++; pausados++;
-                activos.push({ tipo: 'pausado', titulo: cliente, vehiculo: M.modeloCorto(veh), placas, tecnico: `${c.tecnico || 'Técnico'} · ⏸ ${c.pausa_motivo || 'Pausado'}`, asesor, servicio: c.ultimo_comentario_tecnico ? `🎙️ ${c.ultimo_comentario_tecnico}` : servicio, hora: c.pausa_hora || c.Hora || '—', raw: c });
+                activos.push({ tipo: 'pausado', titulo: cliente, vehiculo: M.modeloCorto(veh), placas, tecnico: `${c.tecnico || 'Técnico'} · Pausado: ${c.pausa_motivo || 'Sin motivo'}`, asesor, servicio: c.ultimo_comentario_tecnico || servicio, hora: c.pausa_hora || c.Hora || '—', raw: c });
             } else if (tieneInicio || estT === 'CONFIRMADO' || estT.includes('PROCESO')) {
                 enBahia++;
-                activos.push({ tipo: 'bahia', titulo: cliente, vehiculo: M.modeloCorto(veh), placas, tecnico: c.tecnico || 'En bahía', asesor, servicio: c.ultimo_comentario_tecnico ? `🎙️ ${c.ultimo_comentario_tecnico}` : servicio, hora: c.hora_confirmacion || c.hora_asignacion || c.Hora || '—', raw: c });
+                activos.push({ tipo: 'bahia', titulo: cliente, vehiculo: M.modeloCorto(veh), placas, tecnico: c.tecnico || 'En bahía', asesor, servicio: c.ultimo_comentario_tecnico || servicio, hora: c.hora_confirmacion || c.hora_asignacion || c.Hora || '—', raw: c });
             } else if (fInt === hoyInt && M.esRecibidoCita(c)) {
                 enEspera++;
                 activos.push({ tipo: 'espera', titulo: cliente, vehiculo: M.modeloCorto(veh), placas, tecnico: 'En espera', asesor, servicio, hora: c.hora_llegada || c.Hora || '—', raw: c });
@@ -45,7 +45,7 @@
             const est = String(a.estado_taller || a.estado || '').toUpperCase();
             if (est === 'TERMINADO' || est === 'FINALIZADO' || a.hora_termino) return;
             adicActivos++;
-            activos.unshift({ tipo: 'adicional', titulo: `⚡ ${a.Cliente || a.cliente || 'Adicional'}`, vehiculo: M.modeloCorto(a.Vehiculo || a.vehiculo), placas: a.Placas || a.placas || '—', tecnico: a.tecnico || 'Pendiente técnico', asesor: M.normAsesor(a.Asesor || a.asesor), servicio: a.descripcion || a.Servicio || 'Trabajo adicional', hora: a.hora_creacion || '—', raw: a });
+            activos.unshift({ tipo: 'adicional', titulo: `Adicional · ${a.Cliente || a.cliente || 'Cliente'}`, vehiculo: M.modeloCorto(a.Vehiculo || a.vehiculo), placas: a.Placas || a.placas || '—', tecnico: a.tecnico || 'Pendiente técnico', asesor: M.normAsesor(a.Asesor || a.asesor), servicio: a.descripcion || a.Servicio || 'Trabajo adicional', hora: a.hora_creacion || '—', raw: a });
         });
 
         const secciones = {
@@ -219,10 +219,10 @@
         if (actEl) {
             actEl.innerHTML = vivo.activos.length ? vivo.activos.slice(0, 25).map((it, idx) => {
                 const sev = it.tipo === 'adicional' ? 'err' : (it.tipo === 'pausado' ? 'warn' : (it.tipo === 'bahia' ? 'info' : 'warn'));
-                const tag = it.tipo === 'adicional' ? '⚡ ADIC' : (it.tipo === 'pausado' ? '⏸ PAUSADO' : (it.tipo === 'bahia' ? 'EN BAHÍA' : 'ESPERA'));
+                const tag = it.tipo === 'adicional' ? 'ADICIONAL' : (it.tipo === 'pausado' ? 'PAUSADO' : (it.tipo === 'bahia' ? 'EN BAHÍA' : 'ESPERA'));
                 const uKey = M.construirUnidadKey ? M.construirUnidadKey(it.raw || it) : '';
                 const stChat = M.obtenerConteoConversacion ? M.obtenerConteoConversacion(uKey) : { total: 0, noLeidos: 0 };
-                const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(it.raw || it) : '📡 Aviso Equipo';
+                const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(it.raw || it) : 'Aviso Equipo';
                 return `<div class="unit-card unit-card-wrap ${sev}">
                     <button type="button" class="unit-card-main" data-tv-idx="${idx}">
                         <div class="unit-top"><span class="unit-title">${M.esc(it.titulo)}</span><span class="unit-tag ${sev}">${tag}</span></div>
@@ -249,14 +249,14 @@
                     const it = vivo.activos[parseInt(btn.dataset.tvIdx, 10)];
                     if (!it) return;
                     const bit = Array.isArray(it.raw?.bitacora_taller) ? it.raw.bitacora_taller : [];
-                    const bitTxt = bit.length ? bit.slice().reverse().map(b => `${b.tipo === 'pausa' ? '⏸' : '▶'} [${b.hora || ''}] ${b.motivo ? b.motivo + ': ' : ''}${b.comentario || ''}`).join('\n') : '';
+                    const bitTxt = bit.length ? bit.slice().reverse().map(b => `${b.tipo === 'pausa' ? '[Pausa]' : '[Inicio]'} [${b.hora || ''}] ${b.motivo ? b.motivo + ': ' : ''}${b.comentario || ''}`).join('\n') : '';
                     M.openSheet({
                         title: it.titulo,
                         sub: `${it.vehiculo} · ${it.placas}`,
                         cells: [{ label: 'Técnico', value: it.tecnico }, { label: 'Asesor', value: it.asesor }, { label: 'Hora', value: it.hora }, { label: 'Estatus', value: it.tipo.toUpperCase() }],
-                        blocks: [{ label: 'Servicio / Trabajo', value: it.servicio }, { label: '🎙️ Bitácora Técnica', value: bitTxt }],
+                        blocks: [{ label: 'Servicio / Trabajo', value: it.servicio }, { label: 'Bitácora Técnica', value: bitTxt }],
                         action: {
-                            label: '📡 Enviar Aviso Simultáneo (Jefe · Técnico · Asesor)',
+                            label: 'Enviar Aviso Simultáneo (Jefe · Técnico · Asesor)',
                             onClick: () => M.abrirChatUnidad?.(it.raw || it)
                         }
                     });
@@ -297,7 +297,7 @@
             tecEl.innerHTML = d.tecnicos.length ? d.tecnicos.map(t => `
                 <div class="div-row">
                     <div class="div-row-top"><span>${M.esc(t.tec)} (${t.tot})</span><span class="txt-ok">${M.fmtMoney.format(t.destajo)}</span></div>
-                    <div class="div-row-meta"><span>M:${t.mant} · R:${t.rep} · D:${t.diag} · Fact:${t.factMant}</span><span>⏱ ${fmtMin(prom(t.minsAll))}</span></div>
+                    <div class="div-row-meta"><span>M:${t.mant} · R:${t.rep} · D:${t.diag} · Fact:${t.factMant}</span><span>Prom: ${fmtMin(prom(t.minsAll))}</span></div>
                     <div class="progress-track"><div class="progress-fill" style="width:${Math.round((t.tot / maxT) * 100)}%"></div></div>
                 </div>
             `).join('') : `<div class="empty-state">Sin trabajos en este corte.</div>`;
@@ -311,7 +311,7 @@
                 <button type="button" class="unit-card ${it.factMant ? 'ok' : 'info'}" data-td-idx="${idx}">
                     <div class="unit-top"><span class="unit-title">${M.esc(it.modelo)} · ${M.esc(it.placas)}</span><span class="unit-tag ${it.factMant ? 'ok' : 'info'}">${it.costoMo > 0 ? M.fmtMoney.format(it.costoMo) : fmtMin(it.mins)}</span></div>
                     <div class="unit-sub">${M.esc(it.fecha)} · ${M.esc(it.tec)} · ${M.esc(it.servKm)}</div>
-                    <div class="unit-desc">${M.esc(it.comentario ? `🎙️ ${it.comentario}` : it.servicio)}</div>
+                    <div class="unit-desc">${M.esc(it.comentario || it.servicio)}</div>
                 </button>
             `).join('') : `<div class="empty-state">Sin trabajos que coincidan.</div>`;
 
@@ -319,7 +319,7 @@
                 btn.addEventListener('click', () => {
                     const it = detFilt[parseInt(btn.dataset.tdIdx, 10)];
                     if (!it) return;
-                    const bitTxt = it.bitacora.length ? it.bitacora.map(b => `${b.tipo === 'pausa' ? '⏸' : '✓'} [${b.fecha || ''} ${b.hora || ''}] ${b.motivo ? b.motivo + ': ' : ''}${b.comentario || ''}`).join('\n') : it.comentario;
+                    const bitTxt = it.bitacora.length ? it.bitacora.map(b => `${b.tipo === 'pausa' ? '[Pausa]' : '[OK]'} [${b.fecha || ''} ${b.hora || ''}] ${b.motivo ? b.motivo + ': ' : ''}${b.comentario || ''}`).join('\n') : it.comentario;
                     M.openSheet({
                         title: `${it.modelo} · ${it.placas}`,
                         sub: `${it.cliente} · ${it.fecha} · Folio ${it.folio}`,
@@ -329,7 +329,7 @@
                             { label: 'Duración Neta', value: fmtMin(it.mins) },
                             { label: 'Destajo MO', value: it.costoMo > 0 ? M.fmtMoneyDec.format(it.costoMo) : (it.factMant ? 'Fact. sin sábana' : 'Pendiente') }
                         ],
-                        blocks: [{ label: 'Servicio', value: it.servicio }, { label: '🎙️ Reporte Técnico', value: bitTxt }]
+                        blocks: [{ label: 'Servicio', value: it.servicio }, { label: 'Reporte Técnico', value: bitTxt }]
                     });
                 });
             });
@@ -504,7 +504,7 @@
                     <div class="unit-sub">${M.esc(r.fecha)} · ${M.esc(r.vehiculo)} · Folio ${M.esc(r.folio)}</div>
                     <div class="unit-desc">${M.esc(r.omisiones.join(' · '))}</div>
                 </div>
-            `).join('') : `<div class="empty-state">✓ Sin omisiones de asesores en este corte.</div>`;
+            `).join('') : `<div class="empty-state">Sin omisiones de asesores en este corte.</div>`;
         }
 
         M.setTxt('mPsfuDetCnt', String(p.registros.length));
@@ -555,17 +555,17 @@
                 const esConf = m.tipoAlerta === 'confirmacion_prepiking';
                 const esGrupo = Boolean(m.esGrupoUnidad || m.unidadKey);
                 const sev = pend ? (esConf ? 'ok' : (esGrupo ? 'info' : 'err')) : 'info';
-                const tag = pend ? (esConf ? 'CONSEGUIDA' : (esGrupo ? '💬 EQUIPO' : 'PENDIENTE')) : `✓ ${m.atendidoHora || 'Enterado'}`;
+                const tag = pend ? (esConf ? 'CONSEGUIDA' : (esGrupo ? 'EQUIPO' : 'PENDIENTE')) : `Enterado ${m.atendidoHora || ''}`.trim();
                 return `<div class="unit-card ${sev}" style="cursor:default;">
                     <div class="unit-top"><span class="unit-title">${M.esc(m.deNombre || 'Refacciones')} · Folio ${M.esc(m.folio || '—')}</span><span class="unit-tag ${sev}">${M.esc(tag)}</span></div>
                     <div class="unit-sub">${M.esc([m.cliente, M.modeloCorto(m.vehiculo), m.placas, m.hora].filter(Boolean).join(' · '))}</div>
                     <div class="unit-desc" style="-webkit-line-clamp:4;">${M.esc(m.texto || '')}</div>
                     <div class="unit-actions">
-                        ${esGrupo ? `<button type="button" class="btn-soft-sm" data-chat-lepa-idx="${idx}">💬 Abrir Chat</button>` : ''}
-                        ${pend ? `<button type="button" class="btn-dark-sm" data-ent-id="${M.esc(m.id)}">✓ Marcar Enterado</button>` : ''}
+                        ${esGrupo ? `<button type="button" class="btn-soft-sm" data-chat-lepa-idx="${idx}">Abrir Chat</button>` : ''}
+                        ${pend ? `<button type="button" class="btn-dark-sm" data-ent-id="${M.esc(m.id)}">Marcar Enterado</button>` : ''}
                     </div>
                 </div>`;
-            }).join('') : `<div class="empty-state">${M.state.filtroAlertasTab === 'pendientes' ? '¡Todo al corriente! Sin alertas pendientes.' : 'Sin historial LEPA.'}</div>`;
+            }).join('') : `<div class="empty-state">${M.state.filtroAlertasTab === 'pendientes' ? 'Todo al corriente. Sin alertas pendientes.' : 'Sin historial LEPA.'}</div>`;
 
             lCont.querySelectorAll('[data-chat-lepa-idx]').forEach(btn => {
                 btn.addEventListener('click', () => {
@@ -587,7 +587,7 @@
         if (adEl) {
             adEl.innerHTML = adicList.length ? adicList.slice(0, 40).map(a => `
                 <div class="unit-card ok" style="cursor:default;">
-                    <div class="unit-top"><span class="unit-title">⚡ ${M.esc(a.cliente || a.Cliente || 'Cliente')}</span><span class="unit-tag ok">${M.fmtMoney.format(M.parseNum(a.monto || a.total || a.precio))}</span></div>
+                    <div class="unit-top"><span class="unit-title">${M.esc(a.cliente || a.Cliente || 'Cliente')}</span><span class="unit-tag ok">${M.fmtMoney.format(M.parseNum(a.monto || a.total || a.precio))}</span></div>
                     <div class="unit-sub">${M.esc(M.modeloCorto(a.vehiculo || a.Vehiculo))} · ${M.esc(M.normAsesor(a.asesor || a.Asesor))} · ${M.esc(a.fecha || '')}</div>
                     <div class="unit-desc">${M.esc(a.descripcion || a.servicio || a.pieza || 'Adicional vendido')}</div>
                 </div>
@@ -616,7 +616,7 @@
         }
         M.fb.dbPython.ref().update(updates)
             .then(() => { M.haptic?.(12); M.showToast('Alerta marcada como Enterado'); })
-            .catch(() => { M.showToast('Error al actualizar'); if (btn) { btn.disabled = false; btn.textContent = '✓ Marcar Enterado'; } })
+            .catch(() => { M.showToast('Error al actualizar'); if (btn) { btn.disabled = false; btn.textContent = 'Marcar Enterado'; } })
             .finally(() => idsAtendiendo.delete(id));
     }
     // #endregion

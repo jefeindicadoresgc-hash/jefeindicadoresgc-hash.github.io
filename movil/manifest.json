@@ -1,13 +1,13 @@
 {
-  "name": "Erick KPI · Hyundai Coatzacoalcos",
-  "short_name": "Erick KPI",
-  "description": "App ejecutiva móvil en tiempo real de Postventa Hyundai Coatzacoalcos (Pulso, Citas/Prepiking, Taller en Vivo, Avisos Simultáneos y Finanzas).",
+  "name": "Hyundai Coatza · KPI",
+  "short_name": "Hyundai Coatza",
+  "description": "App ejecutiva móvil Postventa Hyundai Coatzacoalcos",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#090d16",
-  "theme_color": "#090d16",
+  "background_color": "#F5F5F7",
+  "theme_color": "#F5F5F7",
   "lang": "es-MX",
   "icons": [
     {

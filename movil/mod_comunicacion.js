@@ -297,7 +297,7 @@
 
             const u = normalizarUnidad({ ...c, key: k });
             u._prioridad = estT === 'PAUSADO' ? 1 : (c.tecnico ? 2 : (fInt < hoyInt ? 3 : 4));
-            u._tag = estT === 'PAUSADO' ? '⏸ Pausado' : (c.tecnico ? `🔧 ${u.tecnicoNombre}` : (fInt < hoyInt ? '🕒 En Taller' : '⏳ Espera'));
+            u._tag = estT === 'PAUSADO' ? 'Pausado' : (c.tecnico ? u.tecnicoNombre : (fInt < hoyInt ? 'En Taller' : 'En Espera'));
             u._sev = estT === 'PAUSADO' ? 'warn' : (c.tecnico ? 'info' : (fInt < hoyInt ? 'err' : 'ok'));
             map.set(u.unidadKey, u);
         });
@@ -308,7 +308,7 @@
             if (est === 'TERMINADO' || est === 'FINALIZADO' || a.hora_termino) return;
             const u = normalizarUnidad({ ...a, key: k });
             u._prioridad = 0;
-            u._tag = `⚡ Adic · ${u.tecnicoNombre}`;
+            u._tag = `Adic · ${u.tecnicoNombre}`;
             u._sev = 'err';
             map.set(u.unidadKey, u);
         });
@@ -389,9 +389,9 @@
             const esTecUnidad = id === u.tecnicoId;
             const esAseUnidad = id === u.asesorId;
             const esJefe = id === 'taller:jefe';
-            const tag = esTecUnidad ? '🔔 Técnico' : (esJefe ? '⭐ Jefe' : (esAseUnidad ? '👤 Asesor' : ''));
+            const tag = esTecUnidad ? 'Técnico' : (esJefe ? 'Jefe' : (esAseUnidad ? 'Asesor' : ''));
             return `<button type="button" class="dest-chip ${activo ? 'activo' : ''} ${info.rol}" data-dest-id="${id}">
-                <span class="dest-check">${activo ? '✓' : '+'}</span>
+                <span class="dest-check">${activo ? '•' : '+'}</span>
                 <span>${M.esc(info.corto)}</span>
                 ${tag ? `<small>${tag}</small>` : ''}
             </button>`;
@@ -446,7 +446,9 @@
         if (!msgs.length) {
             cont.innerHTML = `
                 <div class="chat-empty">
-                    <div class="chat-empty-ico">📡</div>
+                    <div class="chat-empty-ico" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>
+                    </div>
                     <strong>Aviso simultáneo por unidad</strong>
                     <p>Escribe o dicta un mensaje: le llegará <b>al mismo tiempo</b> al Jefe de Taller, al Técnico (como alerta en pantalla) y al Asesor. Sus respuestas aparecerán aquí en vivo.</p>
                 </div>`;
@@ -464,7 +466,7 @@
 
             const receiptsHtml = targets.length ? `<div class="chat-receipts">${targets.map(pid => {
                 const visto = leidoPor[pid];
-                return `<span class="rcpt-pill ${visto ? 'visto' : ''}">${visto ? '✓' : '⏳'} ${M.esc(nombreCortoParticipante(pid))}${visto?.hora ? ` ${M.esc(visto.hora)}` : ''}</span>`;
+                return `<span class="rcpt-pill ${visto ? 'visto' : ''}">${visto ? 'Visto' : 'Pend.'} · ${M.esc(nombreCortoParticipante(pid))}${visto?.hora ? ` ${M.esc(visto.hora)}` : ''}</span>`;
             }).join('')}</div>` : '';
 
             return `
@@ -472,7 +474,7 @@
                     <div class="chat-bubble rol-${M.esc(rolCls)}">
                         <div class="chat-bubble-head">
                             <strong>${M.esc(m.deNombre || nombreParticipante(m.de))}</strong>
-                            <span>${m.esAlerta ? '🚨 ' : ''}${M.esc(m.hora || '')}</span>
+                            <span>${m.esAlerta ? 'Alerta · ' : ''}${M.esc(m.hora || '')}</span>
                         </div>
                         <div class="chat-bubble-txt">${M.esc(m.texto || '')}</div>
                         ${receiptsHtml}
@@ -588,7 +590,7 @@
             await M.fb.dbPython.ref().update(updates);
             if (inp) inp.value = '';
             haptic([12, 30, 15]);
-            M.showToast(`📡 Aviso enviado a ${destinatarios.length}: ${participantesNombres}`);
+            M.showToast(`Aviso enviado a ${destinatarios.length}: ${participantesNombres}`);
         } catch (err) {
             console.error('Error enviando aviso simultáneo:', err);
             M.showToast('Error al enviar aviso. Revisa tu conexión.');
@@ -627,7 +629,7 @@
                 .sort((a, b) => (b.stats.noLeidos - a.stats.noLeidos) || (b.stats.ultimoTs - a.stats.ultimoTs));
 
             if (!hilos.length) {
-                cont.innerHTML = `<div class="empty-state">Aún no hay conversaciones activas. Selecciona un carro en "Carros en Taller" para iniciar un aviso simultáneo.</div>`;
+                cont.innerHTML = `<div class="empty-state">Aún no hay conversaciones activas. Selecciona un carro en "En Taller" para iniciar un aviso simultáneo.</div>`;
                 return;
             }
 
@@ -666,8 +668,8 @@
         cont.innerHTML = unidades.slice(0, 40).map((u, idx) => {
             const st = obtenerConteoConversacion(u.unidadKey);
             const badgeChat = st.noLeidos > 0
-                ? `<span class="chat-mini-badge unread">🔴 ${st.noLeidos}</span>`
-                : (st.total > 0 ? `<span class="chat-mini-badge">💬 ${st.total}</span>` : `<span class="chat-mini-badge nuevo">📡 Avisar</span>`);
+                ? `<span class="chat-mini-badge unread">${st.noLeidos} nuevo</span>`
+                : (st.total > 0 ? `<span class="chat-mini-badge">${st.total} msg</span>` : `<span class="chat-mini-badge nuevo">Avisar</span>`);
             return `<button type="button" class="unit-card ${u._sev} hub-unit-btn" data-hub-u="${idx}">
                 <div class="unit-top">
                     <span class="unit-title">${M.esc(u.vehiculo)} · ${M.esc(u.placas)}</span>
@@ -693,7 +695,7 @@
             try { chatState.reconocimientoVoz.stop(); } catch {}
             chatState.reconocimientoVoz = null;
         }
-        getM()?.$('btnVozChatUnidad')?.classList.remove('escuchando');
+        getM()?.$('btnVozChatUnidad')?.classList.remove('recording');
     }
 
     function toggleVozChat() {
@@ -715,9 +717,9 @@
         rec.interimResults = true;
         const base = (inp?.value || '').trim();
         chatState.reconocimientoVoz = rec;
-        btn?.classList.add('escuchando');
+        btn?.classList.add('recording');
         haptic(15);
-        M.showToast('🎤 Escuchando… habla ahora');
+        M.showToast('Escuchando… habla ahora');
 
         rec.onresult = (e) => {
             let trans = '';
@@ -734,9 +736,9 @@
     function badgeHtmlParaUnidad(u) {
         const uKey = construirUnidadKey(u);
         const st = obtenerConteoConversacion(uKey);
-        if (st.noLeidos > 0) return `💬 Equipo (${st.noLeidos} nuevo)`;
-        if (st.total > 0) return `💬 Chat (${st.total})`;
-        return '📡 Aviso Equipo';
+        if (st.noLeidos > 0) return `Equipo (${st.noLeidos} nuevo)`;
+        if (st.total > 0) return `Chat (${st.total})`;
+        return 'Aviso Equipo';
     }
     // #endregion
 
