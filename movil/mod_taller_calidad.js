@@ -633,27 +633,38 @@
         const M = getM();
         if (!M) return;
 
-        document.querySelectorAll('#tallerCorteFiltro .chip').forEach(ch => ch.addEventListener('click', () => {
-            document.querySelectorAll('#tallerCorteFiltro .chip').forEach(x => x.classList.remove('activa'));
+        document.querySelectorAll('#tallerCorteFiltro .seg-btn').forEach(ch => ch.addEventListener('click', () => {
+            M.haptic?.(8);
+            document.querySelectorAll('#tallerCorteFiltro .seg-btn').forEach(x => x.classList.remove('activa'));
             ch.classList.add('activa'); M.state.filtroTallerCorte = ch.dataset.corte; renderTaller();
         }));
 
-        document.querySelectorAll('#tallerTiemposModo .chip').forEach(ch => ch.addEventListener('click', () => {
-            document.querySelectorAll('#tallerTiemposModo .chip').forEach(x => x.classList.remove('activa'));
+        document.querySelectorAll('#tallerTiemposModo .seg-btn').forEach(ch => ch.addEventListener('click', () => {
+            M.haptic?.(8);
+            document.querySelectorAll('#tallerTiemposModo .seg-btn').forEach(x => x.classList.remove('activa'));
             ch.classList.add('activa'); M.state.filtroTallerTiempos = ch.dataset.tm; renderTaller();
         }));
         M.$('mTalBuscar')?.addEventListener('input', renderTaller);
 
-        // Activar chip inicial de corte PSFU según quincena actual
-        document.querySelectorAll('#psfuCorteFiltro .chip').forEach(x => x.classList.toggle('activa', x.dataset.pcorte === M.state.filtroPsfuCorte));
-        document.querySelectorAll('#psfuCorteFiltro .chip').forEach(ch => ch.addEventListener('click', () => {
-            document.querySelectorAll('#psfuCorteFiltro .chip').forEach(x => x.classList.remove('activa'));
+        // Activar botón inicial de corte PSFU según quincena actual
+        document.querySelectorAll('#psfuCorteFiltro .seg-btn').forEach(x => x.classList.toggle('activa', x.dataset.pcorte === M.state.filtroPsfuCorte));
+        document.querySelectorAll('#psfuCorteFiltro .seg-btn').forEach(ch => ch.addEventListener('click', () => {
+            M.haptic?.(8);
+            document.querySelectorAll('#psfuCorteFiltro .seg-btn').forEach(x => x.classList.remove('activa'));
             ch.classList.add('activa'); M.state.filtroPsfuCorte = ch.dataset.pcorte; renderCalidad(); M.renderInicio();
         }));
 
-        document.querySelectorAll('#alertasFiltro .chip').forEach(ch => ch.addEventListener('click', () => {
-            document.querySelectorAll('#alertasFiltro .chip').forEach(x => x.classList.remove('activa'));
-            ch.classList.add('activa'); M.state.filtroAlertasTab = ch.dataset.tab; renderCalidad();
+        const syncLepaTab = (tab) => {
+            M.state.filtroAlertasTab = tab;
+            document.querySelectorAll('#alertasFiltro .seg-btn').forEach(x => x.classList.toggle('activa', x.dataset.tab === tab));
+            const esAdic = tab === 'adicionales';
+            M.$('lepaAlertasWrap')?.classList.toggle('oculto', esAdic);
+            M.$('lepaAdicionalesWrap')?.classList.toggle('oculto', !esAdic);
+        };
+        document.querySelectorAll('#alertasFiltro .seg-btn').forEach(ch => ch.addEventListener('click', () => {
+            M.haptic?.(8);
+            syncLepaTab(ch.dataset.tab);
+            renderCalidad();
         }));
     });
     // #endregion

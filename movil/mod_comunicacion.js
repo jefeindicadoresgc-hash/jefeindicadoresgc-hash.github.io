@@ -154,16 +154,17 @@
         const M = getM();
         if (!M) return;
         const noLeidos = obtenerTotalNoLeidosGlobal();
-        const bHdr = M.$('hdrChatBadge');
-        if (bHdr) {
-            bHdr.textContent = noLeidos > 9 ? '9+' : String(noLeidos);
-            bHdr.classList.toggle('oculto', noLeidos === 0);
-        }
-        const fabBadge = M.$('fabChatBadge');
-        if (fabBadge) {
-            fabBadge.textContent = noLeidos > 9 ? '9+' : String(noLeidos);
-            fabBadge.classList.toggle('oculto', noLeidos === 0);
-        }
+        const badgeTxt = noLeidos > 9 ? '9+' : String(noLeidos);
+        ['hdrChatBadge', 'fabChatBadge', 'homeChatBadge'].forEach(id => {
+            const el = M.$(id);
+            if (!el) return;
+            el.textContent = badgeTxt;
+            el.classList.toggle('oculto', noLeidos === 0);
+        });
+        const activosCnt = obtenerUnidadesActivasParaChat().length;
+        M.setTxt('homeChatResumen', noLeidos > 0
+            ? `${noLeidos} respuesta(s) nueva(s) · ${activosCnt} unidades en taller`
+            : `${activosCnt} unidades en taller · Jefe, Técnico y Asesor`);
     }
 
     // #region 1. BANNER DE NOTIFICACIÓN PUSH IN-APP
@@ -751,6 +752,7 @@
         M.construirUnidadKey = construirUnidadKey;
         M.obtenerConteoConversacion = obtenerConteoConversacion;
         M.badgeHtmlParaUnidad = badgeHtmlParaUnidad;
+        M.actualizarBadgesComunicacion = actualizarBadgesComunicacion;
         M.haptic = haptic;
     }
     registrarEnMKPI();

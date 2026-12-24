@@ -63,40 +63,36 @@
         <path d="M27 31c2.5 2 7.5 2 10 0" fill="none" stroke="#1e293b" stroke-width="2.2" stroke-linecap="round"/>
     </svg>`;
 
+    const MESES_CORTOS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
     const SUBTABS_CONFIG = {
-        inicio: { titulo: 'Pulso Ejecutivo · 30 Días', tabs: [] },
-        finanzas: {
-            titulo: 'Finanzas y Comercial',
+        inicio: { titulo: 'Erick KPI', tabs: [] },
+        citas: {
+            titulo: 'Citas',
+            tabs: [
+                { id: 'prepiking', el: 'sub-cit-prepiking', label: 'Prepiking' },
+                { id: 'citas', el: 'sub-cit-citas', label: 'Indicadores' },
+                { id: 'auditoria', el: 'sub-cit-auditoria', label: 'Auditoría' }
+            ]
+        },
+        taller: {
+            titulo: 'Taller',
+            tabs: [
+                { id: 'vivo', el: 'sub-tal-vivo', label: 'En Vivo' },
+                { id: 'ordenes', el: 'sub-tal-ordenes', label: 'Órdenes' },
+                { id: 'destajo', el: 'sub-tal-destajo', label: 'Destajo' },
+                { id: 'tiempos', el: 'sub-tal-tiempos', label: 'Tiempos' }
+            ]
+        },
+        gestion: {
+            titulo: 'Gestión',
             tabs: [
                 { id: 'rentabilidad', el: 'sub-fin-rentabilidad', label: 'Rentabilidad' },
                 { id: 'refacciones', el: 'sub-fin-refacciones', label: 'Refacciones' },
                 { id: 'asesores', el: 'sub-fin-asesores', label: 'Asesores' },
-                { id: 'vp', el: 'sub-fin-vp', label: 'Ventas Perdidas' }
-            ]
-        },
-        citas: {
-            titulo: 'Citas, Prepiking y Auditoría',
-            tabs: [
-                { id: 'citas', el: 'sub-cit-citas', label: 'Citas y Retención' },
-                { id: 'prepiking', el: 'sub-cit-prepiking', label: 'Prepiking' },
-                { id: 'auditoria', el: 'sub-cit-auditoria', label: 'Auditoría Citas' }
-            ]
-        },
-        taller: {
-            titulo: 'Taller y Productividad',
-            tabs: [
-                { id: 'vivo', el: 'sub-tal-vivo', label: 'En Vivo' },
-                { id: 'ordenes', el: 'sub-tal-ordenes', label: 'Órdenes al Día' },
-                { id: 'destajo', el: 'sub-tal-destajo', label: 'Destajo y Prod.' },
-                { id: 'tiempos', el: 'sub-tal-tiempos', label: 'Tiempos' }
-            ]
-        },
-        calidad: {
-            titulo: 'Calidad, PSFU y LEPA',
-            tabs: [
+                { id: 'vp', el: 'sub-fin-vp', label: 'Ventas Perdidas' },
                 { id: 'psfu', el: 'sub-cal-psfu', label: 'PSFU' },
-                { id: 'lepa', el: 'sub-cal-lepa', label: 'Alertas LEPA' },
-                { id: 'adicionales', el: 'sub-cal-adicionales', label: 'Adicionales' }
+                { id: 'lepa', el: 'sub-cal-lepa', label: 'LEPA / Adic.' }
             ]
         }
     };
@@ -110,7 +106,7 @@
         mes: String(new Date().getMonth() + 1).padStart(2, '0'),
         anio: String(new Date().getFullYear()),
         vista: 'inicio',
-        subVista: { finanzas: 'rentabilidad', citas: 'citas', taller: 'vivo', calidad: 'psfu' },
+        subVista: { citas: 'prepiking', taller: 'vivo', gestion: 'rentabilidad' },
         filtroCitasTipo: 'todos',
         filtroPrep: 'hoy',
         filtroPrepRef: 'all',
@@ -279,7 +275,7 @@
         return arr;
     }
 
-    const VISTA_ORDEN = ['inicio', 'finanzas', 'citas', 'taller', 'calidad'];
+    const VISTA_ORDEN = ['inicio', 'citas', 'taller', 'gestion'];
 
     function openSheet({ title, sub, cells = [], blocks = [], action = null }) {
         setTxt('sheetTitle', title || 'Detalle');
@@ -318,6 +314,8 @@
         if (typeof Chart === 'undefined') return;
         const cv = $(canvasId);
         if (!cv) return;
+        Chart.defaults.color = '#94a3b8';
+        Chart.defaults.borderColor = 'rgba(255, 255, 255, 0.07)';
         if (state.charts[key]) {
             try { state.charts[key].destroy(); } catch {}
         }
@@ -325,7 +323,7 @@
     }
     // #endregion
 
-    // #region 3. NAVEGACIÓN 5 PESTAÑAS + SUB-PILLS
+    // #region 3. NAVEGACIÓN 4 PESTAÑAS + SELECTORES INTERNOS
     function actualizarNavPill(vista) {
         const pill = $('navActivePill');
         if (!pill) return;
@@ -333,19 +331,21 @@
         pill.style.transform = `translateX(${idx * 100}%)`;
     }
 
+    function actualizarEtiquetaPeriodo() {
+        const idx = Math.max(0, parseInt(state.mes, 10) - 1);
+        const mesC = MESES_CORTOS[idx] || state.mes;
+        setTxt('periodChipLabel', `${mesC} ${state.anio}`);
+    }
+
     function renderSubtabs(vista) {
-        const bar = $('subTabsBar');
         const cfg = SUBTABS_CONFIG[vista];
-        if (!bar || !cfg) return;
-        if (!cfg.tabs.length) {
-            bar.classList.add('oculto');
-            bar.innerHTML = '';
-            return;
-        }
+        if (!cfg || !cfg.tabs.length) return;
         const subActiva = state.subVista[vista] || cfg.tabs[0].id;
         state.subVista[vista] = subActiva;
-        bar.classList.remove('oculto');
-        bar.innerHTML = cfg.tabs.map(t => `<button type="button" class="subtab-btn ${t.id === subActiva ? 'activa' : ''}" data-subtab="${t.id}">${esc(t.label)}</button>`).join('');
+
+        document.querySelectorAll(`[data-view-target="${vista}"][data-subtab]`).forEach(btn => {
+            btn.classList.toggle('activa', btn.dataset.subtab === subActiva);
+        });
 
         cfg.tabs.forEach(t => {
             const el = $(t.el);
@@ -354,6 +354,11 @@
     }
 
     function cambiarVista(vista, subForzada = null) {
+        if (vista === 'finanzas' || vista === 'calidad') vista = 'gestion';
+        if (vista === 'gestion' && subForzada === 'adicionales') {
+            subForzada = 'lepa';
+            state.filtroAlertasTab = 'adicionales';
+        }
         if (!SUBTABS_CONFIG[vista]) return;
         const prevIdx = VISTA_ORDEN.indexOf(state.vista);
         const nextIdx = VISTA_ORDEN.indexOf(vista);
@@ -384,19 +389,9 @@
         const v = state.vista;
         const sub = state.subVista[v];
         if (v === 'inicio') { renderInicio(); return; }
-        if (v === 'finanzas') {
-            if (sub === 'rentabilidad') renderRentabilidad();
-            else if (sub === 'refacciones') {
-                renderRefacciones();
-                cargarAlmacenLazy(false);
-            }
-            else if (sub === 'asesores') window.MKPI.renderAsesores?.();
-            else if (sub === 'vp') window.MKPI.renderVentasPerdidas?.();
-            return;
-        }
         if (v === 'citas') {
-            if (sub === 'citas') window.MKPI.renderCitas?.();
-            else if (sub === 'prepiking') window.MKPI.renderPrepiking?.();
+            if (sub === 'prepiking') window.MKPI.renderPrepiking?.();
+            else if (sub === 'citas') window.MKPI.renderCitas?.();
             else if (sub === 'auditoria') window.MKPI.cargarAuditoria?.();
             return;
         }
@@ -404,8 +399,15 @@
             window.MKPI.renderTaller?.();
             return;
         }
-        if (v === 'calidad') {
-            window.MKPI.renderCalidad?.();
+        if (v === 'gestion') {
+            if (sub === 'rentabilidad') renderRentabilidad();
+            else if (sub === 'refacciones') {
+                renderRefacciones();
+                cargarAlmacenLazy(false);
+            }
+            else if (sub === 'asesores') window.MKPI.renderAsesores?.();
+            else if (sub === 'vp') window.MKPI.renderVentasPerdidas?.();
+            else if (sub === 'psfu' || sub === 'lepa') window.MKPI.renderCalidad?.();
         }
     }
     // #endregion
@@ -498,7 +500,7 @@
             renderInicio();
             if (state.vista === 'citas') { window.MKPI.renderCitas?.(); window.MKPI.renderPrepiking?.(); }
             if (state.vista === 'taller') window.MKPI.renderTaller?.();
-            if (state.vista === 'finanzas' && state.subVista.finanzas === 'asesores') window.MKPI.renderAsesores?.();
+            if (state.vista === 'gestion' && state.subVista.gestion === 'asesores') window.MKPI.renderAsesores?.();
         });
 
         fb.dbPython.ref('trabajos_adicionales_taller').on('value', s => {
@@ -510,21 +512,23 @@
         fb.dbPython.ref('historial_completado').on('value', s => {
             state.historialRaw = s.val() || {};
             renderInicio();
-            if (state.vista === 'finanzas' && state.subVista.finanzas === 'vp') window.MKPI.renderVentasPerdidas?.();
-            if (state.vista === 'calidad') window.MKPI.renderCalidad?.();
+            if (state.vista === 'gestion') {
+                if (state.subVista.gestion === 'vp') window.MKPI.renderVentasPerdidas?.();
+                else if (state.subVista.gestion === 'psfu' || state.subVista.gestion === 'lepa') window.MKPI.renderCalidad?.();
+            }
         });
 
         fb.dbPython.ref('psfu_agregados').on('value', s => {
             state.psfuAgregadosRaw = s.val() || {};
             renderInicio();
-            if (state.vista === 'calidad') window.MKPI.renderCalidad?.();
+            if (state.vista === 'gestion' && (state.subVista.gestion === 'psfu' || state.subVista.gestion === 'lepa')) window.MKPI.renderCalidad?.();
         });
 
         fb.dbPython.ref('ordenes_facturadas_detalle').on('value', s => {
             state.ordenesFactRaw = s.val() || {};
             renderInicio();
             if (state.vista === 'taller') window.MKPI.renderTaller?.();
-            if (state.vista === 'calidad') window.MKPI.renderCalidad?.();
+            if (state.vista === 'gestion' && (state.subVista.gestion === 'psfu' || state.subVista.gestion === 'lepa')) window.MKPI.renderCalidad?.();
         });
 
         fb.dbPython.ref('kpi_taller').on('value', s => {
@@ -538,7 +542,7 @@
             const raw = s.val() || {};
             state.mensajesLepa = Object.entries(raw).map(([k, v]) => (v ? { ...v, id: v.id || k } : null)).filter(Boolean);
             renderInicio();
-            if (state.vista === 'calidad') window.MKPI.renderCalidad?.();
+            if (state.vista === 'gestion' && state.subVista.gestion === 'lepa') window.MKPI.renderCalidad?.();
         });
 
         window.MKPI.iniciarComunicacionRealtime?.();
@@ -577,13 +581,14 @@
             state.asesoresLive = live;
             extraerCostosMo(docs);
             renderInicio();
-            if (state.vista === 'finanzas') window.MKPI.renderAsesores?.();
+            if (state.vista === 'gestion' && state.subVista.gestion === 'asesores') window.MKPI.renderAsesores?.();
             if (state.vista === 'taller') window.MKPI.renderTaller?.();
-            if (state.vista === 'calidad') window.MKPI.renderCalidad?.();
+            if (state.vista === 'gestion' && (state.subVista.gestion === 'psfu' || state.subVista.gestion === 'lepa')) window.MKPI.renderCalidad?.();
         }, err => console.warn('comisiones_app:', err));
     }
 
     function cargarDatosMes() {
+        actualizarEtiquetaPeriodo();
         if (!fb.fsPython || !fb.dbPython) return;
         const claveFs = `${state.anio}_${state.mes}`;
         const claveRt = `${state.anio}-${state.mes}`;
@@ -595,11 +600,11 @@
             .then(doc => {
                 state.snapshot = doc.exists ? doc.data() : null;
                 const f = state.snapshot?.fecha_registro ? String(state.snapshot.fecha_registro).split(',')[0] : 'Sin snapshot';
-                setTxt('headerSnapshotDate', doc.exists ? `Act: ${f}` : 'Sin snapshot');
+                setTxt('headerSnapshotDate', doc.exists ? `Snapshot: ${f}` : 'Sin snapshot');
                 renderInicio();
-                if (state.vista === 'finanzas') dispararRenderVistaActiva();
+                if (state.vista === 'gestion') dispararRenderVistaActiva();
             })
-            .catch(() => setTxt('headerSnapshotDate', 'Error'));
+            .catch(() => setTxt('headerSnapshotDate', 'Sin conexión Firestore'));
 
         if (refRefManual) refRefManual.off();
         refRefManual = fb.dbPython.ref(`refacciones_manual/${claveRt}`);
@@ -607,7 +612,7 @@
             state.refaccionesManual = s.val() || null;
             aplicarManualAInputsMovil();
             renderInicio();
-            if (state.vista === 'finanzas') renderRentabilidad();
+            if (state.vista === 'gestion' && state.subVista.gestion === 'rentabilidad') renderRentabilidad();
         });
 
         if (refRefResp) refRefResp.off();
@@ -628,7 +633,7 @@
         refAdicMes = fb.dbPython.ref(`adicionales_vendidos/${claveRt}`);
         refAdicMes.on('value', s => {
             state.adicionalesVendidosRaw = s.val() || {};
-            if (state.vista === 'calidad') window.MKPI.renderCalidad?.();
+            if (state.vista === 'gestion' && state.subVista.gestion === 'lepa') window.MKPI.renderCalidad?.();
         });
 
         dispararRenderVistaActiva();
@@ -788,8 +793,13 @@
             navB.textContent = lepa.pendientes.length > 0 ? (lepa.pendientes.length > 9 ? '9+' : String(lepa.pendientes.length)) : '!';
             navB.classList.toggle('oculto', totalAlertasNav === 0);
         }
+        const modB = $('modLepaBadge');
+        if (modB) {
+            modB.textContent = lepa.pendientes.length > 9 ? '9+' : String(lepa.pendientes.length);
+            modB.classList.toggle('oculto', lepa.pendientes.length === 0);
+        }
 
-        // Termómetro Inicio
+        // Termómetro Inicio (Dark Executive palette)
         setTxt('homeIdealSub', `Ritmo ideal al día de hoy: ${r.idealPct.toFixed(0)}%`);
         setTxt('homeProyPill', `Proy: ${r.proyeccionPct.toFixed(0)}%`);
         if (state.vista === 'inicio') {
@@ -800,23 +810,27 @@
                     labels: ['Rentabilidad', 'Refacciones', 'Asesores', 'Ideal Hoy'],
                     datasets: [{
                         data: [Number(r.alcanceGlobal.toFixed(1)), Number(r.ref.alcRef.toFixed(1)), Number(aseAlc.toFixed(1)), Number(r.idealPct.toFixed(1))],
-                        backgroundColor: ['#181818', '#256d47', '#1d4ed8', '#d97706'],
-                        borderRadius: 7
+                        backgroundColor: ['#3b82f6', '#22c55e', '#38bdf8', '#f59e0b'],
+                        borderRadius: 8
                     }]
                 },
                 options: {
-                    indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
+                    indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: { duration: 240 },
                     plugins: { legend: { display: false } },
-                    scales: { x: { beginAtZero: true, max: 120, ticks: { font: { size: 10 }, callback: v => `${v}%` } }, y: { ticks: { font: { size: 10, weight: '700' } }, grid: { display: false } } }
+                    scales: {
+                        x: { beginAtZero: true, max: 120, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', font: { size: 10 }, callback: v => `${v}%` } },
+                        y: { ticks: { color: '#e2e8f0', font: { size: 11, weight: '700' } }, grid: { display: false } }
+                    }
                 }
             });
         }
 
-        // Sleeping Over separado
+        // Sleeping Over separado (máximo 4 en Inicio para mantener la pantalla limpia)
         setTxt('homeSleepDrCount', String(c.sleepDr?.length || 0));
         setTxt('homeSleepMantCount', String(c.sleepMant?.length || 0));
-        window.MKPI.renderSleepingList?.('homeSleepDrList', c.sleepDr || [], true);
-        window.MKPI.renderSleepingList?.('homeSleepMantList', c.sleepMant || [], false);
+        window.MKPI.renderSleepingList?.('homeSleepDrList', (c.sleepDr || []).slice(0, 4), true);
+        window.MKPI.renderSleepingList?.('homeSleepMantList', (c.sleepMant || []).slice(0, 4), false);
+        window.MKPI.actualizarBadgesComunicacion?.();
     }
 
     function renderRentabilidad() {
@@ -848,26 +862,29 @@
                         <span>Obj: ${fmtMoney.format(d.objetivo)} (${d.alcance.toFixed(0)}%)</span>
                         <span>Util: ${fmtMoney.format(d.utilidad)}${d.ordenes ? ` · ${d.ordenes} órd` : ''}</span>
                     </div>
-                    ${d.anioPasado > 0 ? `<div style="font-size:0.68rem; color:var(--ink-muted); margin-bottom:5px;">Año pasado: ${fmtMoney.format(d.anioPasado)}</div>` : ''}
+                    ${d.anioPasado > 0 ? `<div style="font-size:0.7rem; color:var(--ink-muted); margin-bottom:6px;">Año pasado: ${fmtMoney.format(d.anioPasado)}</div>` : ''}
                     <div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, Math.max(0, d.alcance))}%"></div></div>
                 </div>
             `).join('') : `<div class="empty-state">Sin snapshot guardado en escritorio para ${state.mes}/${state.anio}.</div>`;
         }
 
-        if (state.vista === 'finanzas' && state.subVista.finanzas === 'rentabilidad') {
+        if (state.vista === 'gestion' && state.subVista.gestion === 'rentabilidad') {
             renderChart('rentDiv', 'chartRentabilidad', {
                 type: 'bar',
                 data: {
                     labels: r.divisiones.map(d => d.nombre.slice(0, 12)),
                     datasets: [
-                        { label: 'Venta S/IVA', data: r.divisiones.map(d => Math.round(d.ventaSinIva)), backgroundColor: '#181818', borderRadius: 6 },
-                        { label: 'Objetivo', data: r.divisiones.map(d => Math.round(d.objetivo)), backgroundColor: '#d8d1be', borderRadius: 6 }
+                        { label: 'Venta S/IVA', data: r.divisiones.map(d => Math.round(d.ventaSinIva)), backgroundColor: '#3b82f6', borderRadius: 6 },
+                        { label: 'Objetivo', data: r.divisiones.map(d => Math.round(d.objetivo)), backgroundColor: 'rgba(148,163,184,0.28)', borderRadius: 6 }
                     ]
                 },
                 options: {
-                    indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
-                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
-                    scales: { x: { ticks: { font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } }, y: { ticks: { font: { size: 10, weight: '700' } }, grid: { display: false } } }
+                    indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: { duration: 240 },
+                    plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 10, font: { size: 10 } } } },
+                    scales: {
+                        x: { grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } },
+                        y: { ticks: { color: '#e2e8f0', font: { size: 10, weight: '700' } }, grid: { display: false } }
+                    }
                 }
             });
 
@@ -883,14 +900,17 @@
                 data: {
                     labels: cLabels,
                     datasets: [
-                        { label: 'Real', data: cReal, borderColor: '#256d47', backgroundColor: 'rgba(37,109,71,0.12)', fill: true, tension: 0.3, borderWidth: 2.3 },
-                        { label: 'Ideal', data: cIdeal, borderColor: '#b45309', borderDash: [5, 4], tension: 0, borderWidth: 1.8, pointRadius: 0 }
+                        { label: 'Real', data: cReal, borderColor: '#22c55e', backgroundColor: 'rgba(34,197,94,0.16)', fill: true, tension: 0.32, borderWidth: 2.5 },
+                        { label: 'Ideal', data: cIdeal, borderColor: '#f59e0b', borderDash: [5, 4], tension: 0, borderWidth: 2, pointRadius: 0 }
                     ]
                 },
                 options: {
-                    responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
-                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
-                    scales: { y: { ticks: { font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } }, x: { ticks: { font: { size: 9 } }, grid: { display: false } } }
+                    responsive: true, maintainAspectRatio: false, animation: { duration: 240 },
+                    plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 10, font: { size: 10 } } } },
+                    scales: {
+                        y: { grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } },
+                        x: { ticks: { color: '#94a3b8', font: { size: 9 } }, grid: { display: false } }
+                    }
                 }
             });
         }
@@ -1127,23 +1147,23 @@
         setTxt('mRefSemTitulo', `📅 Cotizaciones ${MESES_MAYUS[mesIdx]} ${anioNum}`);
         setTxt('mRefSemSub', `${cotMes} cotizaciones · ${fmtMoney.format(montoMes)}`);
 
-        if (state.vista === 'finanzas' && state.subVista.finanzas === 'refacciones') {
+        if (state.vista === 'gestion' && state.subVista.gestion === 'refacciones') {
             renderChart('mobRefSem', 'chartMobRefSemanal', {
                 type: 'bar',
                 data: {
                     labels: semanasMes.map(s => `S${s.num} (${s.diaIni}-${s.diaFin})`),
                     datasets: [
-                        { type: 'bar', label: 'Cotizaciones', data: semanasMes.map(s => s.cotizaciones), backgroundColor: '#002c5f', borderRadius: 6, yAxisID: 'y' },
-                        { type: 'line', label: 'Monto ($)', data: semanasMes.map(s => Math.round(s.monto)), borderColor: '#256d47', tension: 0.3, borderWidth: 2.2, yAxisID: 'y1' }
+                        { type: 'bar', label: 'Cotizaciones', data: semanasMes.map(s => s.cotizaciones), backgroundColor: '#3b82f6', borderRadius: 6, yAxisID: 'y' },
+                        { type: 'line', label: 'Monto ($)', data: semanasMes.map(s => Math.round(s.monto)), borderColor: '#22c55e', tension: 0.3, borderWidth: 2.4, yAxisID: 'y1' }
                     ]
                 },
                 options: {
-                    responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
-                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+                    responsive: true, maintainAspectRatio: false, animation: { duration: 240 },
+                    plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 10, font: { size: 10 } } } },
                     scales: {
-                        y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 9 } } },
-                        y1: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } },
-                        x: { ticks: { font: { size: 9 } }, grid: { display: false } }
+                        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', stepSize: 1, font: { size: 9 } } },
+                        y1: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 9 }, callback: v => `$${Math.round(v / 1000)}k` } },
+                        x: { ticks: { color: '#94a3b8', font: { size: 9 } }, grid: { display: false } }
                     }
                 }
             });
@@ -1248,16 +1268,24 @@
         b?.classList.add('spin');
         window.MKPI?.haptic?.(10);
         cargarDatosMes();
-        if (state.vista === 'finanzas' && state.subVista.finanzas === 'refacciones') cargarAlmacenLazy(true);
+        if (state.vista === 'gestion' && state.subVista.gestion === 'refacciones') cargarAlmacenLazy(true);
         if (state.vista === 'citas' && state.subVista.citas === 'auditoria') window.MKPI.cargarAuditoria?.(null);
         setTimeout(() => b?.classList.remove('spin'), 650);
         showToast('Datos actualizados en vivo');
     }
 
+    function openPeriodSheet() {
+        window.MKPI?.haptic?.(8);
+        $('periodSheetBackdrop')?.classList.remove('oculto');
+    }
+    function closePeriodSheet() {
+        $('periodSheetBackdrop')?.classList.add('oculto');
+    }
+
     function iniciarEfectosAppNativa() {
         // 1. Touch Ripple suave en botones y tarjetas
         document.addEventListener('pointerdown', (e) => {
-            const target = e.target.closest('.kpi-tile:not(.static), .prep-fbtn, .seg-btn, .btn-dark-sm, .btn-unit-chat, .btn-sheet-cta, .m-fab-chat, .hero-card');
+            const target = e.target.closest('.kpi-tile:not(.static), .prep-card-btn, .mod-btn, .vs-btn, .seg-btn, .btn-dark-sm, .btn-primary-full, .btn-unit-chat, .btn-sheet-cta, .m-fab-chat, .hero-card, .team-cta-card');
             if (!target) return;
             const rect = target.getBoundingClientRect();
             const size = Math.max(rect.width, rect.height) * 0.7;
@@ -1318,6 +1346,7 @@
         // 3. Arrastrar hacia abajo para cerrar cualquier Bottom Sheet
         [
             { backdropId: 'sheetBackdrop', onClose: closeSheet },
+            { backdropId: 'periodSheetBackdrop', onClose: closePeriodSheet },
             { backdropId: 'hubChatBackdrop', onClose: () => window.MKPI.cerrarHubComunicacion?.() },
             { backdropId: 'chatSheetBackdrop', onClose: () => window.MKPI.cerrarChatUnidad?.() }
         ].forEach(({ backdropId, onClose }) => {
@@ -1365,8 +1394,14 @@
 
         if ($('selMes')) $('selMes').value = state.mes;
         if ($('selAnio')) $('selAnio').value = state.anio;
-        $('selMes')?.addEventListener('change', () => { state.mes = $('selMes').value; cargarDatosMes(); if (state.almacenCache) renderAlmacenMovil(); });
-        $('selAnio')?.addEventListener('change', () => { state.anio = $('selAnio').value; cargarDatosMes(); if (state.almacenCache) renderAlmacenMovil(); });
+        actualizarEtiquetaPeriodo();
+
+        $('selMes')?.addEventListener('change', () => { state.mes = $('selMes').value; cargarDatosMes(); if (state.almacenCache) renderAlmacenMovil(); closePeriodSheet(); });
+        $('selAnio')?.addEventListener('change', () => { state.anio = $('selAnio').value; cargarDatosMes(); if (state.almacenCache) renderAlmacenMovil(); closePeriodSheet(); });
+
+        $('btnOpenPeriodSheet')?.addEventListener('click', openPeriodSheet);
+        $('btnClosePeriodSheet')?.addEventListener('click', closePeriodSheet);
+        $('periodSheetBackdrop')?.addEventListener('click', e => { if (e.target === $('periodSheetBackdrop')) closePeriodSheet(); });
 
         document.querySelectorAll('.pin-key[data-digit]').forEach(b => b.addEventListener('click', () => handleDigit(b.dataset.digit)));
         $('btnPinClear')?.addEventListener('click', () => { pinBuf = ''; setTxt('pinError', ''); updDots(); });
@@ -1379,11 +1414,12 @@
 
         document.querySelectorAll('.nav-item[data-view]').forEach(b => b.addEventListener('click', () => cambiarVista(b.dataset.view)));
         document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => cambiarVista(b.dataset.nav, b.dataset.sub)));
-        $('subTabsBar')?.addEventListener('click', e => {
-            const btn = e.target.closest('[data-subtab]');
-            if (!btn) return;
-            cambiarVista(state.vista, btn.dataset.subtab);
+        document.querySelectorAll('[data-view-target][data-subtab]').forEach(b => {
+            b.addEventListener('click', () => cambiarVista(b.dataset.viewTarget, b.dataset.subtab));
         });
+
+        $('btnHomeAvisoEquipo')?.addEventListener('click', () => window.MKPI.abrirHubComunicacion?.('activos'));
+        $('btnTallerAbrirAvisos')?.addEventListener('click', () => window.MKPI.abrirHubComunicacion?.('activos'));
 
         $('btnMobGuardarRef')?.addEventListener('click', guardarRefaccionesManualMovil);
         $('btnMobImportarResp')?.addEventListener('click', () => {
@@ -1396,6 +1432,7 @@
 
         $('btnRefresh')?.addEventListener('click', ejecutarActualizacionManual);
         $('btnLock')?.addEventListener('click', () => {
+            closePeriodSheet();
             localStorage.removeItem(PIN_STORAGE_KEY); pinBuf = ''; updDots();
             $('appShell').classList.add('oculto'); $('pinGate').classList.remove('oculto');
         });

@@ -120,17 +120,20 @@
         const sumServ = totalsCat.reduce((a, b) => a + b, 0);
         M.setTxt('asesoresServSub', `Total facturados: ${sumServ} servicios`);
 
-        if (M.state.vista === 'finanzas' && M.state.subVista.finanzas === 'asesores') {
+        if (M.state.vista === 'gestion' && M.state.subVista.gestion === 'asesores') {
             M.renderChart('aseServ', 'chartMobAseServicios', {
                 type: 'bar',
                 data: {
                     labels: cats.map(c => c === '100 o más' ? '100k+' : `${c}k`),
-                    datasets: [{ label: 'Servicios', data: totalsCat, backgroundColor: '#181818', borderRadius: 5 }]
+                    datasets: [{ label: 'Servicios', data: totalsCat, backgroundColor: '#3b82f6', borderRadius: 6 }]
                 },
                 options: {
-                    responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
+                    responsive: true, maintainAspectRatio: false, animation: { duration: 240 },
                     plugins: { legend: { display: false } },
-                    scales: { y: { beginAtZero: true, ticks: { stepSize: 2, font: { size: 9 } } }, x: { ticks: { font: { size: 9 } }, grid: { display: false } } }
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', stepSize: 2, font: { size: 9 } } },
+                        x: { ticks: { color: '#94a3b8', font: { size: 9 } }, grid: { display: false } }
+                    }
                 }
             });
         }
@@ -557,17 +560,17 @@
                 data: {
                     labels: keys.map(k => c.porDia[k].label),
                     datasets: [
-                        { type: 'bar', label: 'Citas', data: keys.map(k => c.porDia[k].total), backgroundColor: '#181818', borderRadius: 5, yAxisID: 'y' },
-                        { type: 'line', label: '% No Show', data: keys.map(k => c.porDia[k].total ? Math.round((c.porDia[k].ns / c.porDia[k].total) * 100) : 0), borderColor: '#b83227', tension: 0.3, pointRadius: 3, yAxisID: 'y1' }
+                        { type: 'bar', label: 'Citas', data: keys.map(k => c.porDia[k].total), backgroundColor: '#3b82f6', borderRadius: 6, yAxisID: 'y' },
+                        { type: 'line', label: '% No Show', data: keys.map(k => c.porDia[k].total ? Math.round((c.porDia[k].ns / c.porDia[k].total) * 100) : 0), borderColor: '#f43f5e', tension: 0.3, pointRadius: 3, borderWidth: 2.2, yAxisID: 'y1' }
                     ]
                 },
                 options: {
                     responsive: true, maintainAspectRatio: false, animation: { duration: 240 },
-                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+                    plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 10, font: { size: 10 } } } },
                     scales: {
-                        x: { ticks: { font: { size: 9 } }, grid: { display: false } },
-                        y: { beginAtZero: true, ticks: { stepSize: 5, font: { size: 9 } } },
-                        y1: { position: 'right', beginAtZero: true, max: 50, grid: { display: false }, ticks: { font: { size: 9 }, callback: v => `${v}%` } }
+                        x: { ticks: { color: '#94a3b8', font: { size: 9 } }, grid: { display: false } },
+                        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', stepSize: 5, font: { size: 9 } } },
+                        y1: { position: 'right', beginAtZero: true, max: 50, grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 9 }, callback: v => `${v}%` } }
                     }
                 }
             });
@@ -832,9 +835,9 @@
             ch.classList.add('activa'); M.state.filtroCitasTipo = ch.dataset.tipo; renderCitas();
         }));
 
-        document.querySelectorAll('#prepMobFiltro .prep-fbtn').forEach(ch => ch.addEventListener('click', () => {
+        document.querySelectorAll('#prepMobFiltro .prep-card-btn').forEach(ch => ch.addEventListener('click', () => {
             M.haptic?.(8);
-            document.querySelectorAll('#prepMobFiltro .prep-fbtn').forEach(x => x.classList.remove('activa'));
+            document.querySelectorAll('#prepMobFiltro .prep-card-btn').forEach(x => x.classList.remove('activa'));
             ch.classList.add('activa'); M.state.filtroPrep = ch.dataset.prepf; renderPrepiking();
         }));
 
@@ -851,9 +854,9 @@
             renderPrepiking();
         });
 
-        document.querySelectorAll('#vpMobFiltro .chip').forEach(ch => ch.addEventListener('click', () => {
+        document.querySelectorAll('#vpMobFiltro .ref-pill').forEach(ch => ch.addEventListener('click', () => {
             M.haptic?.(8);
-            document.querySelectorAll('#vpMobFiltro .chip').forEach(x => x.classList.remove('activa'));
+            document.querySelectorAll('#vpMobFiltro .ref-pill').forEach(x => x.classList.remove('activa'));
             ch.classList.add('activa'); M.state.filtroVp = ch.dataset.vpf; renderVentasPerdidas();
         }));
 
