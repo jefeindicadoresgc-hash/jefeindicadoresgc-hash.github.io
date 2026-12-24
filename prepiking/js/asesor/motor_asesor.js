@@ -1161,18 +1161,33 @@ function obtenerFechaHoyDMY() {
     return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 }
 
+const FESTIVOS_FIJOS_DM = new Set(["01/01", "01/05", "16/09", "25/12"]);
+
+function esDiaInhabil(d) {
+    if (d.getDay() === 0) return true;
+    const dm = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+    return FESTIVOS_FIJOS_DM.has(dm);
+}
+
 function obtenerSiguienteDiaLaboralInfo() {
     const hoy = new Date();
-    const prox = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
-    if (prox.getDay() === 0) prox.setDate(prox.getDate() + 1); // No se trabaja domingo -> salta a lunes
+    const mananaCal = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
+    const prox = new Date(mananaCal.getTime());
+    while (esDiaInhabil(prox)) {
+        prox.setDate(prox.getDate() + 1); // Salta domingo y festivos oficiales (25/12, 01/01, etc.)
+    }
     const proxStr = `${String(prox.getDate()).padStart(2, "0")}/${String(prox.getMonth() + 1).padStart(2, "0")}/${prox.getFullYear()}`;
+    const esManana = prox.getTime() === mananaCal.getTime();
     const nombresDia = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+    const nombresCorto = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
     return {
         hoyStr: obtenerFechaHoyDMY(),
         hoyInt: fechaAEntero(obtenerFechaHoyDMY()),
         proxStr,
         proxInt: fechaAEntero(proxStr),
-        etiquetaProx: `${nombresDia[prox.getDay()]} ${fechaCorta(proxStr)}`
+        esManana,
+        etiquetaProx: `${nombresDia[prox.getDay()]} ${fechaCorta(proxStr)}`,
+        etiquetaTab: esManana ? `Mañana ${fechaCorta(proxStr)}` : `${nombresCorto[prox.getDay()]} ${fechaCorta(proxStr)}`
     };
 }
 
@@ -1478,7 +1493,7 @@ function renderizarTablasAsesor() {
         return;
     }
 
-    const { hoyInt, etiquetaProx, proxStr } = obtenerSiguienteDiaLaboralInfo();
+    const { hoyInt, etiquetaProx, proxStr, etiquetaTab } = obtenerSiguienteDiaLaboralInfo();
     const { fechaStr: maxDateStr, fechaInt: fechaOpInt } = resolverFechaOperativaHoy(datosFull);
 
     actualizarKPIsPorVista();
@@ -1499,8 +1514,7 @@ function renderizarTablasAsesor() {
     if (elCntMan) elCntMan.innerText = arrManana.length;
     const elLblMan = document.getElementById("lblTabMananaAsesor");
     if (elLblMan) {
-        const hoyDiaSem = new Date().getDay();
-        elLblMan.innerText = hoyDiaSem === 6 ? `Lunes ${fechaCorta(proxStr)}` : `Mañana ${fechaCorta(proxStr)}`;
+        elLblMan.innerText = etiquetaTab;
     }
 
     const arrSleep = misCitasActivas

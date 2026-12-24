@@ -653,7 +653,20 @@
             return { key: k, ...c, _d: d, _fInt: fInt, _refEstado: obtenerEstadoRefPrepiking(c) };
         }).filter(Boolean);
 
-        const proxInt = futuras.length ? Math.min(...futuras) : hoyInt + 1;
+        const festivosDm = new Set(['01/01', '01/05', '16/09', '25/12']);
+        const proxCal = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
+        while (proxCal.getDay() === 0 || festivosDm.has(`${String(proxCal.getDate()).padStart(2, '0')}/${String(proxCal.getMonth() + 1).padStart(2, '0')}`)) {
+            proxCal.setDate(proxCal.getDate() + 1);
+        }
+        const proxInt = futuras.length ? Math.min(...futuras) : M.dateToInt(proxCal);
+        const proxDateObj = (() => {
+            const y = Math.floor(proxInt / 10000);
+            const m = Math.floor((proxInt % 10000) / 100) - 1;
+            const d = proxInt % 100;
+            return new Date(y, m, d);
+        })();
+        const diasCortos = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+        M.setTxt('lblPrepMan', `${diasCortos[proxDateObj.getDay()]} ${String(proxDateObj.getDate()).padStart(2, '0')}/${String(proxDateObj.getMonth() + 1).padStart(2, '0')}`);
 
         // Contadores en vivo para los 4 botones principales
         const cHoy = all.filter(c => c._fInt === hoyInt);

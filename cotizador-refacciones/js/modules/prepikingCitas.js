@@ -68,22 +68,34 @@ function fechaHoraAhoraStr() {
     return new Date().toLocaleString("es-MX", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
+const FESTIVOS_FIJOS_DM = new Set(["01/01", "01/05", "16/09", "25/12"]);
+
+function esDiaInhabil(d) {
+    if (d.getDay() === 0) return true;
+    const dm = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+    return FESTIVOS_FIJOS_DM.has(dm);
+}
+
 function obtenerInfoDias() {
     const hoy = new Date();
     const hoyStr = formatearFechaDMY(hoy);
     const hoyInt = fechaAEntero(hoyStr);
 
-    // Próximo día laboral (Lunes a Sábado; si mañana es domingo, salta a lunes)
-    const prox = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
-    if (prox.getDay() === 0) prox.setDate(prox.getDate() + 1);
+    // Próximo día laboral (Lunes a Sábado; salta domingos y festivos oficiales como 25/12 y 01/01)
+    const mananaCal = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
+    const prox = new Date(mananaCal.getTime());
+    while (esDiaInhabil(prox)) {
+        prox.setDate(prox.getDate() + 1);
+    }
     const proxStr = formatearFechaDMY(prox);
     const proxInt = fechaAEntero(proxStr);
+    const esManana = prox.getTime() === mananaCal.getTime();
     const nombresDia = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
-    const etiquetaProx = prox.getDay() === 1 && hoy.getDay() === 6
-        ? `Lunes ${fechaCorta(proxStr)}`
-        : `Mañana (${nombresDia[prox.getDay()]} ${fechaCorta(proxStr)})`;
+    const etiquetaProx = esManana
+        ? `Mañana (${nombresDia[prox.getDay()]} ${fechaCorta(proxStr)})`
+        : `${nombresDia[prox.getDay()]} ${fechaCorta(proxStr)}`;
 
-    return { hoyStr, hoyInt, proxStr, proxInt, etiquetaProx };
+    return { hoyStr, hoyInt, proxStr, proxInt, etiquetaProx, esManana };
 }
 
 function obtenerEstatusRef(cita) {
