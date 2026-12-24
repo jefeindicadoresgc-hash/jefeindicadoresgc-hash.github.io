@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kpi-hyundai-movil-v6';
+const CACHE_NAME = 'kpi-hyundai-movil-v7';
 const SHELL_ASSETS = [
   './',
   './index.html',

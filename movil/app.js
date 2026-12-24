@@ -124,6 +124,7 @@
         accesoriosRaw: null,
         almacenCache: null,
         almacenCargando: false,
+        cotizacionesVinMap: new Map(),
         citasRaw: {},
         adicionalesTallerRaw: {},
         adicionalesVendidosRaw: {},
@@ -310,13 +311,99 @@
 
     function closeSheet() { $('sheetBackdrop')?.classList.add('oculto'); }
 
+    function asesorLetra(raw) {
+        const nom = normAsesor(raw);
+        const u = String(raw || nom || '').toUpperCase();
+        if (u.includes('JARED')) return { letra: 'J', cls: 'j', nombre: 'Luis Jared' };
+        if (u.includes('EUGENIA')) return { letra: 'E', cls: 'e', nombre: 'Eugenia Narcia' };
+        const clean = nom && nom !== 'Sin asignar' ? nom.charAt(0).toUpperCase() : '—';
+        return { letra: clean, cls: '', nombre: nom };
+    }
+
+    function obtenerPresupuestoCita(c) {
+        if (!c) return { tiene: false, total: null, cot: null };
+        const vin = String(c.VIN || c.vin || c.Serie || c.serie || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (vin && vin !== 'SV' && vin !== 'NA' && state.cotizacionesVinMap?.size) {
+            const cot = state.cotizacionesVinMap.get(vin);
+            if (cot) {
+                const hoyIso = formatISO(hoyDate());
+                const dCita = c._d || parseFecha(c.Fecha || c.fecha, parseInt(state.anio, 10));
+                const citaIso = dCita ? formatISO(dCita) : '';
+                if (!cot.fechaIso || cot.fechaIso === hoyIso || (citaIso && cot.fechaIso >= citaIso)) {
+                    const tot = parseNum(cot.totales?.total ?? cot.total ?? 0) || null;
+                    return { tiene: true, total: tot, cot };
+                }
+            }
+        }
+        const txt = `${c.Servicio || c.servicio || ''} ${c.tipo_servicio || ''} ${c.motivo || ''}`.toUpperCase();
+        if (/PRESUPUESTO|COTIZACI/.test(txt) || c.tiene_presupuesto === true || c.presupuesto === true) {
+            return { tiene: true, total: null, cot: null };
+        }
+        return { tiene: false, total: null, cot: null };
+    }
+
+    const marqueeControllers = new Map();
+    function renderKpiMarquee(wrapId, trackId, stats) {
+        const wrap = $(wrapId);
+        const track = $(trackId);
+        if (!wrap || !track) return;
+        const s = stats || {};
+        const items = [
+            { lbl: 'Total', val: s.total ?? 0, cls: '' },
+            { lbl: 'Asistieron', val: s.asistieron ?? 0, cls: 'ok' },
+            { lbl: 'Pendientes', val: s.pendientes ?? 0, cls: 'info' },
+            { lbl: 'No Show', val: s.noShow ?? 0, cls: 'err' },
+            { lbl: 'Presupuesto', val: s.presupuesto ?? 0, cls: 'warn' },
+            { lbl: 'Jared', val: s.jared ?? 0, cls: 'jared', dot: 'j', dotTxt: 'J' },
+            { lbl: 'Eugenia', val: s.eugenia ?? 0, cls: 'eugenia', dot: 'e', dotTxt: 'E' }
+        ];
+        const buildSet = () => items.map(it => `
+            <div class="km-pill ${it.cls}">
+                <span class="km-pill-lbl">${it.dot ? `<span class="km-adv-dot ${it.dot}">${it.dotTxt}</span>` : ''}${esc(it.lbl)}</span>
+                <strong>${it.val}</strong>
+            </div>
+        `).join('');
+        const htmlSet = buildSet();
+        track.innerHTML = htmlSet + htmlSet;
+
+        // Iniciar movimiento continuo fluido (se pausa al tocar y reanuda automáticamente)
+        if (!marqueeControllers.has(wrapId)) {
+            const ctrl = { pausedUntil: 0, dragging: false, pos: 0, raf: 0 };
+            const pause = () => { ctrl.dragging = true; ctrl.pausedUntil = Date.now() + 2500; };
+            const resumeSoon = () => { ctrl.dragging = false; ctrl.pausedUntil = Date.now() + 2200; ctrl.pos = wrap.scrollLeft; };
+            wrap.addEventListener('touchstart', pause, { passive: true });
+            wrap.addEventListener('touchend', resumeSoon, { passive: true });
+            wrap.addEventListener('pointerdown', pause, { passive: true });
+            wrap.addEventListener('pointerup', resumeSoon, { passive: true });
+            wrap.addEventListener('mouseenter', pause, { passive: true });
+            wrap.addEventListener('mouseleave', resumeSoon, { passive: true });
+
+            const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const tick = () => {
+                if (!reduced && !ctrl.dragging && Date.now() >= ctrl.pausedUntil && wrap.offsetParent !== null) {
+                    const half = track.scrollWidth / 2;
+                    if (half > wrap.clientWidth * 0.5) {
+                        ctrl.pos += 0.45;
+                        if (ctrl.pos >= half) ctrl.pos -= half;
+                        wrap.scrollLeft = ctrl.pos;
+                    }
+                } else if (ctrl.dragging) {
+                    ctrl.pos = wrap.scrollLeft;
+                }
+                ctrl.raf = requestAnimationFrame(tick);
+            };
+            ctrl.raf = requestAnimationFrame(tick);
+            marqueeControllers.set(wrapId, ctrl);
+        }
+    }
+
     function renderChart(key, canvasId, config) {
         if (typeof Chart === 'undefined') return;
         const cv = $(canvasId);
         if (!cv) return;
         Chart.defaults.color = '#6E6E73';
         Chart.defaults.borderColor = 'rgba(0, 0, 0, 0.06)';
-        if (Chart.defaults.font) Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif";
+        if (Chart.defaults.font) Chart.defaults.font.family = "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
         if (state.charts[key]) {
             try { state.charts[key].destroy(); } catch {}
         }
@@ -586,6 +673,26 @@
             if (state.vista === 'taller') window.MKPI.renderTaller?.();
             if (state.vista === 'gestion' && (state.subVista.gestion === 'psfu' || state.subVista.gestion === 'lepa')) window.MKPI.renderCalidad?.();
         }, err => console.warn('comisiones_app:', err));
+
+        if (fb.fsRef) {
+            fb.fsRef.collection('cotizaciones').orderBy('timestamp', 'desc').limit(300).onSnapshot(snap => {
+                const mapa = new Map();
+                snap.forEach(doc => {
+                    const d = doc.data() || {};
+                    const vin = String(d.vin || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+                    if (!vin || vin === 'SV' || vin === 'NA') return;
+                    const dt = parseFecha(d.fecha) || (d.timestamp?.toDate ? d.timestamp.toDate() : null);
+                    const fechaIso = dt ? formatISO(dt) : '';
+                    const prev = mapa.get(vin);
+                    if (!prev || (fechaIso && fechaIso >= prev.fechaIso)) {
+                        mapa.set(vin, { ...d, fechaIso });
+                    }
+                });
+                state.cotizacionesVinMap = mapa;
+                renderInicio();
+                if (state.vista === 'citas' && state.subVista.citas === 'prepiking') window.MKPI.renderPrepiking?.();
+            }, err => console.warn('cotizaciones_ref:', err));
+        }
     }
 
     function cargarDatosMes() {
@@ -777,14 +884,13 @@
             modB.classList.toggle('oculto', lepa.pendientes.length === 0);
         }
 
-        // Citas del Día directo en Inicio
-        window.MKPI.renderCitasHoyInicio?.();
+        // Rep. / Diag. en Taller compacto (Mantenimientos en Taller eliminado)
+        const sleepDr = c.sleepDr || [];
+        setTxt('homeSleepDrCount', String(sleepDr.length));
+        window.MKPI.renderSleepingList?.('homeSleepDrList', sleepDr.slice(0, 12));
 
-        // Sleeping Over (Rep./Diag. y Mantenimientos en Taller)
-        setTxt('homeSleepDrCount', String(c.sleepDr?.length || 0));
-        setTxt('homeSleepMantCount', String(c.sleepMant?.length || 0));
-        window.MKPI.renderSleepingList?.('homeSleepDrList', (c.sleepDr || []).slice(0, 10), true);
-        window.MKPI.renderSleepingList?.('homeSleepMantList', (c.sleepMant || []).slice(0, 10), false);
+        // Citas del Día directo en Inicio (con carrusel animado)
+        window.MKPI.renderCitasHoyInicio?.();
         window.MKPI.actualizarBadgesComunicacion?.();
     }
 
@@ -1171,7 +1277,8 @@
     window.MKPI = {
         state, fb, $, setTxt, parseNum, esc, showToast,
         fmtMoney, fmtMoneyDec, hoyDate, dateToInt, formatDMY, formatISO, horaAhora, esMesActual,
-        parseFecha, modeloCorto, normAsesor, esSinCita, esNoShow, esRecibidoCita, esReagendada,
+        parseFecha, modeloCorto, normAsesor, asesorLetra, obtenerPresupuestoCita, renderKpiMarquee,
+        esSinCita, esNoShow, esRecibidoCita, esReagendada,
         clasificarServicioCita, construirSemanasMes, openSheet, closeSheet, renderChart,
         calcularRentabilidad, obtenerLepaAdmin, renderInicio, cambiarVista
     };

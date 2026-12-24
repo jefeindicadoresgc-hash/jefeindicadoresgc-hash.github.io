@@ -431,33 +431,67 @@
         };
     }
 
-    function renderSleepingList(containerId, list, esRepDiag) {
+    const SVG_CHAT_ICO = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
+
+    function calcularStatsCarrusel(lista) {
+        const M = getM();
+        let total = lista.length, asistieron = 0, noShow = 0, presupuesto = 0, jared = 0, eugenia = 0;
+        lista.forEach(c => {
+            if (M.esRecibidoCita(c)) asistieron++;
+            else if (M.esNoShow(c)) noShow++;
+            if (M.obtenerPresupuestoCita?.(c)?.tiene) presupuesto++;
+            const adv = M.asesorLetra ? M.asesorLetra(c.Asesor || c.asesor) : { letra: '' };
+            if (adv.letra === 'J') jared++;
+            else if (adv.letra === 'E') eugenia++;
+        });
+        const pendientes = Math.max(0, total - asistieron - noShow);
+        return { total, asistieron, pendientes, noShow, presupuesto, jared, eugenia };
+    }
+
+    function renderCompactRowHtml(opts) {
+        const M = getM();
+        const adv = M.asesorLetra ? M.asesorLetra(opts.asesor) : { letra: '—', cls: '' };
+        const stChat = opts.stChat || { total: 0, noLeidos: 0 };
+        const chatBadge = stChat.noLeidos > 0
+            ? `<span class="cur-chat-dot">${stChat.noLeidos > 9 ? '9+' : stChat.noLeidos}</span>`
+            : (stChat.total > 0 ? `<span class="cur-chat-dot muted">${stChat.total > 9 ? '9+' : stChat.total}</span>` : '');
+        const presBadge = opts.tienePres ? `<span class="cur-pres" title="Con presupuesto">Pres.</span>` : '';
+        return `<div class="compact-unit-row ${opts.sev}">
+            <button type="button" class="cur-main" data-${opts.prefix}-idx="${opts.idx}">
+                <span class="cur-name">${M.esc(opts.cliente || 'Cliente')}</span>
+                <span class="cur-adv ${adv.cls}" title="${M.esc(adv.nombre || 'Asesor')}">${M.esc(adv.letra)}</span>
+                ${presBadge}
+                <span class="cur-tag ${opts.sev}">${M.esc(opts.tag)}</span>
+            </button>
+            <button type="button" class="cur-chat-btn ${stChat.noLeidos > 0 ? 'has-unread' : ''}" data-${opts.prefix}-chat="${opts.idx}" aria-label="Aviso Equipo">
+                ${SVG_CHAT_ICO}${chatBadge}
+            </button>
+        </div>`;
+    }
+
+    function renderSleepingList(containerId, list) {
         const M = getM();
         const cont = M.$(containerId);
         if (!cont) return;
         if (!list.length) {
-            cont.innerHTML = `<div class="empty-state">${esRepDiag ? 'Sin reparaciones ni diagnósticos rezagados.' : 'Sin mantenimientos rezagados.'}</div>`;
+            cont.innerHTML = `<div class="empty-state">Sin unidades de reparación o diagnóstico en taller.</div>`;
             return;
         }
         cont.innerHTML = list.map((u, idx) => {
             const sev = u._dias >= 5 ? 'err' : (u._dias >= 2 ? 'warn' : 'info');
-            const techNom = u.tecnico ? String(u.tecnico).charAt(0).toUpperCase() + String(u.tecnico).slice(1).toLowerCase() : '';
-            const pausaTag = u.estado_taller === 'pausado' ? ` · Pausado (${u.pausa_motivo || 'Sin motivo'})` : (u.estado_taller === 'confirmado' ? ' · En bahía' : '');
-            const vozCom = String(u.ultimo_comentario_tecnico || '').trim();
             const uKey = M.construirUnidadKey ? M.construirUnidadKey(u) : '';
             const stChat = M.obtenerConteoConversacion ? M.obtenerConteoConversacion(uKey) : { total: 0, noLeidos: 0 };
-            const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(u) : 'Aviso Equipo';
-            return `<div class="unit-card unit-card-wrap ${sev}">
-                <button type="button" class="unit-card-main" data-sl-idx="${idx}">
-                    <div class="unit-top"><span class="unit-title">${M.esc(u.cliente)}</span><span class="unit-tag ${sev}">${u._dias} ${u._dias === 1 ? 'día' : 'días'}</span></div>
-                    <div class="unit-sub">${M.esc(M.modeloCorto(u.vehiculo))} · ${M.esc(u.placas)} · ${M.esc(techNom ? `${techNom}${pausaTag}` : u.asesor)}</div>
-                    <div class="unit-desc">${M.esc(vozCom || u.servicio)}</div>
-                </button>
-                <div class="unit-footer-actions">
-                    <button type="button" class="btn-unit-chat ${stChat.noLeidos > 0 ? 'has-unread' : ''}" data-sl-chat="${idx}">${M.esc(chatLbl)}</button>
-                    <button type="button" class="btn-unit-det" data-sl-idx="${idx}">Ver detalle ›</button>
-                </div>
-            </div>`;
+            const pres = M.obtenerPresupuestoCita ? M.obtenerPresupuestoCita(u) : { tiene: false };
+            return renderCompactRowHtml({
+                prefix: 'sl',
+                idx,
+                sev,
+                cliente: u.cliente,
+                asesor: u.asesor,
+                tag: `${u._dias}d`,
+                tienePres: pres.tiene,
+                stChat
+            });
         }).join('');
 
         cont.querySelectorAll('[data-sl-chat]').forEach(btn => {
@@ -549,9 +583,7 @@
         }
 
         M.setTxt('citasSleepDrCount', String(c.sleepDr.length));
-        M.setTxt('citasSleepMantCount', String(c.sleepMant.length));
-        renderSleepingList('citasSleepDrList', c.sleepDr, true);
-        renderSleepingList('citasSleepMantList', c.sleepMant, false);
+        renderSleepingList('citasSleepDrList', c.sleepDr);
 
         if (M.state.vista === 'citas' && M.state.subVista.citas === 'citas') {
             const keys = Object.keys(c.porDia).sort().slice(-14);
@@ -601,6 +633,13 @@
         const q = (inpBuscar?.value || '').trim().toLowerCase();
         M.$('prepMobBuscarClear')?.classList.toggle('oculto', !q);
 
+        // Rep. / Diag. en Taller compacto arriba del Prepiking
+        const sleepDr = calcularCitas('todos').sleepDr || [];
+        const wrapDr = M.$('prepSleepDrWrap');
+        if (wrapDr) wrapDr.classList.toggle('oculto', sleepDr.length === 0);
+        M.setTxt('prepSleepDrCount', String(sleepDr.length));
+        if (sleepDr.length) renderSleepingList('prepSleepDrList', sleepDr);
+
         const modo = M.state.filtroPrep;
         const modoRef = M.state.filtroPrepRef || 'all';
 
@@ -642,11 +681,8 @@
             return true;
         }).sort((a, b) => (b._fInt - a._fInt) || (horaAMinutos(a.Hora) - horaAMinutos(b.Hora)));
 
-        const asis = filt.filter(c => M.esRecibidoCita(c)).length;
-        const ns = filt.filter(c => M.esNoShow(c)).length;
-        M.setTxt('mPrepTot', String(filt.length));
-        M.setTxt('mPrepAsis', String(asis));
-        M.setTxt('mPrepNs', String(ns));
+        // Carrusel animado de 7 métricas (Total, Asistieron, Pendientes, No Show, Presupuesto, Jared, Eugenia)
+        M.renderKpiMarquee?.('prepCitasMarquee', 'prepCitasMarqueeTrack', calcularStatsCarrusel(filt));
 
         const cont = M.$('mPrepLista');
         if (!cont) return;
@@ -654,26 +690,23 @@
             cont.innerHTML = `<div class="empty-state">Sin citas en esta vista de Prepiking.</div>`;
             return;
         }
-        cont.innerHTML = filt.slice(0, 50).map((c, idx) => {
+        cont.innerHTML = filt.slice(0, 60).map((c, idx) => {
             const isNs = M.esNoShow(c), isRec = M.esRecibidoCita(c);
             const sev = isNs ? 'err' : (c._refEstado === 'rechazada' ? 'err' : (isRec ? 'ok' : 'info'));
             const tag = isNs ? 'NO SHOW' : (isRec ? 'ASISTIÓ' : (c.Hora || 'PEND.'));
-            const refTxt = c._refEstado === 'rechazada' ? ' · Ref. Rechazada' : (c._refEstado === 'ok' ? ' · Ref. OK' : ' · Ref. Pend.');
-            const techNom = c.tecnico ? ` · Tec: ${String(c.tecnico).charAt(0).toUpperCase() + String(c.tecnico).slice(1).toLowerCase()}` : '';
             const uKey = M.construirUnidadKey ? M.construirUnidadKey(c) : '';
             const stChat = M.obtenerConteoConversacion ? M.obtenerConteoConversacion(uKey) : { total: 0, noLeidos: 0 };
-            const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(c) : 'Aviso Equipo';
-            return `<div class="unit-card unit-card-wrap ${sev}">
-                <button type="button" class="unit-card-main" data-prep-idx="${idx}">
-                    <div class="unit-top"><span class="unit-title">${M.esc(c.Cliente || 'Cliente')}</span><span class="unit-tag ${sev}">${M.esc(tag)}</span></div>
-                    <div class="unit-sub">${M.esc(c.Fecha || '')} ${M.esc(c.Hora || '')} · ${M.esc(M.modeloCorto(c.Vehiculo))} (${M.esc(c.Placas || 'S/P')}) · ${M.esc(M.normAsesor(c.Asesor))}${M.esc(techNom)}${M.esc(refTxt)}</div>
-                    <div class="unit-desc">${M.esc(c.Servicio || 'Sin servicio')}</div>
-                </button>
-                <div class="unit-footer-actions">
-                    <button type="button" class="btn-unit-chat ${stChat.noLeidos > 0 ? 'has-unread' : ''}" data-prep-chat="${idx}">${M.esc(chatLbl)}</button>
-                    <button type="button" class="btn-unit-det" data-prep-idx="${idx}">Ver detalle ›</button>
-                </div>
-            </div>`;
+            const pres = M.obtenerPresupuestoCita ? M.obtenerPresupuestoCita(c) : { tiene: false };
+            return renderCompactRowHtml({
+                prefix: 'prep',
+                idx,
+                sev,
+                cliente: c.Cliente || 'Cliente',
+                asesor: c.Asesor,
+                tag,
+                tienePres: pres.tiene,
+                stChat
+            });
         }).join('');
 
         cont.querySelectorAll('[data-prep-chat]').forEach(btn => {
@@ -698,6 +731,8 @@
         const refEst = c._refEstado || obtenerEstadoRefPrepiking(c);
         const refLabel = refEst === 'ok' ? 'Confirmada' : (refEst === 'rechazada' ? 'Rechazada' : 'Pendiente');
         const refDet = [refObj.motivo, refObj.comentario].filter(Boolean).join(' · ');
+        const pres = M.obtenerPresupuestoCita ? M.obtenerPresupuestoCita(c) : { tiene: false, total: null };
+        const presTxt = pres.tiene ? (pres.total ? `Sí (${M.fmtMoney.format(pres.total)})` : 'Sí') : 'No';
         M.openSheet({
             title: c.Cliente || 'Cita del Día',
             sub: `${c.Fecha || ''} ${c.Hora || ''} · Folio ${c.Folio || c.key}`,
@@ -705,7 +740,7 @@
                 { label: 'Vehículo', value: c.Vehiculo || '—' },
                 { label: 'Placas / VIN', value: `${c.Placas || 'S/P'} ${c.VIN || c.Serie ? '· ' + (c.VIN || c.Serie) : ''}` },
                 { label: 'Asesor', value: M.normAsesor(c.Asesor) },
-                { label: 'Refacciones', value: refLabel }
+                { label: 'Refacciones / Presup.', value: `${refLabel} · Presup: ${presTxt}` }
             ],
             blocks: [
                 { label: 'Servicio', value: c.Servicio || '—' },
@@ -736,15 +771,8 @@
             return { key: k, ...c, _d: d, _fInt: fInt, _refEstado: obtenerEstadoRefPrepiking(c) };
         }).filter(Boolean).sort((a, b) => horaAMinutos(a.Hora) - horaAMinutos(b.Hora));
 
-        const tot = cHoy.length;
-        const asis = cHoy.filter(c => M.esRecibidoCita(c)).length;
-        const ns = cHoy.filter(c => M.esNoShow(c)).length;
-        const pend = Math.max(0, tot - asis - ns);
-
-        M.setTxt('homeCitasHoyCount', String(tot));
-        M.setTxt('homeHoyTot', String(tot));
-        M.setTxt('homeHoyAsis', String(asis));
-        M.setTxt('homeHoyPend', String(pend));
+        M.setTxt('homeCitasHoyCount', String(cHoy.length));
+        M.renderKpiMarquee?.('homeCitasMarquee', 'homeCitasMarqueeTrack', calcularStatsCarrusel(cHoy));
 
         if (!cHoy.length) {
             cont.innerHTML = `<div class="empty-state">Sin citas programadas para hoy.</div>`;
@@ -755,27 +783,19 @@
             const isNs = M.esNoShow(c), isRec = M.esRecibidoCita(c);
             const sev = isNs ? 'err' : (c._refEstado === 'rechazada' ? 'err' : (isRec ? 'ok' : 'info'));
             const tag = isNs ? 'NO SHOW' : (isRec ? 'ASISTIÓ' : (c.Hora || 'PEND.'));
-            const refTxt = c._refEstado === 'rechazada' ? ' · Ref. Rechazada' : (c._refEstado === 'ok' ? ' · Ref. OK' : ' · Ref. Pend.');
-            const techNom = c.tecnico ? ` · Tec: ${String(c.tecnico).charAt(0).toUpperCase() + String(c.tecnico).slice(1).toLowerCase()}` : '';
-            const horaSub = (isNs || isRec) && c.Hora ? `${c.Hora} · ` : '';
             const uKey = M.construirUnidadKey ? M.construirUnidadKey(c) : '';
             const stChat = M.obtenerConteoConversacion ? M.obtenerConteoConversacion(uKey) : { total: 0, noLeidos: 0 };
-            const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(c) : 'Aviso Equipo';
-
-            return `<div class="unit-card unit-card-wrap ${sev}">
-                <button type="button" class="unit-card-main" data-hc-idx="${idx}">
-                    <div class="unit-top">
-                        <span class="unit-title">${M.esc(c.Cliente || 'Cliente')}</span>
-                        <span class="unit-tag ${sev}">${M.esc(tag)}</span>
-                    </div>
-                    <div class="unit-sub">${M.esc(horaSub + M.modeloCorto(c.Vehiculo))} (${M.esc(c.Placas || 'S/P')}) · ${M.esc(M.normAsesor(c.Asesor))}${M.esc(techNom)}${M.esc(refTxt)}</div>
-                    <div class="unit-desc">${M.esc(c.Servicio || 'Sin servicio')}</div>
-                </button>
-                <div class="unit-footer-actions">
-                    <button type="button" class="btn-unit-chat ${stChat.noLeidos > 0 ? 'has-unread' : ''}" data-hc-chat="${idx}">${M.esc(chatLbl)}</button>
-                    <button type="button" class="btn-unit-det" data-hc-idx="${idx}">Ver detalle ›</button>
-                </div>
-            </div>`;
+            const pres = M.obtenerPresupuestoCita ? M.obtenerPresupuestoCita(c) : { tiene: false };
+            return renderCompactRowHtml({
+                prefix: 'hc',
+                idx,
+                sev,
+                cliente: c.Cliente || 'Cliente',
+                asesor: c.Asesor,
+                tag,
+                tienePres: pres.tiene,
+                stChat
+            });
         }).join('');
 
         cont.querySelectorAll('[data-hc-chat]').forEach(btn => {

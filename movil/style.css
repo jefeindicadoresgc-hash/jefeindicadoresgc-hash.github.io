@@ -52,7 +52,7 @@ html, body {
     padding: 0;
     background: var(--bg);
     color: var(--ink);
-    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI', Roboto, system-ui, sans-serif;
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif;
     font-size: 15px;
     line-height: 1.42;
     overscroll-behavior-y: contain;
@@ -541,39 +541,212 @@ html, body {
     transition: width 0.6s var(--spring);
 }
 
-/* Barra resumen Citas de Hoy en Inicio */
-.home-citas-bar {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    margin-bottom: 12px;
+/* Carrusel animado con movimiento de métricas (Total, Asistieron, Pendientes, No Show, Presupuesto, Jared, Eugenia) */
+.kpi-marquee {
+    position: relative;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    margin: 0 -16px 12px;
+    padding: 2px 16px 4px;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
 }
-.hc-stat {
+.kpi-marquee::-webkit-scrollbar { display: none; }
+
+.kpi-marquee-track {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    width: max-content;
+}
+
+.km-pill {
+    min-width: 96px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 14px;
-    padding: 10px 8px;
+    padding: 9px 11px;
     text-align: center;
     box-shadow: var(--shadow-card);
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
 }
-.hc-stat span {
-    display: block;
-    font-size: 0.66rem;
-    font-weight: 600;
+.km-pill-lbl {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 0.64rem;
+    font-weight: 700;
     color: var(--ink-muted);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
 }
-.hc-stat strong {
+.km-pill strong {
     display: block;
-    font-size: 1.28rem;
+    font-size: 1.24rem;
     font-weight: 700;
     margin-top: 2px;
+    line-height: 1.1;
     color: var(--ink);
     font-variant-numeric: tabular-nums;
 }
-.hc-stat.ok strong { color: var(--ok); }
-.hc-stat.info strong { color: var(--hyundai); }
+.km-pill.ok strong { color: var(--ok); }
+.km-pill.info strong { color: var(--hyundai); }
+.km-pill.err strong { color: var(--err); }
+.km-pill.warn strong { color: var(--warn); }
+.km-pill.jared strong { color: var(--hyundai); }
+.km-pill.eugenia strong { color: var(--ok); }
+
+.km-adv-dot {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    font-size: 0.58rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.km-adv-dot.j { background: var(--hyundai-soft); color: var(--hyundai); }
+.km-adv-dot.e { background: var(--ok-bg); color: var(--ok); }
+
+/* Filas ultra compactas de 1 línea (solo nombre del cliente + J/E + estatus + chat ícono) */
+.compact-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+.compact-unit-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3.5px solid #D1D1D6;
+    border-radius: 13px;
+    padding: 3px 6px 3px 0;
+    box-shadow: var(--shadow-card);
+    transition: transform 0.14s var(--bounce);
+}
+.compact-unit-row:active { transform: scale(0.985); }
+.compact-unit-row.ok { border-left-color: var(--ok); }
+.compact-unit-row.err { border-left-color: var(--err); }
+.compact-unit-row.warn { border-left-color: var(--warn); }
+.compact-unit-row.info { border-left-color: var(--hyundai); }
+
+.cur-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    font-family: inherit;
+    text-align: left;
+    padding: 9px 2px 9px 11px;
+    cursor: pointer;
+}
+.cur-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.cur-adv {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-size: 0.68rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: var(--surface-2);
+    color: var(--ink-muted);
+}
+.cur-adv.j { background: var(--hyundai-soft); color: var(--hyundai); }
+.cur-adv.e { background: var(--ok-bg); color: var(--ok); }
+
+.cur-pres {
+    font-size: 0.64rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--warn-bg);
+    color: var(--warn);
+    flex-shrink: 0;
+}
+
+.cur-tag {
+    font-size: 0.67rem;
+    font-weight: 700;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--ink-soft);
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+}
+.cur-tag.ok { background: var(--ok-bg); color: var(--ok); }
+.cur-tag.err { background: var(--err-bg); color: var(--err); }
+.cur-tag.warn { background: var(--warn-bg); color: var(--warn); }
+.cur-tag.info { background: var(--hyundai-soft); color: var(--hyundai); }
+
+.cur-chat-btn {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid var(--hyundai-border);
+    background: var(--hyundai-soft);
+    color: var(--hyundai);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: transform 0.14s var(--bounce), background 0.14s ease;
+}
+.cur-chat-btn:active { transform: scale(0.92); background: rgba(0, 44, 95, 0.16); }
+.cur-chat-btn.has-unread {
+    background: var(--err-bg);
+    border-color: rgba(220, 38, 38, 0.3);
+    color: var(--err);
+}
+.cur-chat-dot {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border-radius: 999px;
+    background: var(--err);
+    color: #fff;
+    font-size: 0.58rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid var(--surface);
+}
+.cur-chat-dot.muted { background: var(--hyundai); }
 
 /* LEPA Alert Banner */
 .lepa-banner {

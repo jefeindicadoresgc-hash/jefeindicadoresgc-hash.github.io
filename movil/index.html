@@ -13,6 +13,9 @@
     <link rel="icon" type="image/svg+xml" href="./icon.svg">
     <link rel="apple-touch-icon" href="./icon.svg">
 
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="./style.css">
 
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
@@ -147,39 +150,10 @@
                     <span class="lepa-banner-arrow">›</span>
                 </button>
 
-                <!-- Citas del Día -->
-                <div class="section-head">
+                <!-- Rep. / Diag. en Taller (arriba de Citas / Prepiking, ultra compacto) -->
+                <div class="section-head" id="homeSleepDrHead">
                     <h2>
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                        <span>Citas de Hoy</span>
-                    </h2>
-                    <div class="section-head-right">
-                        <span class="count-pill" id="homeCitasHoyCount">0</span>
-                        <button type="button" class="btn-link-sm" data-nav="citas" data-sub="prepiking">Prepiking ›</button>
-                    </div>
-                </div>
-                <div class="home-citas-bar">
-                    <div class="hc-stat">
-                        <span>Total</span>
-                        <strong id="homeHoyTot">0</strong>
-                    </div>
-                    <div class="hc-stat ok">
-                        <span>Asistieron</span>
-                        <strong id="homeHoyAsis">0</strong>
-                    </div>
-                    <div class="hc-stat info">
-                        <span>Pendientes</span>
-                        <strong id="homeHoyPend">0</strong>
-                    </div>
-                </div>
-                <div class="card-list" id="homeCitasHoyList">
-                    <div class="empty-state">Cargando citas de hoy…</div>
-                </div>
-
-                <!-- Sleeping Over (autos rezagados en taller) -->
-                <div class="section-head">
-                    <h2>
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
                         <span>Rep. / Diag. en Taller</span>
                     </h2>
                     <div class="section-head-right">
@@ -187,22 +161,26 @@
                         <button type="button" class="btn-link-sm" data-nav="citas" data-sub="citas">Ver todo</button>
                     </div>
                 </div>
-                <div class="card-list" id="homeSleepDrList">
+                <div class="compact-list" id="homeSleepDrList">
                     <div class="empty-state">Cargando unidades…</div>
                 </div>
 
+                <!-- Citas del Día (Carrusel animado + filas compactas de solo cliente) -->
                 <div class="section-head">
                     <h2>
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                        <span>Mantenimientos en Taller</span>
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                        <span>Citas de Hoy</span>
                     </h2>
                     <div class="section-head-right">
-                        <span class="count-pill" id="homeSleepMantCount">0</span>
-                        <button type="button" class="btn-link-sm" data-nav="citas" data-sub="citas">Ver todo</button>
+                        <span class="count-pill" id="homeCitasHoyCount">0</span>
+                        <button type="button" class="btn-link-sm" data-nav="citas" data-sub="prepiking">Prepiking ›</button>
                     </div>
                 </div>
-                <div class="card-list" id="homeSleepMantList">
-                    <div class="empty-state">Cargando unidades…</div>
+                <div class="kpi-marquee" id="homeCitasMarquee" aria-label="Resumen citas de hoy">
+                    <div class="kpi-marquee-track" id="homeCitasMarqueeTrack"></div>
+                </div>
+                <div class="compact-list" id="homeCitasHoyList">
+                    <div class="empty-state">Cargando citas de hoy…</div>
                 </div>
             </section>
 
@@ -218,6 +196,19 @@
 
                 <!-- 2A. PREPIKING EN VIVO (PRIORIDAD OPERATIVA) -->
                 <div id="sub-cit-prepiking" class="sub-view activa">
+
+                    <!-- Rep. / Diag. en Taller compacto arriba del Prepiking -->
+                    <div id="prepSleepDrWrap" class="oculto">
+                        <div class="section-head" style="margin-top:4px;">
+                            <h2>
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                                <span>Rep. / Diag. en Taller</span>
+                            </h2>
+                            <span class="count-pill" id="prepSleepDrCount">0</span>
+                        </div>
+                        <div class="compact-list" id="prepSleepDrList"></div>
+                    </div>
+
                     <!-- Cuadrícula 2x2 amplia y cómoda para el pulgar -->
                     <div class="prep-grid-2x2" id="prepMobFiltro" role="tablist" aria-label="Periodo Prepiking">
                         <button type="button" class="prep-card-btn activa" data-prepf="hoy">
@@ -275,14 +266,12 @@
                         </button>
                     </div>
 
-                    <!-- Resumen limpio en 3 columnas -->
-                    <div class="metric-row-3">
-                        <div class="metric-mini"><span>Mostrando</span><strong id="mPrepTot">0</strong></div>
-                        <div class="metric-mini"><span>Asistieron</span><strong id="mPrepAsis" class="txt-ok">0</strong></div>
-                        <div class="metric-mini"><span>No Show</span><strong id="mPrepNs" class="txt-err">0</strong></div>
+                    <!-- Carrusel animado de métricas (Total, Asistieron, Pendientes, No Show, Presupuesto, Jared, Eugenia) -->
+                    <div class="kpi-marquee" id="prepCitasMarquee" aria-label="Resumen Prepiking">
+                        <div class="kpi-marquee-track" id="prepCitasMarqueeTrack"></div>
                     </div>
 
-                    <div class="card-list" id="mPrepLista"></div>
+                    <div class="compact-list" id="mPrepLista"></div>
                 </div>
 
                 <!-- 2B. INDICADORES DE CITAS Y RETENCIÓN -->
@@ -329,21 +318,12 @@
 
                     <div class="section-head">
                         <h2>
-                            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
                             <span>Rep. / Diag. en Taller</span>
                         </h2>
                         <span class="count-pill" id="citasSleepDrCount">0</span>
                     </div>
-                    <div class="card-list" id="citasSleepDrList"></div>
-
-                    <div class="section-head">
-                        <h2>
-                            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                            <span>Mantenimientos en Taller</span>
-                        </h2>
-                        <span class="count-pill" id="citasSleepMantCount">0</span>
-                    </div>
-                    <div class="card-list" id="citasSleepMantList"></div>
+                    <div class="compact-list" id="citasSleepDrList"></div>
                 </div>
 
                 <!-- 2C. AUDITORÍA CITAS -->
