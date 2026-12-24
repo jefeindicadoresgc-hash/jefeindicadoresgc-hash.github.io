@@ -687,29 +687,109 @@
         cont.querySelectorAll('[data-prep-idx]').forEach(btn => {
             btn.addEventListener('click', () => {
                 const c = filt[parseInt(btn.dataset.prepIdx, 10)];
-                if (!c) return;
-                const refObj = c.refacciones_prepiking || {};
-                const refLabel = c._refEstado === 'ok' ? '✅ Confirmada' : (c._refEstado === 'rechazada' ? '❌ Rechazada' : '⏳ Pendiente');
-                const refDet = [refObj.motivo, refObj.comentario].filter(Boolean).join(' · ');
-                M.openSheet({
-                    title: c.Cliente || 'Cita Prepiking',
-                    sub: `${c.Fecha || ''} ${c.Hora || ''} · Folio ${c.Folio || c.key}`,
-                    cells: [
-                        { label: 'Vehículo', value: c.Vehiculo || '—' },
-                        { label: 'Placas / VIN', value: `${c.Placas || 'S/P'} ${c.VIN || c.Serie ? '· ' + (c.VIN || c.Serie) : ''}` },
-                        { label: 'Asesor', value: M.normAsesor(c.Asesor) },
-                        { label: 'Refacciones', value: refLabel }
-                    ],
-                    blocks: [
-                        { label: 'Servicio', value: c.Servicio || '—' },
-                        { label: 'Detalle Refacciones', value: refDet },
-                        { label: 'Motivo / Comentarios', value: c.motivo || c.comentarios || c.observaciones || '' }
-                    ],
-                    action: {
-                        label: '📡 Enviar Aviso Simultáneo (Jefe · Técnico · Asesor)',
-                        onClick: () => M.abrirChatUnidad?.(c)
-                    }
-                });
+                if (c) abrirDetalleCitaPrepiking(c);
+            });
+        });
+    }
+
+    function abrirDetalleCitaPrepiking(c) {
+        const M = getM();
+        const refObj = c.refacciones_prepiking || {};
+        const refEst = c._refEstado || obtenerEstadoRefPrepiking(c);
+        const refLabel = refEst === 'ok' ? '✅ Confirmada' : (refEst === 'rechazada' ? '❌ Rechazada' : '⏳ Pendiente');
+        const refDet = [refObj.motivo, refObj.comentario].filter(Boolean).join(' · ');
+        M.openSheet({
+            title: c.Cliente || 'Cita del Día',
+            sub: `${c.Fecha || ''} ${c.Hora || ''} · Folio ${c.Folio || c.key}`,
+            cells: [
+                { label: 'Vehículo', value: c.Vehiculo || '—' },
+                { label: 'Placas / VIN', value: `${c.Placas || 'S/P'} ${c.VIN || c.Serie ? '· ' + (c.VIN || c.Serie) : ''}` },
+                { label: 'Asesor', value: M.normAsesor(c.Asesor) },
+                { label: 'Refacciones', value: refLabel }
+            ],
+            blocks: [
+                { label: 'Servicio', value: c.Servicio || '—' },
+                { label: 'Detalle Refacciones', value: refDet },
+                { label: 'Motivo / Comentarios', value: c.motivo || c.comentarios || c.observaciones || '' }
+            ],
+            action: {
+                label: '📡 Enviar Aviso Simultáneo (Jefe · Técnico · Asesor)',
+                onClick: () => M.abrirChatUnidad?.(c)
+            }
+        });
+    }
+
+    function renderCitasHoyInicio() {
+        const M = getM();
+        const cont = M.$('homeCitasHoyList');
+        if (!cont) return;
+
+        const hoy = M.hoyDate();
+        const hoyInt = M.dateToInt(hoy);
+        const anioNum = parseInt(M.state.anio, 10);
+
+        const cHoy = Object.entries(M.state.citasRaw || {}).map(([k, c]) => {
+            if (!c || !c.Fecha) return null;
+            const d = M.parseFecha(c.Fecha, anioNum);
+            const fInt = M.dateToInt(d);
+            if (fInt !== hoyInt) return null;
+            return { key: k, ...c, _d: d, _fInt: fInt, _refEstado: obtenerEstadoRefPrepiking(c) };
+        }).filter(Boolean).sort((a, b) => horaAMinutos(a.Hora) - horaAMinutos(b.Hora));
+
+        const tot = cHoy.length;
+        const asis = cHoy.filter(c => M.esRecibidoCita(c)).length;
+        const ns = cHoy.filter(c => M.esNoShow(c)).length;
+        const pend = Math.max(0, tot - asis - ns);
+
+        M.setTxt('homeCitasHoyCount', String(tot));
+        M.setTxt('homeHoyTot', String(tot));
+        M.setTxt('homeHoyAsis', String(asis));
+        M.setTxt('homeHoyPend', String(pend));
+
+        if (!cHoy.length) {
+            cont.innerHTML = `<div class="empty-state">Sin citas programadas para hoy.</div>`;
+            return;
+        }
+
+        cont.innerHTML = cHoy.map((c, idx) => {
+            const isNs = M.esNoShow(c), isRec = M.esRecibidoCita(c);
+            const sev = isNs ? 'err' : (c._refEstado === 'rechazada' ? 'err' : (isRec ? 'ok' : 'info'));
+            const tag = isNs ? 'NO SHOW' : (isRec ? 'ASISTIÓ' : (c.Hora || 'PEND.'));
+            const refTxt = c._refEstado === 'rechazada' ? ' · ❌ Ref. Rechazada' : (c._refEstado === 'ok' ? ' · ✅ Ref. OK' : ' · ⏳ Ref. Pend.');
+            const techNom = c.tecnico ? ` · 🔧 ${String(c.tecnico).charAt(0).toUpperCase() + String(c.tecnico).slice(1).toLowerCase()}` : '';
+            const horaSub = (isNs || isRec) && c.Hora ? `${c.Hora} · ` : '';
+            const uKey = M.construirUnidadKey ? M.construirUnidadKey(c) : '';
+            const stChat = M.obtenerConteoConversacion ? M.obtenerConteoConversacion(uKey) : { total: 0, noLeidos: 0 };
+            const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(c) : '📡 Aviso Equipo';
+
+            return `<div class="unit-card unit-card-wrap ${sev}">
+                <button type="button" class="unit-card-main" data-hc-idx="${idx}">
+                    <div class="unit-top">
+                        <span class="unit-title">${M.esc(c.Cliente || 'Cliente')}</span>
+                        <span class="unit-tag ${sev}">${M.esc(tag)}</span>
+                    </div>
+                    <div class="unit-sub">${M.esc(horaSub + M.modeloCorto(c.Vehiculo))} (${M.esc(c.Placas || 'S/P')}) · ${M.esc(M.normAsesor(c.Asesor))}${M.esc(techNom)}${M.esc(refTxt)}</div>
+                    <div class="unit-desc">${M.esc(c.Servicio || 'Sin servicio')}</div>
+                </button>
+                <div class="unit-footer-actions">
+                    <button type="button" class="btn-unit-chat ${stChat.noLeidos > 0 ? 'has-unread' : ''}" data-hc-chat="${idx}">${M.esc(chatLbl)}</button>
+                    <button type="button" class="btn-unit-det" data-hc-idx="${idx}">Ver detalle ›</button>
+                </div>
+            </div>`;
+        }).join('');
+
+        cont.querySelectorAll('[data-hc-chat]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const c = cHoy[parseInt(btn.dataset.hcChat, 10)];
+                if (c) M.abrirChatUnidad?.(c);
+            });
+        });
+
+        cont.querySelectorAll('[data-hc-idx]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const c = cHoy[parseInt(btn.dataset.hcIdx, 10)];
+                if (c) abrirDetalleCitaPrepiking(c);
             });
         });
     }
@@ -822,6 +902,7 @@
         window.MKPI.renderSleepingList = renderSleepingList;
         window.MKPI.renderCitas = renderCitas;
         window.MKPI.renderPrepiking = renderPrepiking;
+        window.MKPI.renderCitasHoyInicio = renderCitasHoyInicio;
         window.MKPI.cargarAuditoria = cargarAuditoria;
     }
 

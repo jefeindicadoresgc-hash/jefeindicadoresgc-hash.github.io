@@ -107,52 +107,23 @@
         <!-- CONTENIDO PRINCIPAL -->
         <main class="m-main" id="mMainContent">
 
-            <!-- ==================== 1. INICIO (PULSO INTELIGENTE) ==================== -->
+            <!-- ==================== 1. INICIO (UTILIDAD + CITAS HOY + SLEEPING OVER) ==================== -->
             <section id="view-inicio" class="m-view activa">
 
-                <!-- Hero Financiero Principal -->
-                <article class="hero-card" data-nav="gestion" data-sub="rentabilidad">
+                <!-- Resumen compacto: Utilidad vs Objetivo -->
+                <article class="hero-card hero-card-compact" data-nav="gestion" data-sub="rentabilidad">
                     <div class="hero-top">
-                        <span class="hero-label">VENTA POSTVENTA (SIN IVA)</span>
+                        <span class="hero-label">UTILIDAD POSTVENTA</span>
                         <span class="hero-badge" id="homeAlcanceBadge">0%</span>
                     </div>
-                    <div class="hero-value" id="homeVentaTotal">$0</div>
-                    <div class="hero-meta">
-                        <span id="homeObjetivoTxt">Objetivo: $0</span>
-                        <span id="homeFaltanteTxt">Falta: $0</span>
+                    <div class="hero-compact-row">
+                        <div class="hero-value-sm" id="homeUtilidadGlobal">$0</div>
+                        <div class="hero-obj-pill" id="homeObjetivoTxt">Objetivo: $0</div>
                     </div>
                     <div class="progress-track progress-track-hero">
                         <div class="progress-fill" id="homeProgressBar" style="width:0%"></div>
                     </div>
-                    <div class="hero-footer-3">
-                        <div>
-                            <div class="hero-mini-lbl">Utilidad Real</div>
-                            <div class="hero-mini-val" id="homeUtilidadGlobal">$0</div>
-                            <div class="hero-mini-sub" id="homeUtilEspSub">Esp: $0</div>
-                        </div>
-                        <div>
-                            <div class="hero-mini-lbl">Cuota Rest.</div>
-                            <div class="hero-mini-val" id="homeCuotaRest">$0/d</div>
-                            <div class="hero-mini-sub" id="homeRitmoSub">Ritmo: $0/d</div>
-                        </div>
-                        <div style="text-align:right;">
-                            <div class="hero-mini-lbl">Proyección</div>
-                            <div class="hero-mini-val" id="homeProyPct">0%</div>
-                            <div class="hero-mini-sub" id="homeMargenPct">Margen 0%</div>
-                        </div>
-                    </div>
                 </article>
-
-                <!-- Acceso Directo: Aviso Simultáneo al Equipo -->
-                <button type="button" class="team-cta-card" id="btnHomeAvisoEquipo">
-                    <div class="team-cta-ico">📡</div>
-                    <div class="team-cta-body">
-                        <strong>Aviso Simultáneo al Equipo</strong>
-                        <span id="homeChatResumen">Jefe de Taller · Técnico en bahía · Asesor</span>
-                    </div>
-                    <span class="team-cta-badge oculto" id="homeChatBadge">0</span>
-                    <span class="team-cta-arrow">›</span>
-                </button>
 
                 <!-- Banner LEPA pendientes (solo visible cuando hay alertas) -->
                 <button type="button" id="homeLepaBanner" class="lepa-banner oculto" data-nav="gestion" data-sub="lepa">
@@ -164,55 +135,33 @@
                     <span class="lepa-banner-arrow">›</span>
                 </button>
 
-                <!-- 4 Tarjetas KPI grandes (táctiles para pulgar) -->
-                <div class="kpi-grid-2">
-                    <button type="button" class="kpi-tile" data-nav="citas" data-sub="prepiking">
-                        <div class="kpi-tile-top">
-                            <span class="kpi-tile-lbl">CITAS / NO SHOW</span>
-                            <span class="kpi-dot" id="dotNoShow"></span>
-                        </div>
-                        <div class="kpi-tile-val" id="homeNoShowPct">0%</div>
-                        <div class="kpi-tile-sub" id="homeCitasSub">0 citas · Rec: 0%</div>
-                    </button>
-                    <button type="button" class="kpi-tile" data-nav="taller" data-sub="vivo">
-                        <div class="kpi-tile-top">
-                            <span class="kpi-tile-lbl">EN TALLER</span>
-                            <span class="kpi-dot" id="dotTaller"></span>
-                        </div>
-                        <div class="kpi-tile-val" id="homeTallerBahia">0</div>
-                        <div class="kpi-tile-sub" id="homeTallerSub">Sleep: 0 · Órd: 0</div>
-                    </button>
-                    <button type="button" class="kpi-tile" data-nav="gestion" data-sub="refacciones">
-                        <div class="kpi-tile-top">
-                            <span class="kpi-tile-lbl">REFACCIONES</span>
-                            <span class="kpi-dot" id="dotRef"></span>
-                        </div>
-                        <div class="kpi-tile-val" id="homeRefAlc">0%</div>
-                        <div class="kpi-tile-sub" id="homeRefSub">Util: $0</div>
-                    </button>
-                    <button type="button" class="kpi-tile" data-nav="gestion" data-sub="psfu">
-                        <div class="kpi-tile-top">
-                            <span class="kpi-tile-lbl">PSFU / CALIDAD</span>
-                            <span class="kpi-dot" id="dotPsfu"></span>
-                        </div>
-                        <div class="kpi-tile-val" id="homePsfuPct">0%</div>
-                        <div class="kpi-tile-sub" id="homePsfuSub">NPS: — · Omis: 0</div>
-                    </button>
+                <!-- Citas del Día -->
+                <div class="section-head">
+                    <h2>📅 Citas de Hoy</h2>
+                    <div class="section-head-right">
+                        <span class="count-pill" id="homeCitasHoyCount">0</span>
+                        <button type="button" class="btn-link-sm" data-nav="citas" data-sub="prepiking">Prepiking ›</button>
+                    </div>
+                </div>
+                <div class="home-citas-bar">
+                    <div class="hc-stat">
+                        <span>Total</span>
+                        <strong id="homeHoyTot">0</strong>
+                    </div>
+                    <div class="hc-stat ok">
+                        <span>Asistieron</span>
+                        <strong id="homeHoyAsis">0</strong>
+                    </div>
+                    <div class="hc-stat info">
+                        <span>Pendientes</span>
+                        <strong id="homeHoyPend">0</strong>
+                    </div>
+                </div>
+                <div class="card-list" id="homeCitasHoyList">
+                    <div class="empty-state">Cargando citas de hoy…</div>
                 </div>
 
-                <!-- Termómetro compacto -->
-                <article class="m-card">
-                    <div class="card-head">
-                        <div>
-                            <h2 class="card-title">Avance vs. Día de Hoy</h2>
-                            <p class="card-sub" id="homeIdealSub">Ritmo ideal del mes: 0%</p>
-                        </div>
-                        <span class="status-pill" id="homeProyPill">Proy: 0%</span>
-                    </div>
-                    <div class="chart-box-sm"><canvas id="chartHomeTermometro"></canvas></div>
-                </article>
-
-                <!-- Resumen limpio de autos rezagados (Sleeping Over) con límite visual -->
+                <!-- Sleeping Over (autos rezagados en taller) -->
                 <div class="section-head">
                     <h2>🛠️ Rep. / Diag. en Taller</h2>
                     <div class="section-head-right">

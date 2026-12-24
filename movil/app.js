@@ -698,6 +698,7 @@
 
         const utilGlobal = utilServ + utMost;
         const alcanceGlobal = objGlobal > 0 ? (ventaSinIva / objGlobal) * 100 : 0;
+        const alcanceUtil = objGlobal > 0 ? (utilGlobal / objGlobal) * 100 : 0;
         const faltante = Math.max(0, objGlobal - ventaSinIva);
         const ritmoActual = ventaSinIva / diasTrans;
         const metaDiaria = objGlobal / diasHabTot;
@@ -709,7 +710,7 @@
         return {
             fechaRegistro: snap.fecha_registro || 'Sin mes guardado',
             objGlobal, ventaSinIva, utilServ, utMost, utilGlobal, utilEsperada,
-            alcanceGlobal, faltante, ritmoActual, metaDiaria, cuotaRestante, idealPct, proyeccionPct, margenPct,
+            alcanceGlobal, alcanceUtil, faltante, ritmoActual, metaDiaria, cuotaRestante, idealPct, proyeccionPct, margenPct,
             curvaDiaria: snap.curvaDiariaRentabilidad || {},
             retCfg,
             divisiones,
@@ -739,46 +740,22 @@
 
     function renderInicio() {
         const r = calcularRentabilidad();
-        const c = window.MKPI.calcularCitas ? window.MKPI.calcularCitas('todos') : { totalCitas: 0, recibidas: 0, pctRec: 0, noShowPct: 0, noShowTotal: 0, noShowReag: 0, sleepMant: [], sleepDr: [] };
-        const t = window.MKPI.calcularTallerVivo ? window.MKPI.calcularTallerVivo() : { enBahia: 0, adicActivos: 0, ordGlobal: { tot: 0 } };
-        const p = window.MKPI.calcularPsfu ? window.MKPI.calcularPsfu() : { pctAvance: 0, npsProm: '—', totalOmisiones: 0 };
+        const c = window.MKPI.calcularCitas ? window.MKPI.calcularCitas('todos') : { sleepMant: [], sleepDr: [] };
+        const p = window.MKPI.calcularPsfu ? window.MKPI.calcularPsfu() : { totalOmisiones: 0 };
         const lepa = obtenerLepaAdmin();
 
-        animarDinero('homeVentaTotal', r.ventaSinIva);
+        // Tarjeta compacta: solo Utilidad Real vs Objetivo
+        animarDinero('homeUtilidadGlobal', r.utilGlobal);
         setTxt('homeObjetivoTxt', `Obj: ${fmtMoney.format(r.objGlobal)}`);
-        setTxt('homeFaltanteTxt', r.faltante > 0 ? `Falta: ${fmtMoney.format(r.faltante)}` : '¡Meta cumplida!');
-        setTxt('homeUtilidadGlobal', fmtMoney.format(r.utilGlobal));
-        setTxt('homeUtilEspSub', `Esp: ${fmtMoney.format(r.utilEsperada)}`);
-        setTxt('homeCuotaRest', `${fmtMoney.format(r.cuotaRestante)}/d`);
-        setTxt('homeRitmoSub', `Ritmo: ${fmtMoney.format(r.ritmoActual)}/d`);
-        setTxt('homeProyPct', `${r.proyeccionPct.toFixed(0)}%`);
-        setTxt('homeMargenPct', `Margen ${r.margenPct.toFixed(1)}%`);
 
         const badge = $('homeAlcanceBadge');
         if (badge) {
-            badge.textContent = `${r.alcanceGlobal.toFixed(1)}%`;
-            badge.className = 'hero-badge ' + (r.alcanceGlobal >= r.idealPct ? '' : (r.alcanceGlobal >= r.idealPct * 0.8 ? 'warn' : 'err'));
+            badge.textContent = `${r.alcanceUtil.toFixed(1)}%`;
+            badge.className = 'hero-badge ' + (r.alcanceUtil >= r.idealPct ? '' : (r.alcanceUtil >= r.idealPct * 0.8 ? 'warn' : 'err'));
         }
-        if ($('homeProgressBar')) $('homeProgressBar').style.width = `${Math.min(100, Math.max(0, r.alcanceGlobal))}%`;
+        if ($('homeProgressBar')) $('homeProgressBar').style.width = `${Math.min(100, Math.max(0, r.alcanceUtil))}%`;
 
-        setTxt('homeNoShowPct', `${c.noShowPct.toFixed(1)}%`);
-        setTxt('homeCitasSub', `${c.totalCitas} citas · Rec: ${c.pctRec.toFixed(0)}%`);
-        if ($('dotNoShow')) $('dotNoShow').className = 'kpi-dot ' + (c.noShowPct <= 8 ? 'ok' : (c.noShowPct <= 15 ? 'warn' : 'err'));
-
-        setTxt('homeRefAlc', `${r.ref.alcRef.toFixed(0)}%`);
-        setTxt('homeRefSub', `Util: ${fmtMoney.format(r.ref.utRefTot)}`);
-        if ($('dotRef')) $('dotRef').className = 'kpi-dot ' + (r.ref.alcRef >= 95 ? 'ok' : (r.ref.alcRef >= 70 ? 'warn' : 'err'));
-
-        const sleepTot = (c.sleepMant?.length || 0) + (c.sleepDr?.length || 0);
-        setTxt('homeTallerBahia', String(t.enBahia + t.adicActivos));
-        setTxt('homeTallerSub', `Sleep: ${sleepTot} · Órd: ${t.ordGlobal.tot}`);
-        if ($('dotTaller')) $('dotTaller').className = 'kpi-dot ' + (sleepTot <= 3 ? 'info' : 'warn');
-
-        setTxt('homePsfuPct', `${p.pctAvance.toFixed(0)}%`);
-        setTxt('homePsfuSub', `NPS: ${p.npsProm} · Omis: ${p.totalOmisiones}`);
-        if ($('dotPsfu')) $('dotPsfu').className = 'kpi-dot ' + (p.totalOmisiones === 0 ? 'ok' : 'err');
-
-        // LEPA banner + badge
+        // LEPA banner + badges de navegación
         const banner = $('homeLepaBanner');
         if (banner) {
             banner.classList.toggle('oculto', lepa.pendientes.length === 0);
@@ -799,37 +776,14 @@
             modB.classList.toggle('oculto', lepa.pendientes.length === 0);
         }
 
-        // Termómetro Inicio (Dark Executive palette)
-        setTxt('homeIdealSub', `Ritmo ideal al día de hoy: ${r.idealPct.toFixed(0)}%`);
-        setTxt('homeProyPill', `Proy: ${r.proyeccionPct.toFixed(0)}%`);
-        if (state.vista === 'inicio') {
-            const aseAlc = window.MKPI.obtenerAlcanceAsesores ? window.MKPI.obtenerAlcanceAsesores() : 0;
-            renderChart('homeTerm', 'chartHomeTermometro', {
-                type: 'bar',
-                data: {
-                    labels: ['Rentabilidad', 'Refacciones', 'Asesores', 'Ideal Hoy'],
-                    datasets: [{
-                        data: [Number(r.alcanceGlobal.toFixed(1)), Number(r.ref.alcRef.toFixed(1)), Number(aseAlc.toFixed(1)), Number(r.idealPct.toFixed(1))],
-                        backgroundColor: ['#3b82f6', '#22c55e', '#38bdf8', '#f59e0b'],
-                        borderRadius: 8
-                    }]
-                },
-                options: {
-                    indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: { duration: 240 },
-                    plugins: { legend: { display: false } },
-                    scales: {
-                        x: { beginAtZero: true, max: 120, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#94a3b8', font: { size: 10 }, callback: v => `${v}%` } },
-                        y: { ticks: { color: '#e2e8f0', font: { size: 11, weight: '700' } }, grid: { display: false } }
-                    }
-                }
-            });
-        }
+        // Citas del Día directo en Inicio
+        window.MKPI.renderCitasHoyInicio?.();
 
-        // Sleeping Over separado (máximo 4 en Inicio para mantener la pantalla limpia)
+        // Sleeping Over (Rep./Diag. y Mantenimientos en Taller)
         setTxt('homeSleepDrCount', String(c.sleepDr?.length || 0));
         setTxt('homeSleepMantCount', String(c.sleepMant?.length || 0));
-        window.MKPI.renderSleepingList?.('homeSleepDrList', (c.sleepDr || []).slice(0, 4), true);
-        window.MKPI.renderSleepingList?.('homeSleepMantList', (c.sleepMant || []).slice(0, 4), false);
+        window.MKPI.renderSleepingList?.('homeSleepDrList', (c.sleepDr || []).slice(0, 10), true);
+        window.MKPI.renderSleepingList?.('homeSleepMantList', (c.sleepMant || []).slice(0, 10), false);
         window.MKPI.actualizarBadgesComunicacion?.();
     }
 
