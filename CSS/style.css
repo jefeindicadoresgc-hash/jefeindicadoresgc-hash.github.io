@@ -2505,3 +2505,313 @@ td input {
     border-radius: 8px;
 }
 /* #endregion */
+
+/* #region CHAT EN VIVO TALLER (BOTÓN EN TABLA REP/DIAG + MODAL) */
+.sleep-msg-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 30px;
+    border-radius: 9px;
+    border: 1px solid var(--borde-suave);
+    background: #ffffff;
+    color: var(--texto-principal);
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease, color 0.14s ease;
+}
+.sleep-msg-btn:hover {
+    background: #002c5f;
+    border-color: #002c5f;
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+.sleep-msg-btn.tiene-hilo {
+    background: #eef4fc;
+    border-color: #bfd4f2;
+    color: #002c5f;
+}
+.sleep-msg-btn.tiene-nuevos {
+    background: #fdecec;
+    border-color: #e69b96;
+    color: #b83227;
+}
+.sleep-msg-badge {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #002c5f;
+    color: #ffffff;
+    font-size: 0.62rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid #ffffff;
+    line-height: 1;
+}
+.sleep-msg-badge.unread {
+    background: #b83227;
+}
+
+.lepa-chat-modal {
+    max-width: 660px !important;
+    width: 96% !important;
+    display: flex;
+    flex-direction: column;
+    max-height: 88vh;
+    padding: 18px 20px !important;
+}
+.lepa-chat-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--borde-suave);
+}
+.lepa-chat-eyebrow {
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #002c5f;
+}
+.lepa-chat-dest-box {
+    margin-top: 10px;
+    background: var(--fondo-pagina);
+    border: 1px solid var(--borde-suave);
+    border-radius: 12px;
+    padding: 9px 11px;
+}
+.lepa-chat-dest-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 7px;
+}
+.lepa-chat-dest-lbl {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--texto-secundario);
+}
+.lepa-chat-dest-resumen {
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+.lepa-chat-dest-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.lepa-dest-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--borde-suave);
+    background: #ffffff;
+    color: var(--texto-secundario);
+    font-family: inherit;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+.lepa-dest-chip small {
+    font-size: 0.62rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    opacity: 0.85;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.06);
+}
+.lepa-dest-chip.activo {
+    background: #002c5f;
+    border-color: #002c5f;
+    color: #ffffff;
+}
+.lepa-dest-chip.activo.rol-jefe {
+    background: #181818;
+    border-color: #181818;
+}
+.lepa-dest-chip.activo small {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+.lepa-dest-mark {
+    font-weight: 800;
+    font-size: 0.72rem;
+}
+
+.lepa-chat-hilo {
+    margin-top: 10px;
+    flex: 1 1 auto;
+    min-height: 170px;
+    max-height: 280px;
+    overflow-y: auto;
+    background: var(--fondo-pagina);
+    border: 1px solid var(--borde-suave);
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+.lepa-chat-vacio {
+    margin: auto;
+    text-align: center;
+    max-width: 420px;
+    font-size: 0.79rem;
+    color: var(--texto-secundario);
+    line-height: 1.45;
+    padding: 16px 8px;
+}
+.lepa-bubble-row {
+    display: flex;
+}
+.lepa-bubble-row.propio {
+    justify-content: flex-end;
+}
+.lepa-bubble-row.externo {
+    justify-content: flex-start;
+}
+.lepa-bubble {
+    max-width: 82%;
+    border-radius: 12px;
+    padding: 8px 11px;
+    border: 1px solid var(--borde-suave);
+    background: #ffffff;
+}
+.lepa-bubble-row.propio .lepa-bubble {
+    background: #eef4fc;
+    border-color: #bfd4f2;
+}
+.lepa-bubble-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.69rem;
+    color: var(--texto-secundario);
+    margin-bottom: 3px;
+}
+.lepa-bubble-head strong {
+    color: var(--texto-principal);
+}
+.lepa-bubble-txt {
+    font-size: 0.83rem;
+    line-height: 1.4;
+    color: var(--texto-principal);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.lepa-chat-receipts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+}
+.lepa-rcpt {
+    font-size: 0.63rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.05);
+    color: var(--texto-secundario);
+}
+.lepa-rcpt.visto {
+    background: #e4f2e8;
+    color: #256d47;
+}
+
+.lepa-chat-quick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 9px;
+}
+.lepa-chat-qchip {
+    border: 1px solid var(--borde-suave);
+    background: #ffffff;
+    color: var(--texto-secundario);
+    border-radius: 999px;
+    padding: 4px 9px;
+    font-family: inherit;
+    font-size: 0.71rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.14s ease, color 0.14s ease;
+}
+.lepa-chat-qchip:hover {
+    border-color: var(--texto-principal);
+    color: var(--texto-principal);
+}
+
+.lepa-chat-form {
+    margin-top: 9px;
+}
+.lepa-chat-input-row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+}
+.lepa-chat-textarea {
+    flex: 1 1 auto;
+    height: auto !important;
+    min-height: 58px;
+    padding: 8px 10px !important;
+    resize: vertical;
+    font-family: inherit;
+    font-size: 0.83rem !important;
+    line-height: 1.38;
+}
+.lepa-chat-side-btns {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex-shrink: 0;
+}
+.lepa-chat-voz-btn {
+    padding: 5px 11px !important;
+    font-size: 0.74rem !important;
+    justify-content: center;
+}
+.lepa-chat-voz-btn.grabando {
+    background: #b83227 !important;
+    border-color: #b83227 !important;
+    color: #ffffff !important;
+}
+.lepa-chat-send-btn {
+    height: 32px !important;
+    padding: 0 16px !important;
+    justify-content: center;
+}
+.lepa-chat-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+}
+.lepa-chat-chk {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--texto-secundario);
+    cursor: pointer;
+}
+/* #endregion */

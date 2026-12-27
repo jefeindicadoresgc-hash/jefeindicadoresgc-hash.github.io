@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#F5F5F7">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Asesores Coatza">
+    <title>Hyundai Coatza · Asesores de Servicio</title>
+
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/svg+xml" href="./icon.svg">
+    <link rel="apple-touch-icon" href="./icon.svg">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./style.css">
+
+    <!-- Solo Firebase tablero-pruebas (ultraligero y rápido) -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+</head>
+<body>
+
+    <!-- #region 1. PANTALLA DE ACCESO (PERFIL + PIN) -->
+    <div id="pinGate" class="pin-gate" aria-label="Acceso Asesores Hyundai Coatza">
+        <div class="pin-card">
+            <div class="pin-brand-badge" aria-hidden="true">
+                <svg viewBox="0 0 180 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <ellipse cx="90" cy="50" rx="78" ry="41" stroke="#FFFFFF" stroke-width="9"/>
+                    <path d="M46 79 L65 21 L81 21 L72 47 C85 42 101 42 112 37 L120 21 L136 21 L117 79 L101 79 L110 53 C96 58 80 59 69 64 L62 79 Z" fill="#FFFFFF"/>
+                </svg>
+            </div>
+            <h1 class="pin-title">Hyundai Coatza</h1>
+            <p class="pin-sub">App Asesores de Servicio</p>
+
+            <div class="perfil-picker" id="perfilPicker" role="radiogroup" aria-label="Seleccionar Asesor">
+                <button type="button" class="perfil-btn activo" data-perfil="jared">
+                    <span class="perfil-avatar">LJ</span>
+                    <strong>Luis Jared</strong>
+                    <small>Asesor de Servicio</small>
+                </button>
+                <button type="button" class="perfil-btn" data-perfil="eugenia">
+                    <span class="perfil-avatar">EN</span>
+                    <strong>Eugenia Narcia</strong>
+                    <small>Asesora de Servicio</small>
+                </button>
+            </div>
+
+            <div class="pin-dots" id="pinDots" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+            </div>
+            <div class="pin-error" id="pinError"></div>
+
+            <div class="pin-pad" role="group" aria-label="Teclado numérico PIN">
+                <button type="button" class="pin-key" data-digit="1">1</button>
+                <button type="button" class="pin-key" data-digit="2">2</button>
+                <button type="button" class="pin-key" data-digit="3">3</button>
+                <button type="button" class="pin-key" data-digit="4">4</button>
+                <button type="button" class="pin-key" data-digit="5">5</button>
+                <button type="button" class="pin-key" data-digit="6">6</button>
+                <button type="button" class="pin-key" data-digit="7">7</button>
+                <button type="button" class="pin-key" data-digit="8">8</button>
+                <button type="button" class="pin-key" data-digit="9">9</button>
+                <button type="button" class="pin-key pin-key-muted" id="btnPinClear">C</button>
+                <button type="button" class="pin-key" data-digit="0">0</button>
+                <button type="button" class="pin-key pin-key-muted" id="btnPinBack" aria-label="Borrar">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg>
+                </button>
+            </div>
+            <p class="pin-hint">Selecciona tu perfil e ingresa tu PIN personal</p>
+        </div>
+    </div>
+    <!-- #endregion -->
+
+    <!-- #region 2. APP SHELL -->
+    <div id="appShell" class="app-shell oculto">
+
+        <!-- NOTIFICACIÓN PUSH IN-APP -->
+        <button type="button" id="aPushBanner" class="a-push-banner" aria-live="polite">
+            <span class="a-push-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </span>
+            <div class="a-push-body">
+                <div class="a-push-top">
+                    <strong id="aPushTitle">Nuevo mensaje</strong>
+                    <span class="a-push-pill">EN VIVO</span>
+                </div>
+                <div class="a-push-sub" id="aPushSub">Equipo Postventa</div>
+                <div class="a-push-text" id="aPushText">Toca para abrir</div>
+            </div>
+        </button>
+
+        <!-- HEADER COMPACTO -->
+        <header class="a-header">
+            <div class="a-brand">
+                <span class="a-logo-mark" aria-hidden="true">
+                    <svg viewBox="0 0 180 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <ellipse cx="90" cy="50" rx="78" ry="41" stroke="#FFFFFF" stroke-width="10"/>
+                        <path d="M46 79 L65 21 L81 21 L72 47 C85 42 101 42 112 37 L120 21 L136 21 L117 79 L101 79 L110 53 C96 58 80 59 69 64 L62 79 Z" fill="#FFFFFF"/>
+                    </svg>
+                </span>
+                <div class="a-brand-txt">
+                    <div class="a-title-row">
+                        <div class="a-title" id="headerTitle">Mi Avance</div>
+                        <span class="a-live-dot" title="Sincronizado en vivo"></span>
+                    </div>
+                    <div class="a-subtitle" id="headerAsesorNombre">Asesor de Servicio</div>
+                </div>
+            </div>
+            <div class="a-header-actions">
+                <button type="button" class="a-chip-btn" id="btnOpenPerfilSheet" aria-label="Periodo y perfil">
+                    <span id="periodChipLabel">Dic 2026</span>
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <button type="button" class="a-icon-btn" id="btnHeaderMsg" title="Mensajes" aria-label="Mensajes">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>
+                    <span class="hdr-badge oculto" id="hdrMsgBadge">0</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- CONTENIDO PRINCIPAL -->
+        <main class="a-main">
+
+            <!-- ==================== VISTA 1: MI AVANCE ==================== -->
+            <section id="view-avance" class="a-view activa">
+                <article class="hero-card">
+                    <div class="hero-top">
+                        <span class="hero-label">MI VENTA VS OBJETIVO</span>
+                        <span class="hero-badge" id="avAlcanceBadge">0.0%</span>
+                    </div>
+                    <div class="hero-main-val" id="avVentaReal">$0</div>
+                    <div class="hero-meta-row">
+                        <span id="avObjetivoTxt">Objetivo: $0</span>
+                        <span id="avFaltanteTxt">Falta: $0</span>
+                    </div>
+                    <div class="progress-track progress-track-hero">
+                        <div class="progress-fill" id="avProgressBar" style="width:0%"></div>
+                        <div class="ideal-marker" id="avIdealMarker" style="left:0%" title="Ritmo ideal hoy"></div>
+                    </div>
+                    <div class="hero-foot">
+                        <span id="avRitmoIdealTxt">Ritmo ideal hoy: 0%</span>
+                        <span id="avFechaSyncTxt">Sincronizando…</span>
+                    </div>
+                </article>
+
+                <!-- Banner de mensajes pendientes -->
+                <button type="button" id="avBannerPend" class="alerta-banner oculto">
+                    <span class="alerta-banner-ico" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                    </span>
+                    <div class="alerta-banner-txt">
+                        <strong id="avBannerTit">Mensajes pendientes</strong>
+                        <span id="avBannerSub">Toca para revisar y responder</span>
+                    </div>
+                    <span style="font-size:1.1rem; color:var(--err); font-weight:700;">›</span>
+                </button>
+
+                <!-- 3 Tarjetas de resumen rápido -->
+                <div class="kpi-mini-grid">
+                    <button type="button" class="kpi-mini-card" id="cardGoCitasHoy">
+                        <span>Mis Citas Hoy</span>
+                        <strong id="avCitasHoyNum">0</strong>
+                        <small id="avCitasHoySub">Rec: 0 · Pend: 0</small>
+                    </button>
+                    <div class="kpi-mini-card" style="cursor:default;">
+                        <span>Servicios Mes</span>
+                        <strong id="avServiciosTotNum">0</strong>
+                        <small>Mantenimientos</small>
+                    </div>
+                    <button type="button" class="kpi-mini-card" id="cardGoMensajes">
+                        <span>Pend. Chat</span>
+                        <strong id="avMsgPendNum">0</strong>
+                        <small>Avisos / Hilos</small>
+                    </button>
+                </div>
+
+                <!-- Mis KPIs de Refacciones -->
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Mis KPIs de Refacciones</h2>
+                            <div class="card-sub">Unidades acumuladas en el mes</div>
+                        </div>
+                        <span class="status-pill info" id="avKpiTotalPill">0 uds</span>
+                    </div>
+                    <div class="breakdown-list" id="avKpiRefList">
+                        <div class="empty-state">Sincronizando tus KPIs…</div>
+                    </div>
+                </div>
+
+                <!-- Mis Servicios por Kilometraje -->
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Mis Servicios por Kilometraje</h2>
+                            <div class="card-sub">Mantenimientos facturados (10k a 100k+)</div>
+                        </div>
+                        <span class="status-pill" id="avServMesPill">0 serv.</span>
+                    </div>
+                    <div class="km-grid" id="avServKmGrid"></div>
+                </div>
+            </section>
+
+            <!-- ==================== VISTA 2: CITAS / PREPIKING ==================== -->
+            <section id="view-citas" class="a-view">
+                <div class="seg-control" id="citasScopeSeg" role="tablist" aria-label="Filtro de asesor">
+                    <button type="button" class="seg-btn activa" data-scope="mias">Solo mis citas</button>
+                    <button type="button" class="seg-btn" data-scope="todas">Todas las citas</button>
+                </div>
+
+                <div class="prep-grid-2x2" id="citasPeriodoGrid" role="tablist" aria-label="Periodo de citas">
+                    <button type="button" class="prep-card-btn activa" data-periodo="hoy">
+                        <div class="prep-card-ico" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+                        </div>
+                        <div class="prep-card-info">
+                            <strong id="cntCitasHoy">0</strong>
+                            <span>Hoy</span>
+                        </div>
+                    </button>
+                    <button type="button" class="prep-card-btn" data-periodo="proximo">
+                        <div class="prep-card-ico" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                        </div>
+                        <div class="prep-card-info">
+                            <strong id="cntCitasProx">0</strong>
+                            <span id="lblCitasProx">Próximo día</span>
+                        </div>
+                    </button>
+                    <button type="button" class="prep-card-btn" data-periodo="mes">
+                        <div class="prep-card-ico" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="21"/></svg>
+                        </div>
+                        <div class="prep-card-info">
+                            <strong id="cntCitasMes">0</strong>
+                            <span>Todo el Mes</span>
+                        </div>
+                    </button>
+                    <button type="button" class="prep-card-btn prep-err" data-periodo="noshow">
+                        <div class="prep-card-ico" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                        </div>
+                        <div class="prep-card-info">
+                            <strong id="cntCitasNs">0</strong>
+                            <span>No Show</span>
+                        </div>
+                    </button>
+                </div>
+
+                <div class="search-wrap">
+                    <svg class="search-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="search" id="citasBuscar" class="search-input" placeholder="Buscar cliente, placas, vehículo o folio…">
+                    <button type="button" id="btnCitasBuscarClear" class="search-clear oculto" aria-label="Limpiar">✕</button>
+                </div>
+
+                <div class="pills-row" id="citasEstadoPills">
+                    <button type="button" class="filter-pill activa" data-est="all">Todas</button>
+                    <button type="button" class="filter-pill" data-est="ok_ref">Ref. OK</button>
+                    <button type="button" class="filter-pill" data-est="rech_ref">Rechazadas</button>
+                    <button type="button" class="filter-pill" data-est="asist">Asistieron</button>
+                    <button type="button" class="filter-pill" data-est="pend">Por llegar</button>
+                </div>
+
+                <div class="cita-list" id="citasLista">
+                    <div class="empty-state">Cargando citas…</div>
+                </div>
+            </section>
+
+            <!-- ==================== VISTA 3: MENSAJES / PREGUNTAR ==================== -->
+            <section id="view-mensajes" class="a-view">
+                <div class="seg-control" id="msgSubTabs" role="tablist">
+                    <button type="button" class="seg-btn activa" data-msgtab="bandeja">Bandeja y Hilos</button>
+                    <button type="button" class="seg-btn" data-msgtab="preguntar">Preguntar a un Área</button>
+                </div>
+
+                <div id="panelMsgBandeja">
+                    <div id="msgAlertasWrap"></div>
+                    <div class="card" style="padding:12px;">
+                        <div class="card-head" style="margin-bottom:8px;">
+                            <h2 class="card-title">Conversaciones Activas</h2>
+                            <span class="status-pill" id="msgHilosCount">0</span>
+                        </div>
+                        <div id="msgHilosLista" class="cita-list">
+                            <div class="empty-state">Sin conversaciones recientes. Toca una cita o ve a "Preguntar a un Área" para escribir.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="panelMsgPreguntar" class="oculto">
+                    <div class="card" style="padding:13px;">
+                        <div class="card-head" style="margin-bottom:8px;">
+                            <div>
+                                <h2 class="card-title">¿A quién quieres preguntarle?</h2>
+                                <div class="card-sub">El aviso llega al instante en su pantalla con sonido</div>
+                            </div>
+                        </div>
+                        <div class="areas-grid" id="areasDirectasGrid"></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- BARRA DE NAVEGACIÓN INFERIOR (3 PESTAÑAS) -->
+        <nav class="a-nav" aria-label="Navegación principal">
+            <button type="button" class="nav-item activa" data-nav="avance">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+                <span>Mi Avance</span>
+            </button>
+            <button type="button" class="nav-item" data-nav="citas">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span>Citas</span>
+            </button>
+            <button type="button" class="nav-item" data-nav="mensajes">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                <span>Preguntar</span>
+                <span class="nav-badge oculto" id="navMsgBadge">0</span>
+            </button>
+        </nav>
+    </div>
+    <!-- #endregion -->
+
+    <!-- #region 3. BOTTOM SHEETS (DETALLE CITA, CHAT EN VIVO, PERFIL/PERIODO) -->
+    <div id="detailSheetBackdrop" class="sheet-backdrop oculto">
+        <div class="sheet-panel" role="dialog" aria-modal="true">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+                <div>
+                    <h3 id="detailTitle">Detalle de Cita</h3>
+                    <p id="detailSub">—</p>
+                </div>
+                <button type="button" class="sheet-close" id="btnCloseDetail">✕</button>
+            </div>
+            <div class="sheet-body" id="detailBody"></div>
+        </div>
+    </div>
+
+    <div id="chatSheetBackdrop" class="sheet-backdrop oculto">
+        <div class="sheet-panel" role="dialog" aria-modal="true">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+                <div>
+                    <h3 id="chatTitle">Preguntar al Equipo</h3>
+                    <p id="chatSub">—</p>
+                </div>
+                <button type="button" class="sheet-close" id="btnCloseChat">✕</button>
+            </div>
+            <div class="sheet-body">
+                <div>
+                    <div style="font-size:0.68rem; font-weight:700; text-transform:uppercase; color:var(--ink-muted);" id="chatDestLabel">Destinatarios</div>
+                    <div class="dest-chips" id="chatDestChips"></div>
+                </div>
+                <div class="chat-thread" id="chatThread"></div>
+                <div class="quick-chips" id="chatQuickChips"></div>
+                <form id="chatForm" class="chat-form" autocomplete="off">
+                    <textarea id="chatInput" class="chat-input" rows="1" placeholder="Escribe o dicta tu pregunta…"></textarea>
+                    <button type="button" id="btnChatMic" class="chat-mic-btn" title="Dictar por voz" aria-label="Dictar por voz">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                    </button>
+                    <button type="submit" id="btnChatSend" class="btn-primary" style="height:40px; padding:0 15px;">Enviar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div id="perfilSheetBackdrop" class="sheet-backdrop oculto">
+        <div class="sheet-panel" role="dialog" aria-modal="true">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+                <div>
+                    <h3 id="perfilSheetNombre">Asesor</h3>
+                    <p>Periodo de consulta y sesión</p>
+                </div>
+                <button type="button" class="sheet-close" id="btnClosePerfilSheet">✕</button>
+            </div>
+            <div class="sheet-body">
+                <div class="select-row">
+                    <select id="selMes" class="a-select" aria-label="Mes">
+                        <option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option>
+                        <option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option>
+                        <option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option>
+                        <option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
+                    </select>
+                    <select id="selAnio" class="a-select" aria-label="Año">
+                        <option value="2025">2025</option>
+                        <option value="2026">2026</option>
+                        <option value="2027">2027</option>
+                    </select>
+                </div>
+                <button type="button" class="btn-primary" id="btnAplicarPeriodo" style="width:100%;">Aplicar Periodo</button>
+                <button type="button" class="btn-secondary" id="btnCambiarAsesor" style="width:100%; color:var(--err); border-color:rgba(217,45,32,0.28);">Cerrar sesión / Cambiar asesor</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="aToast" class="a-toast" role="status" aria-live="polite"></div>
+    <!-- #endregion -->
+
+    <script src="./app.js" defer></script>
+</body>
+</html>

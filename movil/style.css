@@ -2202,6 +2202,87 @@ html, body {
 }
 .m-toast.visible { opacity: 1; transform: translate(-50%, 0); }
 
+/* ==================== CITAS DE HOY MINIMIZABLE (INICIO) ==================== */
+.citas-hoy-collapse {
+    margin-top: 16px;
+}
+.citas-hoy-toggle-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-card);
+    cursor: pointer;
+    user-select: none;
+    transition: transform 0.14s var(--spring), background-color 0.14s ease, border-color 0.14s ease;
+}
+.citas-hoy-toggle-bar:active {
+    transform: scale(0.985);
+}
+.citas-hoy-toggle-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.citas-hoy-toggle-left > svg {
+    color: var(--hyundai);
+    flex-shrink: 0;
+}
+.citas-hoy-toggle-txt {
+    min-width: 0;
+}
+.citas-hoy-toggle-txt h2 {
+    margin: 0;
+    font-size: 0.94rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    line-height: 1.2;
+}
+.citas-hoy-mini-sub {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--ink-muted);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.citas-hoy-toggle-right {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+}
+.citas-hoy-chevron {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--ink-soft);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.22s var(--spring), background-color 0.15s ease;
+}
+.citas-hoy-collapse:not(.minimizado) .citas-hoy-chevron {
+    transform: rotate(180deg);
+    background: var(--hyundai-soft);
+    color: var(--hyundai);
+}
+.citas-hoy-body {
+    margin-top: 10px;
+}
+.citas-hoy-collapse.minimizado .citas-hoy-body {
+    display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

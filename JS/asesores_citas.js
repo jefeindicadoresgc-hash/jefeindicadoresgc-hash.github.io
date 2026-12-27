@@ -290,7 +290,9 @@ window.construirTablasAsesores = function () {
     window.totalServiciosAsesores = sumaGlobalServicios;
     if (typeof window.calcularRetencion === 'function') window.calcularRetencion();
     if (typeof window.actualizarGraficas === 'function') window.actualizarGraficas();
-    if (typeof window.dibujarGraficasAsesoresDetalle === 'function') window.dibujarGraficasAsesoresDetalle();
+    if (window.vistaAdminActual === 'asesores' && typeof window.dibujarGraficasAsesoresDetalle === 'function') {
+        window.dibujarGraficasAsesoresDetalle();
+    }
 };
 // #endregion
 
@@ -896,12 +898,18 @@ window.procesarDatosCitas = function () {
         totalPerdidos: window.citasPerdidasArray.length
     };
 
-    if (typeof window.dibujarGraficaCitasDiarias === 'function') window.dibujarGraficaCitasDiarias();
-    if (typeof window.dibujarGraficaNoShowDiarios === 'function') window.dibujarGraficaNoShowDiarios();
-    if (typeof window.dibujarGraficaSleepingDiarios === 'function') window.dibujarGraficaSleepingDiarios();
-    if (typeof window.dibujarGraficaMotivosNoShow === 'function') window.dibujarGraficaMotivosNoShow();
-    if (typeof window.calcularRecepcionYSleepingAsesores === 'function') window.calcularRecepcionYSleepingAsesores();
-    if (typeof window.renderizarPrepiking === 'function') window.renderizarPrepiking();
+    if (window.vistaAdminActual === 'citas') {
+        if (typeof window.dibujarGraficaCitasDiarias === 'function') window.dibujarGraficaCitasDiarias();
+        if (typeof window.dibujarGraficaNoShowDiarios === 'function') window.dibujarGraficaNoShowDiarios();
+        if (typeof window.dibujarGraficaSleepingDiarios === 'function') window.dibujarGraficaSleepingDiarios();
+        if (typeof window.dibujarGraficaMotivosNoShow === 'function') window.dibujarGraficaMotivosNoShow();
+    }
+    if (window.vistaAdminActual === 'asesores' && typeof window.calcularRecepcionYSleepingAsesores === 'function') {
+        window.calcularRecepcionYSleepingAsesores();
+    }
+    if (window.vistaAdminActual === 'prepiking' && typeof window.renderizarPrepiking === 'function') {
+        window.renderizarPrepiking();
+    }
 };
 
 window.abrirModalDetalleUnidad = function (clave) {
@@ -1058,7 +1066,7 @@ window.renderizarTablasSleepingOver = function () {
     if (dashGrid) dashGrid.classList.toggle('oculto', abiertas.length === 0);
 
     const generarFilas = (arr, vacioMsg, mostrarTecnicoVoz = false) => {
-        const cols = mostrarTecnicoVoz ? 5 : 4;
+        const cols = mostrarTecnicoVoz ? 6 : 4;
         if (arr.length === 0) {
             return `<tr><td colspan="${cols}" style="padding:14px; color:var(--texto-secundario);">${vacioMsg}</td></tr>`;
         }
@@ -1125,6 +1133,21 @@ window.renderizarTablasSleepingOver = function () {
                     </button>
                 </td>
                 <td><span class="sleep-dias-pill ${clsDias}">${u.diasEstancia} ${u.diasEstancia === 1 ? 'día' : 'días'}</span></td>
+                <td>
+                    ${(() => {
+                        const stats = typeof window.obtenerStatsChatUnidadAdmin === 'function'
+                            ? window.obtenerStatsChatUnidadAdmin({ folio: u.folio, placas: u.placas, cliente: u.cliente })
+                            : { total: 0, noLeidos: 0 };
+                        const clsBtn = stats.noLeidos > 0 ? 'tiene-nuevos' : (stats.total > 0 ? 'tiene-hilo' : '');
+                        const badge = stats.noLeidos > 0
+                            ? `<span class="sleep-msg-badge unread">${stats.noLeidos > 9 ? '9+' : stats.noLeidos}</span>`
+                            : (stats.total > 0 ? `<span class="sleep-msg-badge">${stats.total > 9 ? '9+' : stats.total}</span>` : '');
+                        return `<button type="button" class="sleep-msg-btn ${clsBtn}" data-chat-unidad-key="${window.escapeHTML(keyModal)}" title="Preguntar al técnico (con copia al Jefe de Taller)">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>
+                            ${badge}
+                        </button>`;
+                    })()}
+                </td>
             </tr>`;
         }).join('');
     };
@@ -1246,27 +1269,46 @@ document.addEventListener("DOMContentLoaded", () => {
     if (elAnio) elAnio.addEventListener('change', window.procesarDatosCitas);
 
     document.addEventListener('click', (e) => {
+        const chatTrigger = e.target.closest('[data-chat-unidad-key]');
+        if (chatTrigger && chatTrigger.dataset.chatUnidadKey) {
+            e.stopPropagation();
+            const u = window.mapaDetalleUnidades.get(chatTrigger.dataset.chatUnidadKey);
+            if (u && typeof window.abrirChatUnidadAdmin === 'function') {
+                window.abrirChatUnidadAdmin(u);
+            }
+            return;
+        }
         const trigger = e.target.closest('[data-unidad-key]');
         if (trigger && trigger.dataset.unidadKey) {
             window.abrirModalDetalleUnidad(trigger.dataset.unidadKey);
         }
     });
 
+    let timerCitasSync = null;
+    const programarProcesarCitas = () => {
+        if (timerCitasSync) clearTimeout(timerCitasSync);
+        timerCitasSync = setTimeout(() => window.procesarDatosCitas(), 35);
+    };
+
     if (window.DataHub) {
         window.DataHub.subscribe('citas_diarias', (val) => {
             window.datosCitasRaw = val || {};
-            window.procesarDatosCitas();
-            if (typeof window.renderizarVentasPerdidasAdmin === 'function') window.renderizarVentasPerdidasAdmin();
+            programarProcesarCitas();
+            if (window.vistaAdminActual === 'ventas-perdidas' && typeof window.renderizarVentasPerdidasAdmin === 'function') {
+                window.renderizarVentasPerdidasAdmin();
+            }
         });
 
         window.DataHub.subscribe('historial_completado', (val) => {
             window.datosHistorialRaw = val || {};
-            window.procesarDatosCitas();
+            programarProcesarCitas();
         });
 
         window.DataHub.subscribe('kpi_taller', (val) => {
             window.datosTallerRaw = val || {};
-            if (typeof window.calcularRecepcionYSleepingAsesores === 'function') window.calcularRecepcionYSleepingAsesores();
+            if (window.vistaAdminActual === 'asesores' && typeof window.calcularRecepcionYSleepingAsesores === 'function') {
+                window.calcularRecepcionYSleepingAsesores();
+            }
         });
 
         window.DataHub.subscribe('comisiones_app', ({ docs, empty }) => {
@@ -1296,7 +1338,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (document.getElementById('ret-obj-ord') && conf.oo !== undefined) document.getElementById('ret-obj-ord').value = conf.oo;
     }
 
-    setTimeout(window.calcularRetencion, 800);
+    window.calcularRetencion();
 });
 // #endregion
 

@@ -1590,8 +1590,8 @@ function ejecutarRenderDashboard() {
 window.actualizarGraficas = function (forzar = false) {
     if (!forzar && window.vistaAdminActual && window.vistaAdminActual !== 'dashboard') return;
 
-    // En la primera carga agrupamos todos los listeners de Firebase antes de pintar por primera vez
-    const esperaMs = dashPrimerRenderHecho ? (forzar ? 60 : 220) : 450;
+    // En la primera carga agrupamos los listeners iniciales antes de pintar por primera vez
+    const esperaMs = dashPrimerRenderHecho ? (forzar ? 50 : 180) : 160;
     if (timerDebounceGraficas) clearTimeout(timerDebounceGraficas);
     timerDebounceGraficas = setTimeout(ejecutarRenderDashboard, esperaMs);
 };
@@ -1615,7 +1615,7 @@ document.addEventListener("DOMContentLoaded", () => {
         window.dibujarGraficaRentabilidad();
     });
 
-    // Respaldo máximo: si Firebase tarda o no hay datos, mostrar gráficas a los 1.25s sin bloquear
+    // Respaldo máximo: si Firebase tarda o no hay datos, mostrar gráficas a los 700ms sin bloquear
     timerDashFallback = setTimeout(() => {
         if (!dashPrimerRenderHecho) {
             ejecutarRenderDashboard();
@@ -1624,6 +1624,6 @@ document.addEventListener("DOMContentLoaded", () => {
         if (window.vistaAdminActual === 'asesores' && typeof window.dibujarGraficasAsesoresDetalle === 'function') {
             window.dibujarGraficasAsesoresDetalle(true);
         }
-    }, 1250);
+    }, 700);
 });
 // #endregion

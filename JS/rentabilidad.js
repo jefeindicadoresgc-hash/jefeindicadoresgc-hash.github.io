@@ -10,9 +10,11 @@ let archivosCarpetaPendientes = [];
 
 // #region 2. TELEMETRÍA DE ÓRDENES AL DÍA (FIREBASE EN VIVO)
 
-// #region 2.1 LISTENERS DE NOTAS Y EXCEL COMPARTIDO
-document.addEventListener("DOMContentLoaded", () => {
-    if (!window.database) return;
+// #region 2.1 LISTENERS DE NOTAS Y EXCEL COMPARTIDO (DIFERIDOS EN ARRANQUE)
+let telemetriaOrdenesIniciada = false;
+window.activarTelemetriaOrdenes = function () {
+    if (telemetriaOrdenesIniciada || !window.database) return;
+    telemetriaOrdenesIniciada = true;
 
     window.database.ref('notas').on('value', (snapshot) => {
         window.DB_NOTAS_COMPARTIDAS = snapshot.val() || {};
@@ -38,6 +40,15 @@ document.addEventListener("DOMContentLoaded", () => {
             statusEl.innerText = "○ Esperando datos del equipo...";
         }
     }, (err) => console.error("Error leyendo excel_compartido:", err));
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+    const programar = () => setTimeout(() => window.activarTelemetriaOrdenes(), 1600);
+    if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(() => window.activarTelemetriaOrdenes(), { timeout: 1800 });
+    } else {
+        programar();
+    }
 });
 // #endregion
 
@@ -135,9 +146,15 @@ window.renderizarTablaTelemetria = function (secciones, global) {
 // #region 3. CARGA DE ARCHIVOS EXCEL (VENTAS Y ÓRDENES FACTURADAS)
 
 // #region 3.1 REPORTE DE VENTAS
-window.procesarExcelVentas = function (event) {
+window.procesarExcelVentas = async function (event) {
     const file = event.target.files?.[0];
     if (!file) return;
+    event.target.value = '';
+    if (typeof XLSX === 'undefined') {
+        window.mostrarToast("Cargando lector de Excel...");
+        const ok = await window.asegurarLibreria?.('xlsx');
+        if (!ok) return window.mostrarToast("No se pudo cargar la librería de Excel.");
+    }
     const reader = new FileReader();
     reader.onload = function (e) {
         try {
@@ -151,7 +168,6 @@ window.procesarExcelVentas = function (event) {
         }
     };
     reader.readAsArrayBuffer(file);
-    event.target.value = '';
 };
 
 window.extraerDatosDeResumen = function (rows) {
@@ -610,9 +626,15 @@ window.extraerOrdenesFacturadasDesdeRows = function (jsonRows, mostrarAviso = tr
     }
 };
 
-window.procesarExcelOrdenesFacturadas = function (event) {
+window.procesarExcelOrdenesFacturadas = async function (event) {
     const file = event.target.files?.[0];
     if (!file) return;
+    event.target.value = '';
+    if (typeof XLSX === 'undefined') {
+        window.mostrarToast("Cargando lector de Excel...");
+        const ok = await window.asegurarLibreria?.('xlsx');
+        if (!ok) return window.mostrarToast("No se pudo cargar la librería de Excel.");
+    }
     const reader = new FileReader();
     reader.onload = function (e) {
         try {
@@ -626,7 +648,6 @@ window.procesarExcelOrdenesFacturadas = function (event) {
         }
     };
     reader.readAsArrayBuffer(file);
-    event.target.value = '';
 };
 // #endregion
 
@@ -693,6 +714,12 @@ window.procesarCarpetaRentabilidad = async function (event) {
     if (files.length === 0) {
         window.mostrarToast("No se encontraron archivos Excel (.xls, .xlsx, .csv) en la carpeta.");
         return;
+    }
+
+    if (typeof XLSX === 'undefined') {
+        window.mostrarToast("Cargando lector de Excel...");
+        const ok = await window.asegurarLibreria?.('xlsx');
+        if (!ok) return window.mostrarToast("No se pudo cargar la librería de Excel.");
     }
 
     window.mostrarToast(`Analizando ${files.length} archivo(s) de la carpeta...`);
@@ -1102,7 +1129,9 @@ window.calcularRentabilidad = function () {
         utilidadTotal: sumUtilidad
     };
 
-    if (typeof window.dibujarGraficaRentabilidad === 'function') window.dibujarGraficaRentabilidad();
+    if (window.vistaAdminActual === 'rentabilidad' && typeof window.dibujarGraficaRentabilidad === 'function') {
+        window.dibujarGraficaRentabilidad();
+    }
     if (typeof window.actualizarGraficas === 'function') window.actualizarGraficas();
 };
 // #endregion
@@ -1117,9 +1146,18 @@ function extraerTextoCeldaSeguro(cell) {
 }
 
 window.exportarTodoAExcel = async function () {
-    if (typeof ExcelJS === 'undefined') {
-        window.mostrarToast("Cargando motor de Excel. Intenta en unos segundos.");
-        return;
+    if (typeof window.activarVistaTaller === 'function') window.activarVistaTaller();
+    if (typeof window.activarTelemetriaOrdenes === 'function') window.activarTelemetriaOrdenes();
+    if (typeof ExcelJS === 'undefined' || typeof saveAs === 'undefined') {
+        window.mostrarToast("Preparando motor de Excel...");
+        const [okEx, okFs] = await Promise.all([
+            window.asegurarLibreria?.('exceljs'),
+            window.asegurarLibreria?.('filesaver')
+        ]);
+        if (!okEx || !okFs) {
+            window.mostrarToast("No se pudo cargar el motor de Excel.");
+            return;
+        }
     }
 
     const selectMes = document.getElementById('select-mes');

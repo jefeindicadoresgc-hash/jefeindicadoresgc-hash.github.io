@@ -850,11 +850,19 @@
         }
     }
 
-    function exportarUbiExcelRef() {
+    async function exportarUbiExcelRef() {
         const base = cacheRefTabUbi === "sin-stock" ? cacheRefSinUbiStock : (cacheRefTabUbi === "sin-todas" ? cacheRefSinUbi : cacheRefConUbi);
-        if (!base.length || typeof XLSX === "undefined") {
+        if (!base.length) {
             if (window.mostrarToast) window.mostrarToast("Sin registros para exportar.");
             return;
+        }
+        if (typeof XLSX === "undefined") {
+            if (window.mostrarToast) window.mostrarToast("Cargando motor de Excel...");
+            const ok = await window.asegurarLibreria?.("xlsx");
+            if (!ok) {
+                if (window.mostrarToast) window.mostrarToast("No se pudo cargar la librería de Excel.");
+                return;
+            }
         }
         const rows = [["No. Parte", "Descripción", "Stock", "Valor Costo", "Ubicación"]];
         base.forEach(p => rows.push([

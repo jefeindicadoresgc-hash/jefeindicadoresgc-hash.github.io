@@ -83,6 +83,47 @@ window.escapeHTML = function (texto) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
 };
+
+// Cargador bajo demanda (lazy) de librerías pesadas (Excel/PDF) para acelerar arranque
+const _lazyLibsCache = {};
+const _LAZY_LIBS_URLS = {
+    xlsx: {
+        url: 'https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js',
+        check: () => typeof window.XLSX !== 'undefined'
+    },
+    exceljs: {
+        url: 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js',
+        check: () => typeof window.ExcelJS !== 'undefined'
+    },
+    filesaver: {
+        url: 'https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js',
+        check: () => typeof window.saveAs !== 'undefined'
+    },
+    jspdf: {
+        url: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+        check: () => Boolean(window.jspdf?.jsPDF)
+    }
+};
+
+window.asegurarLibreria = function (nombre) {
+    const info = _LAZY_LIBS_URLS[nombre];
+    if (!info) return Promise.resolve(false);
+    if (info.check()) return Promise.resolve(true);
+    if (_lazyLibsCache[nombre]) return _lazyLibsCache[nombre];
+
+    _lazyLibsCache[nombre] = new Promise((resolve) => {
+        const sc = document.createElement('script');
+        sc.src = info.url;
+        sc.async = true;
+        sc.onload = () => resolve(info.check());
+        sc.onerror = () => {
+            delete _lazyLibsCache[nombre];
+            resolve(false);
+        };
+        document.head.appendChild(sc);
+    });
+    return _lazyLibsCache[nombre];
+};
 // #endregion
 
 // #region 2. INTERFAZ, NAVEGACIÓN BLINDADA, CAJÓN Y TOAST
@@ -184,6 +225,9 @@ window.toggleDrawer = function (forzarCerrar = false) {
     const backdrop = document.getElementById('drawerBackdrop');
     if (!drawer) return;
     const abrir = forzarCerrar ? false : !drawer.classList.contains('open');
+    if (abrir && typeof window.activarTelemetriaOrdenes === 'function') {
+        window.activarTelemetriaOrdenes();
+    }
     drawer.classList.toggle('open', abrir);
     backdrop?.classList.toggle('open', abrir);
 };
@@ -217,34 +261,42 @@ window.cambiarVistaAdmin = function (vista) {
         if (typeof window.renderizarTablasSleepingOver === 'function') window.renderizarTablasSleepingOver();
         if (typeof window.actualizarGraficas === 'function') setTimeout(() => window.actualizarGraficas(true), 60);
     }
-    if (vista === 'rentabilidad' && typeof window.dibujarGraficaRentabilidad === 'function') {
-        setTimeout(() => window.dibujarGraficaRentabilidad(), 60);
+    if (vista === 'rentabilidad') {
+        if (typeof window.activarTelemetriaOrdenes === 'function') window.activarTelemetriaOrdenes();
+        if (typeof window.dibujarGraficaRentabilidad === 'function') setTimeout(() => window.dibujarGraficaRentabilidad(), 40);
     }
-    if (vista === 'asesores' && typeof window.dibujarGraficasAsesoresDetalle === 'function') {
-        setTimeout(() => window.dibujarGraficasAsesoresDetalle(true), 60);
+    if (vista === 'asesores') {
+        if (typeof window.calcularRecepcionYSleepingAsesores === 'function') window.calcularRecepcionYSleepingAsesores();
+        if (typeof window.dibujarGraficasAsesoresDetalle === 'function') setTimeout(() => window.dibujarGraficasAsesoresDetalle(true), 40);
     }
     if (vista === 'citas') {
+        if (typeof window.activarTelemetriaOrdenes === 'function') window.activarTelemetriaOrdenes();
         setTimeout(() => {
             if (typeof window.dibujarGraficaCitasDiarias === 'function') window.dibujarGraficaCitasDiarias();
             if (typeof window.dibujarGraficaNoShowDiarios === 'function') window.dibujarGraficaNoShowDiarios();
             if (typeof window.dibujarGraficaSleepingDiarios === 'function') window.dibujarGraficaSleepingDiarios();
             if (typeof window.dibujarGraficaMotivosNoShow === 'function') window.dibujarGraficaMotivosNoShow();
-        }, 60);
+        }, 40);
     }
     if (vista === 'prepiking' && typeof window.renderizarPrepiking === 'function') {
         window.renderizarPrepiking();
     }
+    if (vista === 'taller') {
+        if (typeof window.activarVistaTaller === 'function') window.activarVistaTaller();
+        else if (typeof window.procesarDatosTaller === 'function') window.procesarDatosTaller();
+    }
     if (vista === 'ventas-perdidas' && typeof window.renderizarVentasPerdidasAdmin === 'function') {
-        setTimeout(() => window.renderizarVentasPerdidasAdmin(true), 50);
+        setTimeout(() => window.renderizarVentasPerdidasAdmin(true), 40);
     }
     if (vista === 'auditoria' && typeof window.cargarAuditoriaCitas === 'function') {
         window.cargarAuditoriaCitas();
     }
     if (vista === 'refacciones' && typeof window.cargarKpiAlmacenRefacciones === 'function') {
-        setTimeout(() => window.cargarKpiAlmacenRefacciones(), 60);
+        setTimeout(() => window.cargarKpiAlmacenRefacciones(), 40);
     }
-    if (vista === 'psfu' && typeof window.renderizarPsfuAdmin === 'function') {
-        window.renderizarPsfuAdmin();
+    if (vista === 'psfu') {
+        if (typeof window.activarVistaPsfu === 'function') window.activarVistaPsfu();
+        else if (typeof window.renderizarPsfuAdmin === 'function') window.renderizarPsfuAdmin();
     }
 };
 
@@ -467,7 +519,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (typeof window.inicializarCalendariosCustom === 'function') {
         window.inicializarCalendariosCustom();
     }
-    setTimeout(() => window.cargarSnapshotMes(true), 450);
+    window.cargarSnapshotMes(true);
 });
 // #endregion
 

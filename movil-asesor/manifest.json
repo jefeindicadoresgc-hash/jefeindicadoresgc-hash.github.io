@@ -1,0 +1,20 @@
+{
+  "name": "Hyundai Coatza · Asesores",
+  "short_name": "Asesores Coatza",
+  "description": "App móvil de avance, citas y mensajería en vivo para Asesores de Servicio Hyundai Coatzacoalcos",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F5F5F7",
+  "theme_color": "#F5F5F7",
+  "lang": "es-MX",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -785,7 +785,16 @@
         }).filter(Boolean).sort((a, b) => horaAMinutos(a.Hora) - horaAMinutos(b.Hora));
 
         M.setTxt('homeCitasHoyCount', String(cHoy.length));
-        M.renderKpiMarquee?.('homeCitasMarquee', 'homeCitasMarqueeTrack', calcularStatsCarrusel(cHoy));
+        const statsHoy = calcularStatsCarrusel(cHoy);
+        M.renderKpiMarquee?.('homeCitasMarquee', 'homeCitasMarqueeTrack', statsHoy);
+
+        const nAsist = cHoy.filter(c => M.esRecibidoCita(c)).length;
+        const nNs = cHoy.filter(c => M.esNoShow(c)).length;
+        const nPend = Math.max(0, cHoy.length - nAsist - nNs);
+        const miniTxt = cHoy.length
+            ? `Rec: ${nAsist} · Pend: ${nPend}${nNs > 0 ? ` · NS: ${nNs}` : ''} · Toca para ver`
+            : 'Sin citas programadas hoy';
+        M.setTxt('homeCitasHoyMiniSub', miniTxt);
 
         if (!cHoy.length) {
             cont.innerHTML = `<div class="empty-state">Sin citas programadas para hoy.</div>`;
@@ -977,6 +986,26 @@
         M.$('mAudFecha')?.addEventListener('change', () => cargarAuditoria(M.$('mAudFecha').value));
         M.$('btnMobAudHoy')?.addEventListener('click', () => cargarAuditoria(M.formatISO(M.hoyDate())));
         M.$('btnMobAudReload')?.addEventListener('click', () => cargarAuditoria());
+
+        const colWrap = M.$('homeCitasCollapse');
+        const colBtn = M.$('btnToggleCitasHoy');
+        const toggleCitasHoy = () => {
+            if (!colWrap || !colBtn) return;
+            M.haptic?.(8);
+            const minimizado = colWrap.classList.toggle('minimizado');
+            colBtn.setAttribute('aria-expanded', String(!minimizado));
+        };
+        colBtn?.addEventListener('click', (e) => {
+            if (e.target.closest('#btnIrPrepikingDesdeCitas')) return;
+            toggleCitasHoy();
+        });
+        colBtn?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleCitasHoy();
+            }
+        });
+        M.$('btnIrPrepikingDesdeCitas')?.addEventListener('click', (e) => e.stopPropagation());
     });
     // #endregion
 })();

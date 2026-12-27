@@ -801,57 +801,71 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         let timerPsfuSync = null;
+        let psfuActivado = false;
         const programarRenderPsfu = () => {
             if (timerPsfuSync) clearTimeout(timerPsfuSync);
             timerPsfuSync = setTimeout(() => window.renderizarPsfuAdmin(), 45);
         };
 
-        if (window.DataHub) {
-            window.DataHub.subscribe('historial_completado', (val) => {
-                rawHistorialPsfu = val || {};
+        window.activarVistaPsfu = function () {
+            if (psfuActivado) {
                 programarRenderPsfu();
-            });
-            window.DataHub.subscribe('ordenes_facturadas_detalle', (val) => {
-                rawOrdenesFactPorMes = val || {};
-                programarRenderPsfu();
-            });
-            window.DataHub.subscribe('comisiones_app', ({ docs }) => {
-                if (!docs) return;
-                const mapa = new Map();
-                const detalleDoc = (docs.servicios_facturas_detalle && typeof docs.servicios_facturas_detalle === 'object')
-                    ? docs.servicios_facturas_detalle
-                    : null;
+                return;
+            }
+            psfuActivado = true;
 
-                Object.entries(docs).forEach(([id, d]) => {
-                    if (id.startsWith('snap_crudo_') && Array.isArray(d)) {
-                        extraerMtoDeSnap(d, id.replace('snap_crudo_', '')).forEach(it => {
-                            const k = normFactura(it.factura);
-                            if (k && !mapa.has(k)) mapa.set(k, it);
+            if (window.DataHub) {
+                window.DataHub.subscribe('historial_completado', (val) => {
+                    rawHistorialPsfu = val || {};
+                    programarRenderPsfu();
+                });
+                window.DataHub.subscribe('ordenes_facturadas_detalle', (val) => {
+                    rawOrdenesFactPorMes = val || {};
+                    programarRenderPsfu();
+                });
+                window.DataHub.subscribe('comisiones_app', ({ docs }) => {
+                    if (!docs) return;
+                    const mapa = new Map();
+                    const detalleDoc = (docs.servicios_facturas_detalle && typeof docs.servicios_facturas_detalle === 'object')
+                        ? docs.servicios_facturas_detalle
+                        : null;
+
+                    Object.entries(docs).forEach(([id, d]) => {
+                        if (id.startsWith('snap_crudo_') && Array.isArray(d)) {
+                            extraerMtoDeSnap(d, id.replace('snap_crudo_', '')).forEach(it => {
+                                const k = normFactura(it.factura);
+                                if (k && !mapa.has(k)) mapa.set(k, it);
+                            });
+                        }
+                    });
+
+                    if (detalleDoc) {
+                        Object.entries(detalleDoc).forEach(([ase, lista]) => {
+                            if (!Array.isArray(lista)) return;
+                            lista.forEach(it => {
+                                const k = normFactura(it.factura);
+                                if (k) mapa.set(k, { ...it, asesor: it.asesor || ase });
+                            });
                         });
                     }
+
+                    facturasMtoSabanaMap = mapa;
+                    programarRenderPsfu();
                 });
+            }
 
-                if (detalleDoc) {
-                    Object.entries(detalleDoc).forEach(([ase, lista]) => {
-                        if (!Array.isArray(lista)) return;
-                        lista.forEach(it => {
-                            const k = normFactura(it.factura);
-                            if (k) mapa.set(k, { ...it, asesor: it.asesor || ase });
-                        });
-                    });
-                }
+            if (window.appPython) {
+                window.appPython.database().ref('psfu_agregados').on('value', (snap) => {
+                    rawAgregadosPsfu = snap.val() || {};
+                    programarRenderPsfu();
+                }, (err) => console.error('Error PSFU psfu_agregados:', err));
+            }
+        };
 
-                facturasMtoSabanaMap = mapa;
-                programarRenderPsfu();
-            });
-        }
-
-        if (window.appPython) {
-            window.appPython.database().ref('psfu_agregados').on('value', (snap) => {
-                rawAgregadosPsfu = snap.val() || {};
-                programarRenderPsfu();
-            }, (err) => console.error('Error PSFU psfu_agregados:', err));
-        }
+        // Activar en segundo plano tras pintar el Dashboard para actualizar el badge rojo de PSFU sin frenar el arranque
+        setTimeout(() => {
+            if (!psfuActivado) window.activarVistaPsfu();
+        }, 2800);
 
         document.getElementById('btnPsfuAdminQ1')?.addEventListener('click', () => {
             cortePsfuAdmin = 'Q1';

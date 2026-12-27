@@ -826,8 +826,13 @@
         }
     }
 
-    function accionDescargarDepurado() {
-        if (!state.dfCrudo.length || typeof XLSX === 'undefined') return;
+    async function accionDescargarDepurado() {
+        if (!state.dfCrudo.length) return;
+        if (typeof XLSX === 'undefined') {
+            window.mostrarToast('Cargando motor de Excel...');
+            const ok = await window.asegurarLibreria?.('xlsx');
+            if (!ok) return window.mostrarToast('No se pudo cargar la librería de Excel.');
+        }
         const aprobados = new Set(state.dfProcesado.filter(r => r['✔ PAGAR']).map(r => r.DESCRIPCION));
         const pen = (state.penalizaciones || []).filter(Boolean);
 
@@ -859,10 +864,14 @@
         window.mostrarToast('Excel depurado descargado (Pagado / No Pagado).');
     }
 
-    function accionDescargarPdf() {
+    async function accionDescargarPdf() {
         const entries = Object.values(state.datosCaratula || {});
         if (!entries.length) return window.mostrarToast('No hay datos en la carátula para generar PDF.');
-        if (!window.jspdf?.jsPDF) return window.mostrarToast('Librería PDF cargando, intenta en un segundo.');
+        if (!window.jspdf?.jsPDF) {
+            window.mostrarToast('Cargando motor PDF...');
+            const ok = await window.asegurarLibreria?.('jspdf');
+            if (!ok || !window.jspdf?.jsPDF) return window.mostrarToast('No se pudo cargar la librería PDF.');
+        }
 
         const mes = document.getElementById('sab-pdf-mes')?.value || 'Mes';
         const anio = document.getElementById('sab-pdf-anio')?.value || String(new Date().getFullYear());
@@ -984,9 +993,15 @@
         });
 
         // Subir Excel de asesor
-        document.getElementById('sab-excel-input')?.addEventListener('change', (e) => {
+        document.getElementById('sab-excel-input')?.addEventListener('change', async (e) => {
             const file = e.target.files?.[0];
             if (!file) return;
+            e.target.value = '';
+            if (typeof XLSX === 'undefined') {
+                window.mostrarToast('Cargando lector de Excel...');
+                const ok = await window.asegurarLibreria?.('xlsx');
+                if (!ok) return window.mostrarToast('No se pudo cargar la librería de Excel.');
+            }
             const reader = new FileReader();
             reader.onload = (ev) => {
                 try {
@@ -999,7 +1014,6 @@
                 }
             };
             reader.readAsArrayBuffer(file);
-            e.target.value = '';
         });
 
         // Recuperar snapshot desde historial

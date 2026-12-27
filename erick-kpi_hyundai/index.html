@@ -6,16 +6,12 @@
     <title>Erick KPI — Hyundai Coatzacoalcos</title>
     <link rel="stylesheet" href="../CSS/style.css">
 
-    <!-- #region 0. LIBRERÍAS EXTERNAS (FIREBASE v8, CHART.JS Y EXCEL) -->
+    <!-- #region 0. LIBRERÍAS EXTERNAS (FIREBASE v8 + CHART.JS; EXCEL/PDF BAJO DEMANDA) -->
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
-    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js" defer></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js" defer></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js" defer></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
     <!-- #endregion -->
 </head>
 <body>
@@ -295,10 +291,11 @@
                                         <th style="text-align:left;">Técnico / Estatus</th>
                                         <th style="text-align:left;">Último Comentario Técnico</th>
                                         <th>Días</th>
+                                        <th>Msg</th>
                                     </tr>
                                 </thead>
                                 <tbody id="tbody-dash-sleep-diagrep">
-                                    <tr><td colspan="5" style="padding:12px; color:var(--texto-secundario);">Sin reparaciones/diagnósticos rezagados hoy.</td></tr>
+                                    <tr><td colspan="6" style="padding:12px; color:var(--texto-secundario);">Sin reparaciones/diagnósticos rezagados hoy.</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -1376,10 +1373,11 @@
                                         <th style="text-align:left;">Técnico / Estatus</th>
                                         <th style="text-align:left;">Último Comentario Técnico</th>
                                         <th>Días</th>
+                                        <th>Msg</th>
                                     </tr>
                                 </thead>
                                 <tbody id="tbody-sleep-diagrep">
-                                    <tr><td colspan="5" style="padding:14px; color:var(--texto-secundario);">Sin reparaciones/diagnósticos en taller (≥ 1 día).</td></tr>
+                                    <tr><td colspan="6" style="padding:14px; color:var(--texto-secundario);">Sin reparaciones/diagnósticos en taller (≥ 1 día).</td></tr>
                                 </tbody>
                             </table>
                         </div>

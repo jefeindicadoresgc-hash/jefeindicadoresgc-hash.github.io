@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="asBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#002C5F"/>
+      <stop offset="100%" stop-color="#0F3D75"/>
+    </linearGradient>
+    <linearGradient id="asChrome" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DBEAFE"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#asBg)"/>
+  <rect x="20" y="20" width="472" height="472" rx="98" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="3"/>
+  <g transform="translate(256 202)">
+    <ellipse cx="0" cy="0" rx="150" ry="80" fill="none" stroke="url(#asChrome)" stroke-width="18"/>
+    <path d="M-84 56 L-46 -56 L-15 -56 L-33 -6 C-8 -16 24 -16 45 -26 L60 -56 L91 -56 L54 56 L23 56 L41 6 C14 17 -18 18 -39 27 L-53 56 Z" fill="url(#asChrome)"/>
+  </g>
+  <text x="256" y="360" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif" font-size="40" font-weight="700" letter-spacing="8" fill="#FFFFFF">ASESOR</text>
+  <rect x="168" y="382" width="176" height="2" rx="1" fill="#FFFFFF" fill-opacity="0.3"/>
+  <text x="256" y="422" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif" font-size="23" font-weight="600" letter-spacing="7" fill="#CBD5E1">HYUNDAI COATZA</text>
+</svg>

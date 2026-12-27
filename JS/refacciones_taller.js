@@ -1061,50 +1061,88 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     let timerTallerSync = null;
+    let vistaTallerActivada = false;
+
+    function actualizarMixRapidoDashboard() {
+        const valDesde = document.getElementById('taller-fecha-desde')?.value;
+        const valHasta = document.getElementById('taller-fecha-hasta')?.value;
+        const timeDesde = valDesde ? new Date(valDesde + 'T00:00:00').getTime() : null;
+        const timeHasta = valHasta ? new Date(valHasta + 'T23:59:59').getTime() : null;
+        const mix = { mant: 0, rep: 0, diag: 0 };
+        Object.values(window.datosTallerRaw || {}).forEach(trabajo => {
+            if (!trabajo || !trabajo.categoria) return;
+            const dFin = parseFechaTaller(trabajo.fecha_termino) || (trabajo.timestamp ? new Date(trabajo.timestamp) : null);
+            const ts = dFin ? dFin.getTime() : (trabajo.timestamp || 0);
+            if (timeDesde && ts < timeDesde) return;
+            if (timeHasta && ts > timeHasta) return;
+            const cat = String(trabajo.categoria).toLowerCase();
+            if (cat.includes('mantenimiento')) mix.mant++;
+            else if (cat.includes('reparaci')) mix.rep++;
+            else if (cat.includes('diagn')) mix.diag++;
+        });
+        window.datosTallerGrafica = mix;
+        if (typeof window.actualizarGraficas === 'function') window.actualizarGraficas();
+    }
+
     const programarProcesarTaller = () => {
+        if (!vistaTallerActivada && window.vistaAdminActual !== 'taller') {
+            actualizarMixRapidoDashboard();
+            return;
+        }
         if (timerTallerSync) clearTimeout(timerTallerSync);
         timerTallerSync = setTimeout(() => window.procesarDatosTaller(), 45);
+    };
+
+    window.activarVistaTaller = function () {
+        if (vistaTallerActivada) {
+            programarProcesarTaller();
+            return;
+        }
+        vistaTallerActivada = true;
+        if (window.DataHub) {
+            window.DataHub.subscribe('ordenes_facturadas_detalle', (val) => {
+                rawOrdenesTaller = val || {};
+                programarProcesarTaller();
+            });
+            window.DataHub.subscribe('historial_completado', (val) => {
+                rawHistorialTaller = val || {};
+                programarProcesarTaller();
+            });
+            window.DataHub.subscribe('citas_diarias', (val) => {
+                rawCitasLiveTaller = val || {};
+                programarProcesarTaller();
+            });
+            window.DataHub.subscribe('comisiones_app', ({ docs }) => {
+                if (!docs) return;
+                const mapa = new Map();
+                const costosAcum = (docs.costos_mo_facturas && typeof docs.costos_mo_facturas === 'object')
+                    ? docs.costos_mo_facturas
+                    : null;
+                if (costosAcum) {
+                    Object.entries(costosAcum).forEach(([k, v]) => {
+                        if (!v || typeof v !== 'object') return;
+                        const kf = normFacTaller(v.factura || k);
+                        if (!kf) return;
+                        const mto = window.parseNumero(v.costo_mto);
+                        const rep = window.parseNumero(v.costo_rep);
+                        mapa.set(kf, { mto, rep, total: window.parseNumero(v.costo_total_mo) || (mto + rep), desc: v.descripcion_mto || '' });
+                    });
+                }
+                Object.entries(docs).forEach(([id, d]) => {
+                    if (id.startsWith('snap_crudo_') && Array.isArray(d)) {
+                        extraerCostosMoDeSnapTaller(mapa, d);
+                    }
+                });
+                costosMoTallerMap = mapa;
+                programarProcesarTaller();
+            });
+        }
+        programarProcesarTaller();
     };
 
     if (window.DataHub) {
         window.DataHub.subscribe('kpi_taller', (val) => {
             window.datosTallerRaw = val || {};
-            programarProcesarTaller();
-        });
-        window.DataHub.subscribe('ordenes_facturadas_detalle', (val) => {
-            rawOrdenesTaller = val || {};
-            programarProcesarTaller();
-        });
-        window.DataHub.subscribe('historial_completado', (val) => {
-            rawHistorialTaller = val || {};
-            programarProcesarTaller();
-        });
-        window.DataHub.subscribe('citas_diarias', (val) => {
-            rawCitasLiveTaller = val || {};
-            programarProcesarTaller();
-        });
-        window.DataHub.subscribe('comisiones_app', ({ docs }) => {
-            if (!docs) return;
-            const mapa = new Map();
-            const costosAcum = (docs.costos_mo_facturas && typeof docs.costos_mo_facturas === 'object')
-                ? docs.costos_mo_facturas
-                : null;
-            if (costosAcum) {
-                Object.entries(costosAcum).forEach(([k, v]) => {
-                    if (!v || typeof v !== 'object') return;
-                    const kf = normFacTaller(v.factura || k);
-                    if (!kf) return;
-                    const mto = window.parseNumero(v.costo_mto);
-                    const rep = window.parseNumero(v.costo_rep);
-                    mapa.set(kf, { mto, rep, total: window.parseNumero(v.costo_total_mo) || (mto + rep), desc: v.descripcion_mto || '' });
-                });
-            }
-            Object.entries(docs).forEach(([id, d]) => {
-                if (id.startsWith('snap_crudo_') && Array.isArray(d)) {
-                    extraerCostosMoDeSnapTaller(mapa, d);
-                }
-            });
-            costosMoTallerMap = mapa;
             programarProcesarTaller();
         });
     }
