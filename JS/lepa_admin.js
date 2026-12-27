@@ -192,6 +192,8 @@
 
                     <div id="lepaChatHilo" class="lepa-chat-hilo"></div>
 
+                    <div id="lepaChatFxToolbarAdmin" style="margin:6px 0;"></div>
+
                     <div class="lepa-chat-quick" id="lepaChatQuickChips"></div>
 
                     <form id="formLepaChatUnidad" class="lepa-chat-form" autocomplete="off">
@@ -391,7 +393,9 @@
         const txtEl = document.getElementById("lepaAdminTexto");
         txtEl.style.background = esConfirm ? "#e4f2e8" : (esGrupo ? "#eef4fc" : "#fff2f1");
         txtEl.style.borderColor = esConfirm ? "#b7dfc4" : (esGrupo ? "#bfd4f2" : "#f3c4be");
-        txtEl.textContent = msg.texto || "";
+        const fxCardHtml = window.LepaMessengerFX?.renderMessageFxHtml(msg);
+        if (fxCardHtml) txtEl.innerHTML = fxCardHtml;
+        else txtEl.textContent = msg.texto || "";
 
         const btnChat = document.getElementById("lepaAdminAbrirChat");
         const btnPrep = document.getElementById("lepaAdminIrPrep");
@@ -402,7 +406,13 @@
 
         if (esNueva) {
             sonidoTocado.add(msg.id);
-            reproducirChimeLepa();
+            const fxKey = msg.conversacionMsgId || msg.id;
+            if (msg.tipoFx && window.__lepaAdminInitDone && !sonidoTocado.has(`fx:${fxKey}`)) {
+                sonidoTocado.add(`fx:${fxKey}`);
+                window.LepaMessengerFX?.triggerIncomingFx(msg);
+            } else {
+                reproducirChimeLepa();
+            }
         }
     }
 
@@ -439,6 +449,7 @@
             const badgeEst = pend
                 ? `<span class="badge-tipo" style="background:${esConf ? "#e4f2e8" : "#fbeae8"}; color:${esConf ? "#256d47" : "#b83227"};">Pendiente</span>`
                 : `<span class="badge-tipo" style="background:#ece8dc; color:#5c5950;">✓ Enterado ${esc(m.atendidoHora || "")}</span>`;
+            const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
 
             return `
                 <div class="lepa-admin-item" style="border-left-color:${borde};">
@@ -455,7 +466,7 @@
                     <div style="font-size:0.76rem; color:var(--texto-secundario); margin-bottom:5px;">
                         ${esc([m.cliente, m.vehiculo, m.placas, m.vin].filter(Boolean).join(" · "))}
                     </div>
-                    <div style="font-size:0.84rem; font-weight:600; color:var(--texto-principal); margin-bottom:8px;">${esc(m.texto || "")}</div>
+                    <div style="font-size:0.84rem; font-weight:600; color:var(--texto-principal); margin-bottom:8px;">${fxHtml || esc(m.texto || "")}</div>
                     <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
                         ${m.fechaCita ? `<button type="button" class="btn-pildora" style="padding:4px 10px; font-size:0.74rem;" data-lepa-fecha="${esc(m.fechaCita)}">Ver en Prepiking</button>` : ""}
                         ${pend ? `<button type="button" class="btn-oscuro" style="height:28px; padding:0 12px; font-size:0.74rem;" data-lepa-ok="${esc(m.id)}">✓ Enterado</button>` : ""}
@@ -635,13 +646,15 @@
                     return `<span class="lepa-rcpt ${v ? "visto" : ""}">${v ? "✓ Visto" : "Pend."} · ${esc(nombreCortoAdmin(pid))}${v?.hora ? ` ${esc(v.hora)}` : ""}</span>`;
                 }).join("")}</div>`
                 : "";
+            const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
+            const cuerpo = fxHtml || esc(m.texto || "");
             return `<div class="lepa-bubble-row ${propio ? "propio" : "externo"}">
                 <div class="lepa-bubble">
                     <div class="lepa-bubble-head">
                         <strong>${esc(m.deNombre || nombreCompletoAdmin(m.de))}</strong>
                         <span>${m.esAlerta ? "🔔 " : ""}${esc(m.hora || "")}</span>
                     </div>
-                    <div class="lepa-bubble-txt">${esc(m.texto || "")}</div>
+                    <div class="lepa-bubble-txt">${cuerpo}</div>
                     ${receipts}
                 </div>
             </div>`;
@@ -728,6 +741,31 @@
         renderDestinatariosChatAdmin();
         renderHiloChatAdmin();
 
+        const fxHost = document.getElementById("lepaChatFxToolbarAdmin");
+        if (fxHost && window.LepaMessengerFX) {
+            window.LepaMessengerFX.mountFxToolbar(fxHost, {
+                theme: "light",
+                onSendNudge: async () => {
+                    const ok = await enviarPayloadChatAdmin({ texto: "⚡ Zumbido", tipoFx: "zumbido", fxId: "zumbido" });
+                    if (ok) {
+                        window.LepaMessengerFX.playNudge({
+                            deNombre: "Tú",
+                            vibrar: false,
+                            sonido: true,
+                            targetEl: document.querySelector("#lepaChatUnidadModal .caja-modal")
+                        });
+                    }
+                    return ok;
+                },
+                onSendWink: async ({ fxId, tipoFx, texto }) => {
+                    const ok = await enviarPayloadChatAdmin({ texto, tipoFx, fxId });
+                    if (ok && tipoFx === "guino") {
+                        window.LepaMessengerFX.playWink(fxId, { deNombre: "Erick · Gerencia KPI", sonido: true });
+                    }
+                }
+            });
+        }
+
         const modal = document.getElementById("lepaChatUnidadModal");
         if (modal) modal.style.display = "flex";
         marcarLeidoChatAdmin(uKey);
@@ -740,24 +778,15 @@
         if (modal) modal.style.display = "none";
     };
 
-    async function enviarMensajeChatAdmin(e) {
-        if (e) e.preventDefault();
-        if (!window.appPython || !chatAdminState.unidadActiva) return;
-
-        detenerVozChatAdmin();
-        const inp = document.getElementById("lepaChatInput");
-        const texto = (inp?.value || "").trim();
+    async function enviarPayloadChatAdmin({ texto, tipoFx = "", fxId = "" }) {
+        if (!window.appPython || !chatAdminState.unidadActiva) return false;
         const destinatarios = Array.from(chatAdminState.participantesSel);
-
         if (!destinatarios.length) {
             window.mostrarToast?.("Selecciona al menos un destinatario.");
-            return;
+            return false;
         }
-        if (!texto) {
-            window.mostrarToast?.("Escribe o dicta tu pregunta antes de enviar.");
-            inp?.focus();
-            return;
-        }
+        const textoLimpio = String(texto || "").trim();
+        if (!textoLimpio) return false;
 
         const btn = document.getElementById("btnEnviarLepaChat");
         if (btn) btn.disabled = true;
@@ -766,7 +795,7 @@
         const uKey = chatAdminState.unidadKeyActiva;
         const ahora = Date.now();
         const hora = horaAhora();
-        const esAlerta = Boolean(document.getElementById("lepaChatAlertaUrg")?.checked ?? true);
+        const esAlerta = Boolean(document.getElementById("lepaChatAlertaUrg")?.checked ?? true) || tipoFx === "zumbido";
         const participantesTodos = Array.from(new Set(["admin:main", ...destinatarios]));
         const participantesNombres = destinatarios.map(nombreCortoAdmin).join(", ");
 
@@ -788,19 +817,19 @@
                 tecnicoNombre: u.tecnicoNombre,
                 servicio: u.servicio,
                 participantes: participantesTodos,
-                ultimoTexto: texto,
+                ultimoTexto: textoLimpio,
                 ultimoDe: "admin:main",
                 ultimoDeNombre: "Erick · Gerencia KPI",
                 ultimoTs: ahora,
                 ultimaHora: hora
             };
 
-            updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = {
+            const msgObj = {
                 id: msgId,
                 de: "admin:main",
                 deNombre: "Erick · Gerencia KPI",
                 rol: "admin",
-                texto,
+                texto: textoLimpio,
                 ts: ahora,
                 hora,
                 esAlerta,
@@ -809,10 +838,13 @@
                     "admin:main": { nombre: "Erick · KPI (Escritorio)", hora, ts: ahora }
                 }
             };
+            if (tipoFx) msgObj.tipoFx = tipoFx;
+            if (fxId) msgObj.fxId = fxId;
+            updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = msgObj;
 
             destinatarios.forEach(destId => {
                 const lepaKey = db.ref("mensajes_lepa").push().key;
-                updates[`mensajes_lepa/${lepaKey}`] = {
+                const lepaPayload = {
                     id: lepaKey,
                     de: "admin:main",
                     deNombre: "Erick · Gerencia KPI",
@@ -822,13 +854,13 @@
                     vehiculo: u.vehiculoCompleto || u.vehiculo,
                     placas: u.placas,
                     cliente: u.cliente,
-                    texto,
+                    texto: textoLimpio,
                     esRespuestaDe: "",
                     unidadKey: uKey,
                     conversacionMsgId: msgId,
                     esGrupoUnidad: true,
                     alertaUrgente: esAlerta,
-                    tipoAlerta: "aviso_unidad_simultaneo",
+                    tipoAlerta: tipoFx === "zumbido" ? "zumbido_messenger" : "aviso_unidad_simultaneo",
                     participantes: participantesTodos,
                     participantesNombres,
                     estado: "pendiente",
@@ -837,17 +869,36 @@
                     atendidoTs: null,
                     respuestaTexto: ""
                 };
+                if (tipoFx) lepaPayload.tipoFx = tipoFx;
+                if (fxId) lepaPayload.fxId = fxId;
+                updates[`mensajes_lepa/${lepaKey}`] = lepaPayload;
             });
 
             await db.ref().update(updates);
-            if (inp) inp.value = "";
-            window.mostrarToast?.(`Mensaje enviado a: ${participantesNombres}`);
+            const pref = tipoFx === "zumbido" ? "⚡ Zumbido enviado" : (tipoFx === "guino" ? "🎬 Guiño enviado" : (tipoFx === "sticker" ? "✨ Sticker enviado" : "Mensaje enviado"));
+            window.mostrarToast?.(`${pref} a: ${participantesNombres}`);
+            return true;
         } catch (err) {
             console.error("Error enviando mensaje desde KPI escritorio:", err);
             window.mostrarToast?.("Error al enviar mensaje. Verifica tu conexión.");
+            return false;
         } finally {
             if (btn) btn.disabled = false;
         }
+    }
+
+    async function enviarMensajeChatAdmin(e) {
+        if (e) e.preventDefault();
+        detenerVozChatAdmin();
+        const inp = document.getElementById("lepaChatInput");
+        const texto = (inp?.value || "").trim();
+        if (!texto) {
+            window.mostrarToast?.("Escribe o dicta tu pregunta antes de enviar.");
+            inp?.focus();
+            return;
+        }
+        const ok = await enviarPayloadChatAdmin({ texto });
+        if (ok && inp) inp.value = "";
     }
 
     window.abrirBandejaLepaAdmin = function () {
@@ -899,6 +950,7 @@
 
             actualizarBadgeDock();
             mostrarSiguienteAlerta(false);
+            window.__lepaAdminInitDone = true;
 
             const modal = document.getElementById("lepaAdminModal");
             if (modal && modal.style.display === "flex") {
@@ -909,7 +961,25 @@
         });
 
         db.ref("conversaciones_unidad").limitToLast(50).on("value", (snap) => {
-            conversacionesCache = snap.val() || {};
+            const prev = conversacionesCache || {};
+            const next = snap.val() || {};
+            conversacionesCache = next;
+
+            if (window.__lepaAdminConvInit) {
+                Object.entries(next).forEach(([uKey, conv]) => {
+                    const prevMsgs = prev[uKey]?.mensajes || {};
+                    Object.entries(conv?.mensajes || {}).forEach(([mId, msg]) => {
+                        if (!msg || prevMsgs[mId] || msg.de === "admin:main") return;
+                        if (msg.tipoFx && !sonidoTocado.has(`fx:${mId}`)) {
+                            sonidoTocado.add(`fx:${mId}`);
+                            window.LepaMessengerFX?.triggerIncomingFx(msg);
+                        }
+                    });
+                });
+            } else {
+                window.__lepaAdminConvInit = true;
+            }
+
             const chatModal = document.getElementById("lepaChatUnidadModal");
             if (chatModal && chatModal.style.display === "flex" && chatAdminState.unidadKeyActiva) {
                 renderHiloChatAdmin();

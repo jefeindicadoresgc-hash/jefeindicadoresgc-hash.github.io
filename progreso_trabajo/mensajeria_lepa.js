@@ -71,10 +71,26 @@ let conversacionesCache = {};
 let colaBloqueo = [];
 let mensajeBloqueoActivo = null;
 let sonidoYaTocadoIds = new Set();
+let cargaInicialTallerDone = false;
 let contextoEnvio = null;
 
 let domMontado = false;
 let reconocimientoActivo = null;
+
+function ensureLepaFxLoaded(cb) {
+    if (window.LepaMessengerFX) { cb?.(window.LepaMessengerFX); return; }
+    const existing = document.querySelector('script[data-lepa-fx-loader="1"]');
+    if (existing) {
+        if (cb) existing.addEventListener("load", () => cb(window.LepaMessengerFX), { once: true });
+        return;
+    }
+    const sc = document.createElement("script");
+    sc.dataset.lepaFxLoader = "1";
+    sc.src = new URL("../JS/lepa_messenger_fx.js", import.meta.url).href;
+    sc.async = true;
+    if (cb) sc.addEventListener("load", () => cb(window.LepaMessengerFX), { once: true });
+    document.head.appendChild(sc);
+}
 
 function esc(str) {
     return String(str ?? "")
@@ -270,6 +286,7 @@ function montarDomMensajeria() {
                         </button>
                     </div>
                     <textarea id="lepaEnvTexto" class="lepa-textarea" rows="3" placeholder="Dicta con el botón de voz o escribe aquí tu mensaje..."></textarea>
+                    <div id="lepaEnvFxToolbarTaller" style="margin-top:8px;"></div>
                     <div id="lepaEnvVozEstado" class="lepa-voz-estado"></div>
 
                     <div class="modal-actions">
@@ -480,7 +497,7 @@ function construirEquipoUnidad(cita) {
     return Array.from(set);
 }
 
-async function enviarMensajeGrupoUnidad({ participantes, texto, cita = null, unidadKeyForzada = "", esRespuestaDe = "" }) {
+async function enviarMensajeGrupoUnidad({ participantes, texto, cita = null, unidadKeyForzada = "", esRespuestaDe = "", tipoFx = "", fxId = "" }) {
     if (!dbRef || !miId) throw new Error("Sin sesión activa");
     const uKey = unidadKeyForzada || sanitizarUnidadKey(cita);
     const ahora = Date.now();
@@ -509,7 +526,7 @@ async function enviarMensajeGrupoUnidad({ participantes, texto, cita = null, uni
         ultimaHora: hora
     };
 
-    updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = {
+    const msgObj = {
         id: msgId,
         de: miId,
         deNombre: miNombre,
@@ -523,11 +540,14 @@ async function enviarMensajeGrupoUnidad({ participantes, texto, cita = null, uni
             [miId]: { nombre: miNombre, hora, ts: ahora }
         }
     };
+    if (tipoFx) msgObj.tipoFx = tipoFx;
+    if (fxId) msgObj.fxId = fxId;
+    updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = msgObj;
 
     const nombresDest = destinos.map(nombreCortoPorId).join(", ");
     destinos.forEach(destId => {
         const lRef = push(ref(dbRef, "mensajes_lepa"));
-        updates[`mensajes_lepa/${lRef.key}`] = {
+        const payload = {
             id: lRef.key,
             de: miId,
             deNombre: miNombre,
@@ -543,7 +563,7 @@ async function enviarMensajeGrupoUnidad({ participantes, texto, cita = null, uni
             conversacionMsgId: msgId,
             esGrupoUnidad: true,
             alertaUrgente: true,
-            tipoAlerta: "aviso_unidad_simultaneo",
+            tipoAlerta: tipoFx === "zumbido" ? "zumbido_messenger" : "aviso_unidad_simultaneo",
             participantes: todos,
             participantesNombres: nombresDest,
             estado: "pendiente",
@@ -552,17 +572,20 @@ async function enviarMensajeGrupoUnidad({ participantes, texto, cita = null, uni
             atendidoTs: null,
             respuestaTexto: ""
         };
+        if (tipoFx) payload.tipoFx = tipoFx;
+        if (fxId) payload.fxId = fxId;
+        updates[`mensajes_lepa/${lRef.key}`] = payload;
     });
 
     await update(ref(dbRef), updates);
     return msgId;
 }
 
-async function enviarMensajeOficial({ para, texto, cita = null, esRespuestaDe = "" }) {
+async function enviarMensajeOficial({ para, texto, cita = null, esRespuestaDe = "", tipoFx = "", fxId = "" }) {
     if (!dbRef || !miId) throw new Error("Sin sesión activa");
     if (para === "equipo:unidad") {
         const equipo = construirEquipoUnidad(cita);
-        return enviarMensajeGrupoUnidad({ participantes: equipo, texto, cita, esRespuestaDe });
+        return enviarMensajeGrupoUnidad({ participantes: equipo, texto, cita, esRespuestaDe, tipoFx, fxId });
     }
     const newRef = push(ref(dbRef, "mensajes_lepa"));
     const id = newRef.key;
@@ -584,6 +607,8 @@ async function enviarMensajeOficial({ para, texto, cita = null, esRespuestaDe = 
         atendidoTs: null,
         respuestaTexto: ""
     };
+    if (tipoFx) payload.tipoFx = tipoFx;
+    if (fxId) payload.fxId = fxId;
     await set(newRef, payload);
     return id;
 }
@@ -620,9 +645,10 @@ function renderHiloEnBloqueo(msg) {
         hiloBox.classList.remove("oculto");
         hiloBox.innerHTML = msgs.map(m => {
             const propio = m.de === miId;
+            const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
             return `<div class="lepa-hilo-item ${propio ? "propio" : ""}">
                 <div class="lepa-hilo-meta"><strong>${esc(m.deNombre || nombreCortoPorId(m.de))}</strong><span>${esc(m.hora || "")}</span></div>
-                <div>${esc(m.texto || "")}</div>
+                <div>${fxHtml || esc(m.texto || "")}</div>
             </div>`;
         }).join("");
         hiloBox.scrollTop = hiloBox.scrollHeight;
@@ -645,6 +671,7 @@ function mostrarSiguienteBloqueo() {
     const msg = colaBloqueo[0];
     mensajeBloqueoActivo = msg;
     const esGrupo = Boolean(msg.esGrupoUnidad || msg.unidadKey);
+    const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(msg);
 
     document.getElementById("lepaBloqCola").textContent = esGrupo
         ? (colaBloqueo.length > 1
@@ -677,7 +704,9 @@ function mostrarSiguienteBloqueo() {
 
     renderHiloEnBloqueo(msg);
 
-    document.getElementById("lepaBloqTexto").textContent = msg.texto || "";
+    const bloqTxt = document.getElementById("lepaBloqTexto");
+    if (fxHtml) bloqTxt.innerHTML = fxHtml;
+    else bloqTxt.textContent = msg.texto || "";
     document.getElementById("lepaBloqRespInput").value = "";
     document.getElementById("lepaBloqVozEstado").textContent = "";
 
@@ -690,7 +719,13 @@ function mostrarSiguienteBloqueo() {
 
     if (!sonidoYaTocadoIds.has(msg.id)) {
         sonidoYaTocadoIds.add(msg.id);
-        reproducirChimeLepa();
+        const fxKey = msg.conversacionMsgId || msg.id;
+        if (msg.tipoFx && cargaInicialTallerDone && !sonidoYaTocadoIds.has(`fx:${fxKey}`)) {
+            sonidoYaTocadoIds.add(`fx:${fxKey}`);
+            ensureLepaFxLoaded((fx) => fx?.triggerIncomingFx(msg));
+        } else {
+            reproducirChimeLepa();
+        }
     }
 }
 
@@ -721,7 +756,6 @@ async function atenderMensajeActivo(conRespuesta) {
             [`mensajes_lepa/${msg.id}/respuestaTexto`]: conRespuesta ? respTexto : "Enterado / Atendido"
         };
 
-        // Registrar palomita de lectura en la conversación simultánea de la unidad
         if (msg.unidadKey && msg.conversacionMsgId) {
             updatesAtender[`conversaciones_unidad/${msg.unidadKey}/mensajes/${msg.conversacionMsgId}/leidoPor/${miId}`] = {
                 nombre: miNombre,
@@ -731,7 +765,6 @@ async function atenderMensajeActivo(conRespuesta) {
         }
         await update(ref(dbRef), updatesAtender);
 
-        // Si respondió con texto: si es conversación simultánea, avisar a TODOS los participantes; si no, devolver al remitente
         if (conRespuesta && respTexto) {
             const esGrupo = Boolean(msg.esGrupoUnidad || msg.unidadKey);
             if (esGrupo && msg.unidadKey) {
@@ -796,6 +829,7 @@ function renderizarBandeja() {
             ? `Atendido ${m.atendidoHora || ""}${m.respuestaTexto ? ` · "${m.respuestaTexto}"` : ""}`
             : "Pendiente de leer";
         const tagGrupo = m.esGrupoUnidad ? `<span class="status-pill" style="margin-left:4px; background:#e8f0fe; color:#1d4ed8;">📡 Equipo</span>` : "";
+        const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
         return `
             <div class="lepa-bandeja-item ${enviadoPorMi ? "propio" : "recibido"}">
                 <div class="lepa-bandeja-top">
@@ -803,7 +837,7 @@ function renderizarBandeja() {
                     <span class="kpi-sub-txt">${esc(m.hora || "")}</span>
                 </div>
                 ${(m.vehiculo || m.placas) ? `<div class="kpi-sub-txt">${esc(m.vehiculo)} · ${esc(m.placas)} ${m.folio ? `· Fol ${esc(m.folio)}` : ""}</div>` : ""}
-                <div class="lepa-bandeja-txt">${esc(m.texto)}</div>
+                <div class="lepa-bandeja-txt">${fxHtml || esc(m.texto)}</div>
                 <div style="margin-top:4px;"><span class="status-pill ${estCls}">${esc(estTxt)}</span></div>
             </div>
         `;
@@ -835,8 +869,33 @@ export function abrirModalMensajeLepa(cita = null) {
             `${cita.Vehiculo || "Unidad"} · ${cita.Placas || "S/P"} · Folio ${cita.Folio || "-"}`;
     } else {
         document.getElementById("lepaEnvContexto").textContent =
-            "El aviso aparecerá al centro de la pantalla del destinatario hasta que lo atienda.";
+            "Mensajes, zumbidos ⚡ y guiños 🎬 en vivo con todo el equipo.";
     }
+
+    const fxHost = document.getElementById("lepaEnvFxToolbarTaller");
+    ensureLepaFxLoaded((fx) => {
+        if (!fx || !fxHost) return;
+        fx.mountFxToolbar(fxHost, {
+            theme: "light",
+            onSendNudge: async () => {
+                const destino = document.getElementById("lepaEnvDestino").value;
+                if (!destino) return false;
+                await enviarMensajeOficial({ para: destino, texto: "⚡ Zumbido", cita: contextoEnvio, tipoFx: "zumbido", fxId: "zumbido" });
+                fx.playNudge({ deNombre: "Tú", vibrar: true, sonido: true, targetEl: document.querySelector("#modalLepaEnviar .caja-modal") });
+                document.getElementById("modalLepaEnviar").classList.remove("abierto");
+                if (typeof onToastCb === "function") onToastCb(`⚡ Zumbido enviado a ${nombreDestinoPorId(destino)}`, "ok");
+                return true;
+            },
+            onSendWink: async ({ fxId, tipoFx, texto }) => {
+                const destino = document.getElementById("lepaEnvDestino").value;
+                if (!destino) return;
+                await enviarMensajeOficial({ para: destino, texto, cita: contextoEnvio, tipoFx, fxId });
+                document.getElementById("modalLepaEnviar").classList.remove("abierto");
+                if (tipoFx === "guino") fx.playWink(fxId, { deNombre: miNombre || "Tú", sonido: true });
+                if (typeof onToastCb === "function") onToastCb(`🎬 Enviado a ${nombreDestinoPorId(destino)}`, "ok");
+            }
+        });
+    });
 
     document.getElementById("lepaEnvTexto").value = "";
     document.getElementById("lepaEnvVozEstado").textContent = soportaVoz()
@@ -863,12 +922,12 @@ export function abrirGuiaFasePrueba(forzar = false) {
         ? [
             { num: "1", tit: "Mensajería Oficial y Avisos Simultáneos", txt: "En cualquier unidad toca 'Mensaje' para avisar al Asesor, al Técnico o a todo el equipo simultáneamente (incluyendo Gerencia KPI)." },
             { num: "2", tit: "Ventana bloqueante garantizada", txt: "Cuando te envíen un mensaje o aviso simultáneo de unidad, aparecerá una ventana grande al centro con sonido suave y el historial en vivo del vehículo." },
-            { num: "3", tit: "Dictado por Voz + Historial", txt: "Usa el botón de micrófono para dictar sin escribir y revisa todo el historial desde el botón de Mensajes o desde mi panel." }
+            { num: "3", tit: "Dictado por Voz + Zumbidos y Guiños", txt: "Usa el micrófono para dictar sin escribir y envía zumbidos ⚡ o guiños animados 🎬 estilo Messenger." }
         ]
         : [
             { num: "1", tit: "Avisa al Asesor o al Equipo sin salir de bahía", txt: "En el carro que estás trabajando toca 'Mensaje'. Cuando Gerencia, Jefe de Taller o Asesor manden un aviso simultáneo, te saldrá alerta en pantalla y tu respuesta la verán todos." },
             { num: "2", tit: "Dictado por Voz (manos libres)", txt: "Toca el botón 'Dictar por voz' 🎤 y habla claro: lo que digas se convierte en texto automáticamente para que no tengas que teclear con las manos sucias." },
-            { num: "3", tit: "Respuestas rápidas y Mi Pago Semanal", txt: "Cuando te escriban, responde con 1 toque o con voz. Además revisa tu pago semanal y reta al equipo en Juegos con Lepa." }
+            { num: "3", tit: "Respuestas rápidas, Zumbidos y Guiños", txt: "Cuando te escriban, responde con 1 toque o con voz, o envía zumbidos ⚡ y guiños animados 🎬." }
         ];
 
     document.getElementById("lepaGuiaContenido").innerHTML = pasos.map(p => `
@@ -891,6 +950,8 @@ export function iniciarMensajeriaLepa({ db, userRole, userName, esJefeTaller, on
     miNombre = esJefeTaller ? `${userName} (Asesor Técnico)` : `${userName} (Técnico)`;
     esJefe = Boolean(esJefeTaller);
     onToastCb = onToast;
+    cargaInicialTallerDone = false;
+    ensureLepaFxLoaded();
 
     montarDomMensajeria();
     activarPresenciaTaller();
@@ -915,6 +976,7 @@ export function iniciarMensajeriaLepa({ db, userRole, userName, esJefeTaller, on
             .sort((a, b) => (a.ts || 0) - (b.ts || 0));
 
         mostrarSiguienteBloqueo();
+        cargaInicialTallerDone = true;
 
         if (document.getElementById("modalLepaBandeja")?.classList.contains("abierto")) {
             renderizarBandeja();

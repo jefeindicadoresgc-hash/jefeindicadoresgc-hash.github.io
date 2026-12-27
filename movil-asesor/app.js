@@ -87,13 +87,6 @@
         'Unidad con prioridad (cliente esperando).'
     ];
 
-    const FRASES_LEPA = [
-        '¡Buen día! Tócame si necesitas mandar una alerta de trabajo.',
-        'Recuerda confirmar la llegada y revisar las placas del cliente.',
-        '¿Duda de precios? Usa la pestaña Precios y copia para WhatsApp.',
-        '¡Vamos con todo por el objetivo del mes!'
-    ];
-
     const DIAS_SEM = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
     const FESTIVOS_FIJOS = new Set(['25/12', '01/01', '01/05', '16/09']);
     const KM_CATS = ['10', '20', '30', '40', '50', '60', '70', '80', '90', '100 o más'];
@@ -113,8 +106,9 @@
         ordenesRaw: [],
         ordenesFechaSubida: '',
         ordenesNotas: {},
-        ordenesFiltro: 'mias',    // 'mias' | 'sin_com' | 'garantias' | 'todas'
+        ordenesFiltro: 'todas',   // 'todas' | 'sin_com' | 'normales' | 'otros'
         ordenDetalleId: '',
+        ordenObsInicial: '',
         asesoresLive: null,
         citasRaw: {},
         mensajesLepa: [],
@@ -126,11 +120,13 @@
         vozOrdenRec: null,
         cargaInicialChatLista: false,
         vistosIds: new Set(),
+        fxDisparadosIds: new Set(),
+        fxToolbarCtrl: null,
         fbIniciado: false,
         deferredInstallPrompt: null,
         precioModeloSel: '',
         precioKmSel: 10,
-        lepaSpeechTimer: null,
+        precioServTab: 'reemplaza',
         presenciaTimer: null
     };
 
@@ -359,37 +355,11 @@
         </svg>`;
     }
 
-    function mostrarGloboLepa(texto, duracionMs = 4500) {
-        const el = $('lepaSpeech');
-        const btn = $('btnLepaFab');
-        if (!el) return;
-        el.textContent = texto;
-        el.classList.remove('oculto');
-        btn?.classList.add('saluda');
-        setTimeout(() => btn?.classList.remove('saluda'), 1350);
-        clearTimeout(state.lepaSpeechTimer);
-        state.lepaSpeechTimer = setTimeout(() => el.classList.add('oculto'), duracionMs);
-    }
-
     function iniciarAnimacionesLepa() {
         const fabSvg = $('lepaFabSvg');
         const sheetAv = $('lepaSheetAvatar');
         if (fabSvg) fabSvg.innerHTML = svgTortugaLepa(false);
         if (sheetAv) sheetAv.innerHTML = svgTortugaLepa(false);
-
-        setTimeout(() => {
-            if (state.perfil) {
-                mostrarGloboLepa(`¡Hola ${state.perfil.nombreCorto.split(' ')[0]}! Tócame para mandar alertas de trabajo.`, 4200);
-            }
-        }, 1200);
-
-        // Animación ocasional de saludo/ánimo (cada 3.5 min, no invasiva)
-        setInterval(() => {
-            if (!state.perfil || document.visibilityState === 'hidden') return;
-            if (!$('lepaSheetBackdrop')?.classList.contains('oculto') || !$('chatSheetBackdrop')?.classList.contains('oculto')) return;
-            const frase = FRASES_LEPA[Math.floor(Math.random() * FRASES_LEPA.length)];
-            mostrarGloboLepa(frase, 4200);
-        }, 210000);
     }
     // #endregion
 
@@ -551,7 +521,7 @@
             if (!$('chatSheetBackdrop')?.classList.contains('oculto')) renderDestChipsChat();
         }, (err) => console.error('Error presencia_usuarios:', err));
 
-        // 4. Alertas LEPA
+        // 4. Mensajes LEPA (silencioso hasta que llegue un mensaje o efecto real)
         rtdb.ref('mensajes_lepa').limitToLast(60).on('value', (snap) => {
             const raw = snap.val() || {};
             const lista = Object.entries(raw).map(([k, v]) => (v ? { ...v, id: v.id || k } : null)).filter(Boolean);
@@ -562,13 +532,21 @@
                 lista.forEach(m => {
                     if (m.para === state.perfil.lepaId && m.estado === 'pendiente' && !prevIds.has(m.id) && !state.vistosIds.has(m.id)) {
                         state.vistosIds.add(m.id);
-                        mostrarPushBanner({
-                            titulo: `Alerta de ${m.deNombre || 'Equipo'}`,
-                            sub: [m.vehiculo, m.placas, m.cliente].filter(Boolean).join(' · ') || 'Alerta de trabajo',
-                            texto: m.texto || '',
-                            unidadKey: m.unidadKey || ''
-                        });
-                        mostrarGloboLepa(`¡Alerta de ${nombreCortoPorId(m.de)}! Tócame para revisarla.`, 5500);
+                        const fxKey = m.conversacionMsgId || m.id;
+                        if (m.tipoFx && !state.fxDisparadosIds.has(fxKey)) {
+                            state.fxDisparadosIds.add(fxKey);
+                            window.LepaMessengerFX?.triggerIncomingFx(m);
+                        }
+                        if (m.tipoFx !== 'zumbido') {
+                            mostrarPushBanner({
+                                titulo: `Mensaje de ${m.deNombre || 'Equipo'}`,
+                                sub: [m.vehiculo, m.placas, m.cliente].filter(Boolean).join(' · ') || 'LEPA Mensajes',
+                                texto: m.texto || '',
+                                unidadKey: m.unidadKey || '',
+                                omitirSonido: Boolean(m.tipoFx)
+                            });
+                        }
+                        window.LepaMessengerFX?.notifySystem(`LEPA · ${m.deNombre || 'Equipo'}`, m.texto || 'Nuevo mensaje');
                     }
                 });
             }
@@ -576,7 +554,7 @@
             if (!$('lepaSheetBackdrop')?.classList.contains('oculto')) renderPanelLepa();
         }, (err) => console.error('Error mensajes_lepa:', err));
 
-        // 5. Hilos de alertas / conversaciones
+        // 5. Hilos de conversaciones
         rtdb.ref('conversaciones_unidad').limitToLast(50).on('value', (snap) => {
             const prev = state.conversaciones || {};
             const next = snap.val() || {};
@@ -592,23 +570,32 @@
                         if (!msg || prevMsgs[mId] || state.vistosIds.has(mId)) return;
                         state.vistosIds.add(mId);
                         if (msg.de && msg.de !== state.perfil.lepaId) {
+                            if (msg.tipoFx && !state.fxDisparadosIds.has(mId)) {
+                                state.fxDisparadosIds.add(mId);
+                                window.LepaMessengerFX?.triggerIncomingFx(msg);
+                            }
                             const abiertoEste = state.chatContext?.unidadKey === uKey && !$('chatSheetBackdrop')?.classList.contains('oculto');
                             if (abiertoEste) {
                                 marcarLeidoHilo(uKey);
-                            } else {
+                            } else if (msg.tipoFx !== 'zumbido') {
                                 mostrarPushBanner({
-                                    titulo: `${msg.deNombre || 'Equipo'} respondió`,
-                                    sub: [meta.vehiculo, meta.placas, meta.cliente].filter(Boolean).join(' · ') || 'Alerta de trabajo',
+                                    titulo: `${msg.deNombre || 'Equipo'} escribió`,
+                                    sub: [meta.vehiculo, meta.placas, meta.cliente].filter(Boolean).join(' · ') || 'LEPA Mensajes',
                                     texto: msg.texto || '',
-                                    unidadKey: uKey
+                                    unidadKey: uKey,
+                                    omitirSonido: Boolean(msg.tipoFx)
                                 });
                             }
+                            window.LepaMessengerFX?.notifySystem(`LEPA · ${msg.deNombre || 'Equipo'}`, msg.texto || 'Nuevo mensaje');
                         }
                     });
                 });
             } else {
                 Object.values(next).forEach(conv => {
-                    Object.keys(conv?.mensajes || {}).forEach(mId => state.vistosIds.add(mId));
+                    Object.keys(conv?.mensajes || {}).forEach(mId => {
+                        state.vistosIds.add(mId);
+                        state.fxDisparadosIds.add(mId);
+                    });
                 });
                 state.cargaInicialChatLista = true;
             }
@@ -918,9 +905,6 @@
                     <span>Comentarios</span>
                     <p>${esc(c.comentario_refacciones || c.comentarios || c.observaciones)}</p>
                 </div>` : ''}
-                <button type="button" class="btn-secondary" id="btnDetailLepaAlerta" style="width:100%; height:42px;">
-                    🔔 Enviar alerta de trabajo con LEPA
-                </button>
             `;
 
             const inpPl = $('detailPlacasInput');
@@ -959,18 +943,13 @@
                     .then(() => { haptic(8); showToast('Llegada revertida a Por llegar'); })
                     .catch(() => showToast('Error al deshacer llegada'));
             });
-
-            $('btnDetailLepaAlerta')?.addEventListener('click', () => {
-                $('detailSheetBackdrop')?.classList.add('oculto');
-                abrirChatUnidad(c);
-            });
         }
 
         $('detailSheetBackdrop')?.classList.remove('oculto');
     }
     // #endregion
 
-    // #region 7B. VISTA 3: ÓRDENES Y COMENTARIOS DEL ASESOR
+    // #region 7B. VISTA 3: ÓRDENES Y COMENTARIOS DEL ASESOR (SOLO N, A, S, V — SIN GARANTÍAS)
     function fechaModOrdenStr() {
         const d = new Date();
         const dd = String(d.getDate()).padStart(2, '0');
@@ -1013,7 +992,8 @@
             const orden = String(fila['Orden'] || '').trim().toUpperCase();
             if (orden.length <= 1) return;
             const letra = orden.charAt(0);
-            if (!TITULOS_SECCION[letra]) return;
+            // Solo las mismas órdenes que ven los asesores en la página: N, A, S, V (SIN Garantías G ni Internas I)
+            if (!SECCIONES_ASESOR.has(letra)) return;
             if (!esDeMiAsesor(fila['Asesor'])) return;
 
             const n = notasMap[orden] || {};
@@ -1032,7 +1012,6 @@
                 orden,
                 letra,
                 seccionNombre: TITULOS_SECCION[letra] || letra,
-                esPropiaAsesor: SECCIONES_ASESOR.has(letra),
                 nombre: String(fila['Nombre'] || 'Sin Nombre').trim(),
                 vehiculo,
                 vin: extraerCampoFlexible(fila, /^(serie|vin)$/i).toUpperCase(),
@@ -1061,11 +1040,11 @@
 
     function renderOrdenes() {
         if (!state.perfil) return;
-        const todas = construirMisOrdenes();
-        const mias = todas.filter(o => o.esPropiaAsesor);
-        const sinComMias = mias.filter(o => !o.observaciones);
-        const sinComUrgentes = sinComMias.filter(o => o.dias >= 3);
-        const garantias = todas.filter(o => o.letra === 'G');
+        const todas = construirMisOrdenes(); // Ya filtradas a N, A, S, V (sin Garantías)
+        const sinCom = todas.filter(o => !o.observaciones);
+        const sinComUrgentes = sinCom.filter(o => o.dias >= 3);
+        const normales = todas.filter(o => o.letra === 'N');
+        const otros = todas.filter(o => o.letra !== 'N'); // A, S, V
 
         // Badge en la barra inferior si hay órdenes >= 3 días sin comentario
         const badge = $('navOrdenesBadge');
@@ -1075,12 +1054,12 @@
         }
 
         // Tarjeta rápida en Mi Avance
-        setTxt('avOrdenesNum', String(mias.length));
-        setTxt('avOrdenesSub', sinComMias.length > 0 ? `${sinComMias.length} sin nota` : 'Al día');
+        setTxt('avOrdenesNum', String(todas.length));
+        setTxt('avOrdenesSub', sinCom.length > 0 ? `${sinCom.length} sin nota` : 'Al día');
 
-        // Meta bar limpia (solo muestra chips de alerta cuando existen)
-        const criticas = mias.filter(o => o.semaforo === 'rojo').length;
-        const enBo = mias.filter(o => o.semaforo === 'bo').length;
+        // Meta bar limpia
+        const criticas = todas.filter(o => o.semaforo === 'rojo').length;
+        const enBo = todas.filter(o => o.semaforo === 'bo').length;
         setTxt('ordSyncFecha', state.ordenesFechaSubida ? `Base ${state.ordenesFechaSubida}` : 'En vivo');
         const chipCrit = $('ordChipCriticas');
         if (chipCrit) {
@@ -1093,16 +1072,16 @@
             chipBo.classList.toggle('oculto', enBo === 0);
         }
 
-        // Contadores en los 4 botones rectos
-        setTxt('cntOrdMias', String(mias.length));
-        setTxt('cntOrdSinCom', String(sinComMias.length));
-        setTxt('cntOrdGar', String(garantias.length));
+        // Contadores en los 4 botones rectos (Todas, Sin nota, Normales, Aseg / Sem)
         setTxt('cntOrdTodas', String(todas.length));
+        setTxt('cntOrdSinCom', String(sinCom.length));
+        setTxt('cntOrdNorm', String(normales.length));
+        setTxt('cntOrdOtros', String(otros.length));
 
-        let lista = mias;
-        if (state.ordenesFiltro === 'sin_com') lista = sinComMias;
-        else if (state.ordenesFiltro === 'garantias') lista = garantias;
-        else if (state.ordenesFiltro === 'todas') lista = todas;
+        let lista = todas;
+        if (state.ordenesFiltro === 'sin_com') lista = sinCom;
+        else if (state.ordenesFiltro === 'normales') lista = normales;
+        else if (state.ordenesFiltro === 'otros') lista = otros;
 
         const q = ($('ordenesBuscar')?.value || '').trim().toLowerCase();
         if (q) {
@@ -1122,7 +1101,7 @@
         }
         if (!lista.length) {
             const msgVacio = state.ordenesFiltro === 'sin_com'
-                ? '¡Listo! Todas tus órdenes activas tienen nota.'
+                ? '¡Listo! Todas tus órdenes tienen nota.'
                 : 'No hay órdenes que coincidan con este filtro.';
             cont.innerHTML = `<div class="empty-state">${msgVacio}</div>`;
             return;
@@ -1202,20 +1181,35 @@
         try { rec.start(); } catch (_) { detenerVozOrden(); }
     }
 
-    async function guardarComentarioOrden(o, nuevoTexto) {
+    async function guardarComentarioOrden(o, nuevoTexto, { silencioso = false } = {}) {
         if (!rtdbOrdenes || !state.perfil || !o) return;
         const texto = String(nuevoTexto || '').trim();
+        const ahoraStr = fechaModOrdenStr();
+
+        // Actualización optimista instantánea (reflejo inmediato en lista y detalle)
+        state.ordenObsInicial = texto;
+        state.ordenesNotas[o.orden] = {
+            ...(state.ordenesNotas[o.orden] || {}),
+            observaciones: texto,
+            fecha: ahoraStr,
+            modificado_por: state.perfil.nombreCorto
+        };
+        renderOrdenes();
+        setTxt('ordEditorMeta', `Actualizado: ${ahoraStr} · ${state.perfil.nombreCorto}`);
+
         const btn = $('btnGuardarOrdObs');
-        if (btn) btn.disabled = true;
+        if (btn && !silencioso) btn.disabled = true;
 
         try {
             const updates = {};
             updates[`notas/${o.orden}/observaciones`] = texto;
-            updates[`notas/${o.orden}/fecha`] = fechaModOrdenStr();
+            updates[`notas/${o.orden}/fecha`] = ahoraStr;
             updates[`notas/${o.orden}/modificado_por`] = state.perfil.nombreCorto;
             await rtdbOrdenes.ref().update(updates);
-            haptic([10, 25, 10]);
-            showToast(`Comentario guardado en ${o.orden}`);
+            if (!silencioso) {
+                haptic([10, 25, 10]);
+                showToast(`Comentario guardado en ${o.orden}`);
+            }
         } catch (err) {
             console.error('Error guardando comentario de orden:', err);
             showToast('Error al guardar comentario');
@@ -1224,20 +1218,31 @@
         }
     }
 
-    async function actualizarEstatusPiezaOrden(o, nuevoEstatus) {
+    async function actualizarEstatusPedidoOrden(o, marcarEnPedido) {
         if (!rtdbOrdenes || !state.perfil || !o) return;
+        const nuevoEstatus = marcarEnPedido ? 'En Pedido' : '';
         const ahoraStr = fechaModOrdenStr();
+
+        // Reflejo optimista instantáneo
+        state.ordenesNotas[o.orden] = {
+            ...(state.ordenesNotas[o.orden] || {}),
+            estatus_pieza: nuevoEstatus,
+            fecha: ahoraStr,
+            modificado_por: state.perfil.nombreCorto
+        };
+        renderOrdenes();
+
         const updates = {};
         updates[`notas/${o.orden}/estatus_pieza`] = nuevoEstatus;
         updates[`notas/${o.orden}/fecha`] = ahoraStr;
         updates[`notas/${o.orden}/modificado_por`] = state.perfil.nombreCorto;
 
-        if (nuevoEstatus === 'En Pedido') {
+        if (marcarEnPedido) {
             updates[`notas/${o.orden}/fecha_pedido`] = ahoraStr;
             updates[`notas/${o.orden}/pedido_por`] = state.perfil.nombreCorto;
             updates[`notas/${o.orden}/detalle_incompleto`] = null;
             updates[`ordenes_citadas_activas/${o.orden}`] = null;
-        } else if (nuevoEstatus === '' || nuevoEstatus === 'Unidad Llegó') {
+        } else {
             updates[`notas/${o.orden}/detalle_incompleto`] = null;
             updates[`ordenes_citadas_activas/${o.orden}`] = null;
         }
@@ -1245,11 +1250,15 @@
         try {
             await rtdbOrdenes.ref().update(updates);
             haptic(10);
-            showToast(nuevoEstatus === 'En Pedido'
+            showToast(marcarEnPedido
                 ? `${o.orden} marcada EN PEDIDO (enviada a Refacciones)`
-                : `Estatus actualizado: ${nuevoEstatus || 'Sin estatus'}`);
+                : `Estatus En Pedido retirado de ${o.orden}`);
+            const actualizado = obtenerOrdenPorId(o.orden);
+            if (actualizado && state.ordenDetalleId === o.orden) {
+                abrirDetalleOrden(actualizado, true);
+            }
         } catch (err) {
-            console.error('Error actualizando estatus de pieza:', err);
+            console.error('Error actualizando estatus En Pedido:', err);
             showToast('Error al actualizar estatus');
         }
     }
@@ -1259,11 +1268,11 @@
         detenerVozOrden();
         state.citaDetalleKey = '';
         state.ordenDetalleId = o.orden;
+        state.ordenObsInicial = o.observaciones || '';
 
         setTxt('detailTitle', `${o.orden} · ${o.nombre}`);
         setTxt('detailSub', `${o.seccionNombre} · ${o.dias} días${o.importe > 0 ? ` · ${fmtMoney.format(o.importe)} s/IVA` : ''}`);
 
-        const puedePedido = o.letra === 'N' || o.letra === 'A';
         const metaMod = o.fechaMod
             ? `Actualizado: ${esc(o.fechaMod)}${o.modificadoPor ? ` · ${esc(o.modificadoPor)}` : ''}`
             : 'Sin modificaciones aún';
@@ -1272,20 +1281,19 @@
             `<button type="button" class="quick-chip" data-ord-chip="${i}">${esc(txt)}</button>`
         ).join('');
 
-        const bloqueEstatus = puedePedido ? `
+        // Solo estatus "En Pedido" editable por el asesor; si Refacciones/Citas ya puso otro, mostrarlo solo lectura
+        const esEnPedido = o.estatusPieza === 'En Pedido';
+        const estatusExterno = Boolean(o.estatusPieza && !esEnPedido);
+        const bloqueEstatus = `
             <div class="ord-editor-box">
-                <label class="field-lbl" for="selOrdEstatusPieza">Estatus de refacción</label>
-                <div class="ord-estatus-row">
-                    <select id="selOrdEstatusPieza" class="a-select">
-                        <option value="" ${!o.estatusPieza ? 'selected' : ''}>Sin estatus</option>
-                        <option value="En Pedido" ${o.estatusPieza === 'En Pedido' ? 'selected' : ''}>En Pedido (Refacciones)</option>
-                        <option value="Unidad Llegó" ${o.estatusPieza === 'Unidad Llegó' ? 'selected' : ''}>Unidad Llegó</option>
-                        ${o.estatusPieza && !['', 'En Pedido', 'Unidad Llegó'].includes(o.estatusPieza)
-                            ? `<option value="${esc(o.estatusPieza)}" selected>${esc(o.estatusPieza)} (actual)</option>` : ''}
-                    </select>
-                </div>
+                <span class="field-lbl" style="margin:0;">Estatus de refacción</span>
+                ${estatusExterno
+                    ? `<div class="ord-estatus-readonly">Estatus actual: <strong>${esc(o.estatusPieza)}</strong>${o.fechaCita ? ` · Cita ${esc(o.fechaCita)}` : ''}</div>`
+                    : `<button type="button" id="btnToggleEnPedido" class="btn-pedido-toggle ${esEnPedido ? 'activo' : ''}">
+                        <span>${esEnPedido ? '✓ En Pedido (toca para quitar)' : 'Marcar En Pedido'}</span>
+                      </button>`}
             </div>
-        ` : '';
+        `;
 
         const body = $('detailBody');
         if (body) {
@@ -1302,7 +1310,7 @@
                     <button type="button" class="btn-primary" id="btnGuardarOrdObs" style="width:100%; height:48px;">
                         Guardar comentario
                     </button>
-                    <div class="ord-editor-meta">${metaMod}</div>
+                    <div class="ord-editor-meta" id="ordEditorMeta">${metaMod}</div>
                 </div>
 
                 ${bloqueEstatus}
@@ -1321,10 +1329,6 @@
                     <span>Faltante reportado</span>
                     <p>${esc(o.detalleIncompleto)}</p>
                 </div>` : ''}
-
-                <button type="button" class="btn-secondary" id="btnOrdLepaAlerta" style="width:100%; height:42px;">
-                    🔔 Enviar alerta de esta orden por LEPA
-                </button>
             `;
 
             const ta = $('ordObsTextarea');
@@ -1340,33 +1344,21 @@
                 });
             });
 
-            $('btnGuardarOrdObs')?.addEventListener('click', () => {
-                detenerVozOrden();
-                guardarComentarioOrden(o, ta?.value || '');
-            });
-
-            $('selOrdEstatusPieza')?.addEventListener('change', (e) => {
-                const val = e.target.value;
-                if (val === '' || val === 'En Pedido' || val === 'Unidad Llegó') {
-                    actualizarEstatusPiezaOrden(o, val);
+            // Auto-guardado al salir del campo si hubo cambios
+            ta?.addEventListener('blur', () => {
+                const val = (ta.value || '').trim();
+                if (val !== state.ordenObsInicial) {
+                    guardarComentarioOrden(o, val, { silencioso: true });
                 }
             });
 
-            $('btnOrdLepaAlerta')?.addEventListener('click', () => {
+            $('btnGuardarOrdObs')?.addEventListener('click', () => {
                 detenerVozOrden();
-                state.ordenDetalleId = '';
-                $('detailSheetBackdrop')?.classList.add('oculto');
-                abrirChatContexto({
-                    unidadKey: `U_${sanitizarKey(o.orden)}`,
-                    titulo: `${o.orden} · ${modeloCorto(o.vehiculo)}`,
-                    sub: `${o.nombre}${o.placas ? ` · ${o.placas}` : ''}`,
-                    folio: o.orden,
-                    cliente: o.nombre,
-                    vehiculo: modeloCorto(o.vehiculo),
-                    vehiculoCompleto: o.vehiculo,
-                    placas: o.placas || '',
-                    destDefault: ['taller:jefe', 'refacciones:area']
-                });
+                guardarComentarioOrden(o, ta?.value || '', { silencioso: false });
+            });
+
+            $('btnToggleEnPedido')?.addEventListener('click', () => {
+                actualizarEstatusPedidoOrden(o, !esEnPedido);
             });
         }
 
@@ -1374,7 +1366,33 @@
     }
     // #endregion
 
-    // #region 8. VISTA 4: PRECIOS Y QUÉ INCLUYE CADA SERVICIO
+    // #region 8. VISTA 4: PRECIOS (2x2) Y QUÉ SE HACE EN EL SERVICIO (OFICIAL HYUNDAI)
+    function actualizarOpcionesKm(modelo) {
+        const cat = window.CATALOGO_SERVICIOS_HYUNDAI;
+        const selKm = $('selPrecioKm');
+        const strip = $('preciosKmStrip');
+        if (!cat || !selKm) return;
+
+        const kms = typeof cat.obtenerKmOpciones === 'function' ? cat.obtenerKmOpciones(modelo) : cat.KM_OPCIONES;
+        if (!kms.includes(state.precioKmSel)) {
+            state.precioKmSel = kms[0] || 10;
+        }
+
+        selKm.innerHTML = kms.map(km =>
+            `<option value="${km}">${(km * 1000).toLocaleString('es-MX')} km</option>`
+        ).join('');
+        selKm.value = String(state.precioKmSel);
+
+        if (strip) {
+            const rapidos = kms.length <= 13
+                ? kms.slice(0, 8)
+                : KM_RAPIDOS.filter(k => kms.includes(k));
+            strip.innerHTML = rapidos.map(km =>
+                `<button type="button" class="km-pill ${km === state.precioKmSel ? 'activa' : ''}" data-km-quick="${km}">${km}k</button>`
+            ).join('');
+        }
+    }
+
     function inicializarCatalogoPrecios() {
         const cat = window.CATALOGO_SERVICIOS_HYUNDAI;
         if (!cat) return;
@@ -1384,27 +1402,21 @@
         selMod.dataset.ready = '1';
 
         poblarSelectModelos('');
-        selKm.innerHTML = cat.KM_OPCIONES.map(km =>
-            `<option value="${km}">${(km * 1000).toLocaleString('es-MX')} km</option>`
-        ).join('');
+        actualizarOpcionesKm(state.precioModeloSel);
 
         const strip = $('preciosKmStrip');
-        if (strip) {
-            strip.innerHTML = KM_RAPIDOS.map(km =>
-                `<button type="button" class="km-pill ${km === state.precioKmSel ? 'activa' : ''}" data-km-quick="${km}">${km}k</button>`
-            ).join('');
-            strip.addEventListener('click', (e) => {
-                const b = e.target.closest('[data-km-quick]');
-                if (!b) return;
-                haptic(6);
-                state.precioKmSel = parseInt(b.dataset.kmQuick, 10);
-                if ($('selPrecioKm')) $('selPrecioKm').value = String(state.precioKmSel);
-                renderPreciosServicio();
-            });
-        }
+        strip?.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-km-quick]');
+            if (!b) return;
+            haptic(6);
+            state.precioKmSel = parseInt(b.dataset.kmQuick, 10);
+            if ($('selPrecioKm')) $('selPrecioKm').value = String(state.precioKmSel);
+            renderPreciosServicio();
+        });
 
         selMod.addEventListener('change', () => {
             state.precioModeloSel = selMod.value;
+            actualizarOpcionesKm(state.precioModeloSel);
             renderPreciosServicio();
         });
         selKm.addEventListener('change', () => {
@@ -1413,9 +1425,20 @@
         });
         $('preciosFiltroModelo')?.addEventListener('input', (e) => {
             poblarSelectModelos(e.target.value || '');
+            actualizarOpcionesKm(state.precioModeloSel);
             renderPreciosServicio();
         });
-        $('btnCopiarCotizacionWA')?.addEventListener('click', copiarCotizacionWhatsApp);
+
+        $('preciosServTabs')?.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-servtab]');
+            if (!b) return;
+            haptic(6);
+            state.precioServTab = b.dataset.servtab === 'inspecciona' ? 'inspecciona' : 'reemplaza';
+            document.querySelectorAll('#preciosServTabs .seg-btn').forEach(x => {
+                x.classList.toggle('activa', x.dataset.servtab === state.precioServTab);
+            });
+            renderPreciosServicio();
+        });
 
         renderPreciosServicio();
     }
@@ -1444,84 +1467,54 @@
         if (!cot) return;
 
         const kmTxt = `${(cot.kmMiles * 1000).toLocaleString('es-MX')} km`;
+        const reemplaza = Array.isArray(cot.reemplaza) ? cot.reemplaza : [];
+        const inspecciona = Array.isArray(cot.inspecciona) ? cot.inspecciona : [];
+
         setTxt('preciosKmPill', kmTxt);
-        setTxt('preciosIncluyeTitulo', `¿Qué incluye el de ${kmTxt}?`);
-        setTxt('preciosIncluyeCount', `${cot.incluye.length} conceptos`);
+        setTxt('preciosIncluyeTitulo', `Servicio de ${kmTxt}`);
+        setTxt('preciosIncluyeCount', `${reemplaza.length + inspecciona.length} puntos`);
+        setTxt('tabServReemplaza', `Se reemplaza (${reemplaza.length})`);
+        setTxt('tabServInspecciona', `Se inspecciona (${inspecciona.length})`);
 
         document.querySelectorAll('#preciosKmStrip .km-pill').forEach(b => {
             b.classList.toggle('activa', parseInt(b.dataset.kmQuick, 10) === cot.kmMiles);
         });
 
-        const oro = cot.paquetes.find(p => p.key === 'oro');
-        const otros = cot.paquetes.filter(p => p.key !== 'oro');
-
+        // 4 paquetes en cuadrícula 2x2 uniforme: solo Nombre + Precio (Paquete Oro destacado en azul Hyundai)
         const pkgWrap = $('preciosPaquetesWrap');
         if (pkgWrap) {
             pkgWrap.innerHTML = `
-                ${oro ? `<div class="pkg-oro-card">
-                    <div class="pkg-oro-top">
-                        <strong style="font-size:0.9rem;">${esc(oro.nombre)}</strong>
-                        <span class="pkg-oro-badge">Recomendado</span>
-                    </div>
-                    <div class="pkg-oro-price">${fmtMoney.format(oro.precio)}</div>
-                    <div class="pkg-oro-desc">${esc(oro.desc)} · IVA incluido</div>
-                </div>` : ''}
-                <div class="pkg-grid-3">
-                    ${otros.map(p => `
-                        <div class="pkg-card-sm">
-                            <span>${esc(p.corto)}</span>
-                            <strong>${fmtMoney.format(p.precio)}</strong>
-                        </div>
-                    `).join('')}
+                <div class="pkg-grid-2x2">
+                    ${cot.paquetes.map(p => {
+                        const esOro = p.key === 'oro';
+                        const tienePrecio = typeof p.precio === 'number' && p.precio > 0;
+                        const precioTxt = tienePrecio ? fmtMoney.format(p.precio) : 'Consultar';
+                        return `<div class="pkg-card-2x2 ${esOro ? 'pkg-card-oro' : ''}">
+                            <div class="pkg-card-head">
+                                <span class="pkg-card-name">${esc(p.nombre)}</span>
+                                ${esOro ? '<span class="pkg-oro-badge">Top</span>' : ''}
+                            </div>
+                            <strong class="pkg-card-price ${tienePrecio ? '' : 'consultar'}">${precioTxt}</strong>
+                        </div>`;
+                    }).join('')}
                 </div>
             `;
         }
 
+        const esInsp = state.precioServTab === 'inspecciona';
+        const items = esInsp ? inspecciona : reemplaza;
         const listEl = $('preciosIncluyeList');
         if (listEl) {
-            listEl.innerHTML = cot.incluye.map(item => `
-                <li>
-                    <span class="incluye-check">✓</span>
-                    <span>${esc(item)}</span>
-                </li>
-            `).join('');
-        }
-    }
-
-    async function copiarCotizacionWhatsApp() {
-        const cat = window.CATALOGO_SERVICIOS_HYUNDAI;
-        if (!cat || !state.precioModeloSel) return;
-        const cot = cat.obtenerCotizacion(state.precioModeloSel, state.precioKmSel);
-        if (!cot) return;
-
-        const kmTxt = `${(cot.kmMiles * 1000).toLocaleString('es-MX')} km`;
-        const lineasPkg = cot.paquetes.map(p =>
-            `${p.recomendado ? '⭐ ' : '• '}*${p.nombre}:* ${fmtMoney.format(p.precio)}`
-        ).join('\n');
-        const lineasInc = cot.incluye.map(i => `✓ ${i}`).join('\n');
-
-        const texto = `🚗 *Hyundai Coatzacoalcos · Cotización de Servicio*\n`
-            + `*Modelo:* ${cot.modelo}\n`
-            + `*Servicio:* ${kmTxt} (precios con IVA incluido)\n\n`
-            + `*Paquetes disponibles:*\n${lineasPkg}\n\n`
-            + `*¿Qué incluye el servicio?*\n${lineasInc}\n\n`
-            + `Quedo atento para confirmar su cita. — ${state.perfil?.nombreCorto || 'Asesor de Servicio'}`;
-
-        try {
-            if (navigator.clipboard?.writeText) {
-                await navigator.clipboard.writeText(texto);
+            if (!items.length) {
+                listEl.innerHTML = `<li style="justify-content:center; color:var(--ink-muted);">Sin conceptos registrados en esta sección.</li>`;
             } else {
-                const ta = document.createElement('textarea');
-                ta.value = texto;
-                document.body.appendChild(ta);
-                ta.select();
-                document.execCommand('copy');
-                ta.remove();
+                listEl.innerHTML = items.map(item => `
+                    <li>
+                        <span class="incluye-check ${esInsp ? 'insp' : ''}">${esInsp ? '○' : '✓'}</span>
+                        <span>${esc(item)}</span>
+                    </li>
+                `).join('');
             }
-            haptic(10);
-            showToast('Cotización copiada para WhatsApp');
-        } catch (_) {
-            showToast('No se pudo copiar automáticamente');
         }
     }
     // #endregion
@@ -1578,13 +1571,13 @@
         if (banner) {
             banner.classList.toggle('oculto', pendLepa.length === 0);
             if (pendLepa.length > 0) {
-                setTxt('avBannerTit', `${pendLepa.length} alerta(s) de trabajo sin confirmar`);
+                setTxt('avBannerTit', `${pendLepa.length} mensaje(s) sin leer`);
                 setTxt('avBannerSub', `${pendLepa[0].deNombre || 'Equipo'}: ${pendLepa[0].texto || ''}`);
             }
         }
     }
 
-    function mostrarPushBanner({ titulo, sub, texto, unidadKey }) {
+    function mostrarPushBanner({ titulo, sub, texto, unidadKey, omitirSonido = false }) {
         const b = $('aPushBanner');
         if (!b) return;
         setTxt('aPushTitle', titulo);
@@ -1592,7 +1585,7 @@
         setTxt('aPushText', texto);
         b.dataset.unidadKey = unidadKey || '';
         b.classList.add('visible');
-        chimeSuave();
+        if (!omitirSonido) chimeSuave();
         haptic([16, 35, 16]);
         clearTimeout(b._t);
         b._t = setTimeout(() => b.classList.remove('visible'), 5200);
@@ -1600,7 +1593,7 @@
 
     function abrirPanelLepa() {
         haptic(10);
-        $('lepaSpeech')?.classList.add('oculto');
+        window.LepaMessengerFX?.requestNotifyPermission();
         renderPanelLepa();
         $('lepaSheetBackdrop')?.classList.remove('oculto');
     }
@@ -1609,25 +1602,27 @@
         if (!state.perfil) return;
         const miId = state.perfil.lepaId;
 
-        // 1. Alertas recibidas pendientes
+        // 1. Mensajes recibidos pendientes
         const pendWrap = $('lepaPendientesWrap');
         const pend = obtenerMisAlertasLepa().filter(m => m.estado === 'pendiente').slice(0, 10);
         if (pendWrap) {
             pendWrap.innerHTML = pend.length
-                ? `<div class="section-lbl" style="color:var(--err);">Alertas recibidas (${pend.length})</div>` + pend.map(m => `
+                ? `<div class="section-lbl" style="color:var(--err);">Mensajes recibidos (${pend.length})</div>` + pend.map(m => {
+                    const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
+                    return `
                     <div class="lepa-inbox-item">
                         <div class="lepa-inbox-head">
                             <span>${esc(m.deNombre || 'Equipo')}</span>
                             <span class="status-pill err">${esc(m.hora || '')}</span>
                         </div>
                         <div class="lepa-inbox-sub">${esc([m.vehiculo, m.placas, m.cliente].filter(Boolean).join(' · '))}</div>
-                        <div class="lepa-inbox-txt">${esc(m.texto || '')}</div>
+                        <div class="lepa-inbox-txt">${fxHtml || esc(m.texto || '')}</div>
                         <div class="lepa-inbox-actions">
                             <button type="button" class="btn-secondary" data-resp-msg="${esc(m.id)}">Responder</button>
-                            <button type="button" class="btn-primary" data-ok-msg="${esc(m.id)}">✓ Enterado</button>
+                            <button type="button" class="btn-primary" data-ok-msg="${esc(m.id)}">✓ Visto</button>
                         </div>
-                    </div>
-                `).join('')
+                    </div>`;
+                }).join('')
                 : '';
 
             pendWrap.querySelectorAll('[data-ok-msg]').forEach(btn => {
@@ -1642,7 +1637,7 @@
                     abrirChatContexto({
                         unidadKey: uKey,
                         titulo: m.vehiculo ? `${modeloCorto(m.vehiculo)} · ${m.placas || 'S/P'}` : nombreCortoPorId(m.de),
-                        sub: [m.cliente, m.folio ? `Folio #${m.folio}` : ''].filter(Boolean).join(' · ') || 'Alerta de trabajo',
+                        sub: [m.cliente, m.folio ? `Folio #${m.folio}` : ''].filter(Boolean).join(' · ') || 'LEPA Mensajes',
                         folio: m.folio || '',
                         cliente: m.cliente || '',
                         vehiculo: m.vehiculo || '',
@@ -1688,7 +1683,7 @@
             });
         }
 
-        // 3. Alertas recientes / hilos con indicador claro de ✓ Visto o Pendiente
+        // 3. Conversaciones recientes con indicador claro de ✓ Visto o Pendiente
         const hilos = Object.entries(state.conversaciones || {})
             .map(([uKey, conv]) => {
                 const msgs = conv?.mensajes ? Object.values(conv.mensajes).filter(Boolean).sort((a, b) => (a.ts || 0) - (b.ts || 0)) : [];
@@ -1701,7 +1696,7 @@
         const hCont = $('lepaHilosLista');
         if (!hCont) return;
         if (!hilos.length) {
-            hCont.innerHTML = `<div class="empty-state">Toca cualquier nombre arriba para mandar una alerta de trabajo.</div>`;
+            hCont.innerHTML = `<div class="empty-state">Toca cualquier nombre arriba para mandar un mensaje, zumbido o guiño.</div>`;
             return;
         }
 
@@ -1719,7 +1714,7 @@
                         ? `<span class="mini-tag info">✓ ${vistos.length}/${otros.length} visto</span>`
                         : `<span class="mini-tag warn">⏳ Sin ver</span>`);
             } else if (h.st.noLeidos > 0) {
-                vistoTag = `<span class="mini-tag err">${h.st.noLeidos} nueva</span>`;
+                vistoTag = `<span class="mini-tag err">${h.st.noLeidos} nuevo</span>`;
             }
 
             const algunoActivo = otros.some(id => obtenerPresencia(id).online);
@@ -1728,7 +1723,7 @@
             return `<div class="cita-row ${h.st.noLeidos > 0 ? 'sev-err' : ''}" data-hilo-idx="${idx}">
                 <div class="cita-main">
                     <div class="cita-top">
-                        <span class="cita-cli">${esc(m.vehiculo || otrosNom || 'Alerta')}${m.placas ? ` · ${esc(m.placas)}` : ''}</span>
+                        <span class="cita-cli">${esc(m.vehiculo || otrosNom || 'Chat')}${m.placas ? ` · ${esc(m.placas)}` : ''}</span>
                         <span style="font-size:0.68rem; color:var(--ink-muted);">${esc(m.ultimaHora || '')}</span>
                     </div>
                     <div class="cita-sub" style="color:var(--ink); font-weight:500;">${esc(m.ultimoTexto || '')}</div>
@@ -1746,7 +1741,7 @@
                 const otros = (m.participantes || []).filter(p => p !== miId);
                 abrirChatContexto({
                     unidadKey: h.uKey,
-                    titulo: `${m.vehiculo || 'Alerta'}${m.placas ? ` · ${m.placas}` : ''}`,
+                    titulo: `${m.vehiculo || 'Chat'}${m.placas ? ` · ${m.placas}` : ''}`,
                     sub: [m.cliente, otros.map(nombreCortoPorId).join(', ')].filter(Boolean).join(' · '),
                     folio: m.folio || '',
                     cliente: m.cliente || '',
@@ -1767,7 +1762,7 @@
             [`mensajes_lepa/${id}/estado`]: 'atendido',
             [`mensajes_lepa/${id}/atendidoTs`]: now,
             [`mensajes_lepa/${id}/atendidoHora`]: hora,
-            [`mensajes_lepa/${id}/respuestaTexto`]: `Enterado (${state.perfil.nombreCorto})`
+            [`mensajes_lepa/${id}/respuestaTexto`]: `Visto (${state.perfil.nombreCorto})`
         };
         if (m?.unidadKey && m?.conversacionMsgId) {
             updates[`conversaciones_unidad/${m.unidadKey}/mensajes/${m.conversacionMsgId}/leidoPor/${state.perfil.lepaId}`] = {
@@ -1776,32 +1771,12 @@
                 ts: now
             };
         }
-        rtdb.ref().update(updates).then(() => showToast('Confirmado como Enterado')).catch(() => showToast('Error al confirmar'));
-    }
-
-    function abrirChatUnidad(c) {
-        const uKey = construirUnidadKey(c);
-        const tecId = detectarTecnicoId(c.tecnico);
-        const defaultDest = ['taller:jefe'];
-        if (tecId) defaultDest.unshift(tecId);
-        if (obtenerEstadoRef(c) === 'rechazada' || obtenerEstadoRef(c) === 'pendiente') {
-            if (!defaultDest.includes('refacciones:area')) defaultDest.push('refacciones:area');
-        }
-        abrirChatContexto({
-            unidadKey: uKey,
-            titulo: `${modeloCorto(c.Vehiculo)} · ${c.Placas || 'S/P'}`,
-            sub: `${c.Cliente || 'Cliente'}${c.Folio ? ` · Folio #${c.Folio}` : ''}`,
-            folio: String(c.Folio || '').trim(),
-            cliente: String(c.Cliente || 'Cliente').trim(),
-            vehiculo: modeloCorto(c.Vehiculo),
-            vehiculoCompleto: String(c.Vehiculo || '').trim(),
-            placas: String(c.Placas || 'S/P').trim(),
-            destDefault: defaultDest
-        });
+        rtdb.ref().update(updates).then(() => showToast('Marcado como visto')).catch(() => showToast('Error al confirmar'));
     }
 
     function abrirChatContexto(ctx) {
         haptic(10);
+        window.LepaMessengerFX?.requestNotifyPermission();
         state.chatContext = ctx;
         const prevPart = state.conversaciones[ctx.unidadKey]?.meta?.participantes;
         const sel = new Set(ctx.destDefault || ['taller:jefe']);
@@ -1810,12 +1785,42 @@
         }
         state.chatDestSel = sel;
 
-        setTxt('chatTitle', ctx.titulo || 'Alerta de Trabajo');
+        setTxt('chatTitle', ctx.titulo || 'Mensaje LEPA');
         setTxt('chatSub', ctx.sub || '');
 
         renderDestChipsChat();
         renderQuickChipsChat();
         renderHiloChatActivo();
+
+        const fxHost = $('chatFxToolbar');
+        if (fxHost && window.LepaMessengerFX) {
+            state.fxToolbarCtrl = window.LepaMessengerFX.mountFxToolbar(fxHost, {
+                theme: 'light',
+                onSendNudge: async () => {
+                    const ok = await enviarPayloadChat({
+                        texto: '⚡ Zumbido',
+                        tipoFx: 'zumbido',
+                        fxId: 'zumbido'
+                    });
+                    if (ok) {
+                        window.LepaMessengerFX.playNudge({
+                            deNombre: 'Tú',
+                            texto: '',
+                            vibrar: true,
+                            sonido: true,
+                            targetEl: document.querySelector('#chatSheetBackdrop .sheet-panel')
+                        });
+                    }
+                    return ok;
+                },
+                onSendWink: async ({ fxId, tipoFx, texto }) => {
+                    const ok = await enviarPayloadChat({ texto, tipoFx, fxId });
+                    if (ok && tipoFx === 'guino') {
+                        window.LepaMessengerFX.playWink(fxId, { deNombre: state.perfil?.nombreCorto || 'Tú', sonido: true });
+                    }
+                }
+            });
+        }
 
         const inp = $('chatInput');
         if (inp) inp.value = '';
@@ -1825,6 +1830,7 @@
 
     function cerrarChat() {
         detenerVoz();
+        state.fxToolbarCtrl?.closePicker?.();
         $('chatSheetBackdrop')?.classList.add('oculto');
     }
 
@@ -1852,7 +1858,7 @@
 
         const n = state.chatDestSel.size;
         setTxt('chatDestLabel', n > 0
-            ? `Alerta para (${n}): ${Array.from(state.chatDestSel).map(nombreCortoPorId).join(', ')}`
+            ? `Para (${n}): ${Array.from(state.chatDestSel).map(nombreCortoPorId).join(', ')}`
             : 'Selecciona al menos 1 destinatario');
     }
 
@@ -1882,7 +1888,7 @@
             : [];
 
         if (!msgs.length) {
-            cont.innerHTML = `<div class="empty-state" style="border:none; background:transparent;">Envía una alerta de trabajo: verás en vivo si el destinatario está activo y la hora exacta en que la leyó.</div>`;
+            cont.innerHTML = `<div class="empty-state" style="border:none; background:transparent;">Envía un mensaje, un zumbido ⚡ o un guiño 🎬 al equipo.</div>`;
             return;
         }
 
@@ -1902,13 +1908,18 @@
                 return `<span class="rcpt-pill ${v ? 'visto' : ''}">${esc(nombreCortoPorId(pid))}: ${estTxt}</span>`;
             }).join('')}</div>` : '';
 
+            const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
+            const cuerpoHtml = fxHtml
+                ? `<div class="chat-b-txt">${fxHtml}</div>`
+                : `<div class="chat-b-txt">${esc(m.texto || '')}</div>`;
+
             return `<div class="chat-bubble-row ${propio ? 'propio' : 'externo'}">
                 <div class="chat-bubble">
                     <div class="chat-b-head">
                         <strong>${esc(m.deNombre || nombreCompletoPorId(m.de))}</strong>
                         <span>${esc(m.hora || '')}</span>
                     </div>
-                    <div class="chat-b-txt">${esc(m.texto || '')}</div>
+                    ${cuerpoHtml}
                     ${rcpts}
                 </div>
             </div>`;
@@ -1947,17 +1958,15 @@
         if (Object.keys(updates).length) rtdb.ref().update(updates).catch(() => {});
     }
 
-    async function enviarMensajeChat(e) {
-        if (e) e.preventDefault();
-        if (!rtdb || !state.perfil || !state.chatContext) return;
-        detenerVoz();
-
-        const inp = $('chatInput');
-        const texto = (inp?.value || '').trim();
+    async function enviarPayloadChat({ texto, tipoFx = '', fxId = '' }) {
+        if (!rtdb || !state.perfil || !state.chatContext) return false;
         const destinatarios = Array.from(state.chatDestSel);
-
-        if (!destinatarios.length) return showToast('Selecciona al menos un destinatario');
-        if (!texto) { showToast('Escribe o dicta la alerta'); inp?.focus(); return; }
+        if (!destinatarios.length) {
+            showToast('Selecciona al menos un destinatario');
+            return false;
+        }
+        const textoLimpio = String(texto || '').trim();
+        if (!textoLimpio) return false;
 
         const btn = $('btnChatSend');
         if (btn) btn.disabled = true;
@@ -1978,37 +1987,40 @@
                 unidadKey: uKey,
                 folio: ctx.folio || '',
                 cliente: ctx.cliente || '',
-                vehiculo: ctx.vehiculo || ctx.titulo || 'Alerta',
+                vehiculo: ctx.vehiculo || ctx.titulo || 'Chat',
                 vehiculoCompleto: ctx.vehiculoCompleto || ctx.vehiculo || '',
                 placas: ctx.placas || '',
                 asesorId: miId,
                 asesorNombre: state.perfil.nombreCorto,
                 participantes: participantesTodos,
-                ultimoTexto: texto,
+                ultimoTexto: textoLimpio,
                 ultimoDe: miId,
                 ultimoDeNombre: state.perfil.nombreLepa,
                 ultimoTs: ahora,
                 ultimaHora: hora
             };
 
-            updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = {
+            const msgObj = {
                 id: msgId,
                 de: miId,
                 deNombre: state.perfil.nombreLepa,
                 rol: 'asesor',
-                texto,
+                texto: textoLimpio,
                 ts: ahora,
                 hora,
-                esAlerta: true,
+                esAlerta: tipoFx === 'zumbido',
                 destinatarios,
                 leidoPor: {
                     [miId]: { nombre: state.perfil.nombreLepa, hora, ts: ahora }
                 }
             };
+            if (tipoFx) msgObj.tipoFx = tipoFx;
+            if (fxId) msgObj.fxId = fxId;
+            updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = msgObj;
 
             destinatarios.forEach(destId => {
                 const lepaKey = rtdb.ref('mensajes_lepa').push().key;
-                updates[`mensajes_lepa/${lepaKey}`] = {
+                const lepaPayload = {
                     id: lepaKey,
                     de: miId,
                     deNombre: state.perfil.nombreLepa,
@@ -2018,13 +2030,13 @@
                     vehiculo: ctx.vehiculoCompleto || ctx.vehiculo || '',
                     placas: ctx.placas || '',
                     cliente: ctx.cliente || '',
-                    texto,
+                    texto: textoLimpio,
                     esRespuestaDe: '',
                     unidadKey: uKey,
                     conversacionMsgId: msgId,
                     esGrupoUnidad: true,
-                    alertaUrgente: true,
-                    tipoAlerta: 'aviso_unidad_simultaneo',
+                    alertaUrgente: tipoFx === 'zumbido',
+                    tipoAlerta: tipoFx === 'zumbido' ? 'zumbido_messenger' : 'mensaje_lepa',
                     participantes: participantesTodos,
                     participantesNombres,
                     estado: 'pendiente',
@@ -2033,18 +2045,33 @@
                     atendidoTs: null,
                     respuestaTexto: ''
                 };
+                if (tipoFx) lepaPayload.tipoFx = tipoFx;
+                if (fxId) lepaPayload.fxId = fxId;
+                updates[`mensajes_lepa/${lepaKey}`] = lepaPayload;
             });
 
             await rtdb.ref().update(updates);
-            if (inp) inp.value = '';
             haptic([10, 25, 10]);
-            showToast(`Alerta enviada a: ${participantesNombres}`);
+            const prefijo = tipoFx === 'zumbido' ? '⚡ Zumbido enviado' : (tipoFx === 'guino' ? '🎬 Guiño enviado' : (tipoFx === 'sticker' ? '✨ Sticker enviado' : 'Mensaje enviado'));
+            showToast(`${prefijo} a: ${participantesNombres}`);
+            return true;
         } catch (err) {
-            console.error('Error enviando alerta:', err);
-            showToast('Error al enviar alerta');
+            console.error('Error enviando mensaje:', err);
+            showToast('Error al enviar mensaje');
+            return false;
         } finally {
             if (btn) btn.disabled = false;
         }
+    }
+
+    async function enviarMensajeChat(e) {
+        if (e) e.preventDefault();
+        detenerVoz();
+        const inp = $('chatInput');
+        const texto = (inp?.value || '').trim();
+        if (!texto) { showToast('Escribe o dicta tu mensaje'); inp?.focus(); return; }
+        const ok = await enviarPayloadChat({ texto });
+        if (ok && inp) inp.value = '';
     }
 
     function detenerVoz() {
@@ -2193,11 +2220,11 @@
             renderCitas();
         });
 
-        // Órdenes: 4 botones rectos (Activas, Sin nota, Garantías, Todas) + buscador
+        // Órdenes: 4 botones rectos (Todas, Sin nota, Normales, Aseg / Sem) + buscador
         document.querySelectorAll('#ordenesFilterStrip .ord-seg-btn').forEach(b => {
             b.addEventListener('click', () => {
                 haptic(8);
-                state.ordenesFiltro = b.dataset.ordf || 'mias';
+                state.ordenesFiltro = b.dataset.ordf || 'todas';
                 document.querySelectorAll('#ordenesFilterStrip .ord-seg-btn').forEach(x => x.classList.toggle('activa', x === b));
                 renderOrdenes();
             });
@@ -2215,12 +2242,19 @@
 
         // LEPA flotante y Sheets
         $('btnLepaFab')?.addEventListener('click', abrirPanelLepa);
-        $('lepaSpeech')?.addEventListener('click', abrirPanelLepa);
         $('btnCloseLepaSheet')?.addEventListener('click', () => $('lepaSheetBackdrop')?.classList.add('oculto'));
         $('lepaSheetBackdrop')?.addEventListener('click', (e) => { if (e.target === $('lepaSheetBackdrop')) $('lepaSheetBackdrop').classList.add('oculto'); });
 
         const cerrarDetalle = () => {
             detenerVozOrden();
+            if (state.ordenDetalleId) {
+                const ta = $('ordObsTextarea');
+                const val = (ta?.value || '').trim();
+                if (ta && val !== state.ordenObsInicial) {
+                    const ordObj = obtenerOrdenPorId(state.ordenDetalleId);
+                    if (ordObj) guardarComentarioOrden(ordObj, val, { silencioso: true });
+                }
+            }
             state.citaDetalleKey = '';
             state.ordenDetalleId = '';
             $('detailSheetBackdrop')?.classList.add('oculto');

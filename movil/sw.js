@@ -1,8 +1,9 @@
-const CACHE_NAME = 'kpi-hyundai-movil-v8';
+const CACHE_NAME = 'kpi-hyundai-movil-v9';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './style.css',
+  '../JS/lepa_messenger_fx.js',
   './app.js',
   './mod_comunicacion.js',
   './mod_operativo.js',

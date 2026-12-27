@@ -134,12 +134,28 @@ let conversacionesCache = {};
 let colaPendientes = [];
 let mensajeActivo = null;
 let sonidoTocado = new Set();
+let cargaInicialMensajesDone = false;
 let contextoEnvio = null;
 let domMontado = false;
 let reconocimientoActivo = null;
 let badgeCallback = null;
 let unsubscribeMensajes = null;
 let unsubscribeConversaciones = null;
+
+function ensureLepaFxLoaded(cb) {
+    if (window.LepaMessengerFX) { cb?.(window.LepaMessengerFX); return; }
+    const existing = document.querySelector('script[data-lepa-fx-loader="1"]');
+    if (existing) {
+        if (cb) existing.addEventListener("load", () => cb(window.LepaMessengerFX), { once: true });
+        return;
+    }
+    const sc = document.createElement("script");
+    sc.dataset.lepaFxLoader = "1";
+    sc.src = new URL("../../../JS/lepa_messenger_fx.js", import.meta.url).href;
+    sc.async = true;
+    if (cb) sc.addEventListener("load", () => cb(window.LepaMessengerFX), { once: true });
+    document.head.appendChild(sc);
+}
 
 function esc(str) {
     return String(str ?? "")
@@ -354,6 +370,7 @@ function montarDom() {
                         <button type="button" class="lp-btn-voz" id="lpBtnVozEnv">🎤 <span class="voz-lbl">Dictar por voz</span></button>
                     </div>
                     <textarea id="lpEnvTexto" class="lp-textarea" rows="3" placeholder="Escribe o dicta tu mensaje con el micrófono..."></textarea>
+                    <div id="lpEnvFxToolbar" style="margin-top:8px;"></div>
                     <div id="lpEnvEstado" class="lp-voz-est"></div>
 
                     <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
@@ -541,7 +558,7 @@ function construirEquipoUnidadArea(cita) {
     return Array.from(set);
 }
 
-async function enviarMensajeGrupoUnidadArea({ participantes, texto, cita = null, unidadKeyForzada = "", esRespuestaDe = "" }) {
+async function enviarMensajeGrupoUnidadArea({ participantes, texto, cita = null, unidadKeyForzada = "", esRespuestaDe = "", tipoFx = "", fxId = "" }) {
     const uKey = unidadKeyForzada || sanitizarUnidadKey(cita);
     const ahora = Date.now();
     const hora = horaAhora();
@@ -568,7 +585,7 @@ async function enviarMensajeGrupoUnidadArea({ participantes, texto, cita = null,
         ultimaHora: hora
     };
 
-    updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = {
+    const msgObj = {
         id: msgId,
         de: miId,
         deNombre: miNombre,
@@ -582,11 +599,14 @@ async function enviarMensajeGrupoUnidadArea({ participantes, texto, cita = null,
             [miId]: { nombre: miNombre, hora, ts: ahora }
         }
     };
+    if (tipoFx) msgObj.tipoFx = tipoFx;
+    if (fxId) msgObj.fxId = fxId;
+    updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = msgObj;
 
     const nombresDest = destinos.map(nombreCorto).join(", ");
     destinos.forEach(destId => {
         const lRef = push(ref(dbRef, "mensajes_lepa"));
-        updates[`mensajes_lepa/${lRef.key}`] = {
+        const payload = {
             id: lRef.key,
             de: miId,
             deNombre: miNombre,
@@ -602,7 +622,7 @@ async function enviarMensajeGrupoUnidadArea({ participantes, texto, cita = null,
             conversacionMsgId: msgId,
             esGrupoUnidad: true,
             alertaUrgente: true,
-            tipoAlerta: "aviso_unidad_simultaneo",
+            tipoAlerta: tipoFx === "zumbido" ? "zumbido_messenger" : "aviso_unidad_simultaneo",
             participantes: todos,
             participantesNombres: nombresDest,
             estado: "pendiente",
@@ -611,18 +631,21 @@ async function enviarMensajeGrupoUnidadArea({ participantes, texto, cita = null,
             atendidoTs: null,
             respuestaTexto: ""
         };
+        if (tipoFx) payload.tipoFx = tipoFx;
+        if (fxId) payload.fxId = fxId;
+        updates[`mensajes_lepa/${lRef.key}`] = payload;
     });
 
     await update(ref(dbRef), updates);
 }
 
-async function enviarMensaje({ para, texto, cita = null, esRespuestaDe = "" }) {
+async function enviarMensaje({ para, texto, cita = null, esRespuestaDe = "", tipoFx = "", fxId = "" }) {
     if (para === "equipo:unidad") {
         const equipo = construirEquipoUnidadArea(cita);
-        return enviarMensajeGrupoUnidadArea({ participantes: equipo, texto, cita, esRespuestaDe });
+        return enviarMensajeGrupoUnidadArea({ participantes: equipo, texto, cita, esRespuestaDe, tipoFx, fxId });
     }
     const newRef = push(ref(dbRef, "mensajes_lepa"));
-    await set(newRef, {
+    const payload = {
         id: newRef.key,
         de: miId,
         deNombre: miNombre,
@@ -639,7 +662,10 @@ async function enviarMensaje({ para, texto, cita = null, esRespuestaDe = "" }) {
         hora: horaAhora(),
         atendidoTs: null,
         respuestaTexto: ""
-    });
+    };
+    if (tipoFx) payload.tipoFx = tipoFx;
+    if (fxId) payload.fxId = fxId;
+    await set(newRef, payload);
 }
 
 function renderHiloArea(msg, eqId, hiloId) {
@@ -674,9 +700,10 @@ function renderHiloArea(msg, eqId, hiloId) {
         hiloEl.classList.remove("oculto");
         hiloEl.innerHTML = msgs.map(m => {
             const propio = m.de === miId;
+            const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
             return `<div class="lp-hilo-row ${propio ? "propio" : ""}">
                 <div class="lp-hilo-head"><strong>${esc(m.deNombre || nombreCorto(m.de))}</strong><span>${esc(m.hora || "")}</span></div>
-                <div>${esc(m.texto || "")}</div>
+                <div>${fxHtml || esc(m.texto || "")}</div>
             </div>`;
         }).join("");
         hiloEl.scrollTop = hiloEl.scrollHeight;
@@ -702,8 +729,8 @@ function mostrarSiguientePendiente(forzarMostrar = false) {
     const esNuevo = !sonidoTocado.has(msg.id);
     mensajeActivo = msg;
     const esGrupo = Boolean(msg.esGrupoUnidad || msg.unidadKey);
+    const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(msg);
 
-    // Aviso de Taller o Aviso Simultáneo de Unidad hacia Asesor (modoFlotante=false) -> ventana destacada; demás áreas -> flotante
     const usarBloqueante = !modoFlotante && (String(msg.de || "").startsWith("taller:") || (esGrupo && msg.alertaUrgente !== false));
 
     const infoVeh = [
@@ -736,7 +763,9 @@ function mostrarSiguientePendiente(forzarMostrar = false) {
 
         renderHiloArea(msg, "lpBloqEquipo", "lpBloqHilo");
 
-        document.getElementById("lpBloqTexto").textContent = msg.texto || "";
+        const blqTxt = document.getElementById("lpBloqTexto");
+        if (fxHtml) blqTxt.innerHTML = fxHtml;
+        else blqTxt.textContent = msg.texto || "";
         document.getElementById("lpBloqResp").value = "";
         document.getElementById("lpBloqEst").textContent = "";
         const btnR = document.getElementById("lpBtnResponder");
@@ -774,7 +803,8 @@ function mostrarSiguientePendiente(forzarMostrar = false) {
         const txtBox = document.getElementById("lpFloatTexto");
         txtBox.style.background = esRechazoPre ? "#fff2f1" : (esConfirmPre ? "#e4f2e8" : (esGrupo ? "#eef4fc" : "#fff9eb"));
         txtBox.style.borderColor = esRechazoPre ? "#f3c4be" : (esConfirmPre ? "#b7dfc4" : (esGrupo ? "#bfd4f2" : "#e6c675"));
-        txtBox.textContent = msg.texto || "";
+        if (fxHtml) txtBox.innerHTML = fxHtml;
+        else txtBox.textContent = msg.texto || "";
         document.getElementById("lpFloatResp").value = "";
         document.getElementById("lpFloatEst").textContent = "";
         const btnRF = document.getElementById("lpBtnFloatResponder");
@@ -784,7 +814,13 @@ function mostrarSiguientePendiente(forzarMostrar = false) {
 
     if (esNuevo) {
         sonidoTocado.add(msg.id);
-        reproducirChime();
+        const fxKey = msg.conversacionMsgId || msg.id;
+        if (msg.tipoFx && cargaInicialMensajesDone && !sonidoTocado.has(`fx:${fxKey}`)) {
+            sonidoTocado.add(`fx:${fxKey}`);
+            ensureLepaFxLoaded((fx) => fx?.triggerIncomingFx(msg));
+        } else {
+            reproducirChime();
+        }
     }
 }
 
@@ -881,6 +917,7 @@ function renderBandeja() {
             ? `✓ Atendido ${m.atendidoHora || ""}${m.respuestaTexto ? ` · "${m.respuestaTexto}"` : ""}`
             : "⏳ Pendiente de atender";
         const tagGrupo = m.esGrupoUnidad ? ` <span style="background:#e8f0fe; color:#002c5f; padding:1px 6px; border-radius:999px; font-size:0.66rem; font-weight:800;">📡 Equipo</span>` : "";
+        const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
         return `
             <div class="lp-bandeja-it ${propio ? "propio" : "recibido"}">
                 <div style="display:flex; justify-content:space-between; font-size:0.78rem;">
@@ -888,7 +925,7 @@ function renderBandeja() {
                     <span style="color:#6e655c;">${esc(m.hora || "")}</span>
                 </div>
                 ${(m.vehiculo || m.placas || m.cliente) ? `<div style="font-size:0.74rem; color:#6e655c;">${esc([m.cliente, m.vehiculo, m.placas].filter(Boolean).join(" · "))}</div>` : ""}
-                <div style="font-size:0.84rem; font-weight:600; margin-top:4px;">${esc(m.texto)}</div>
+                <div style="font-size:0.84rem; font-weight:600; margin-top:4px;">${fxHtml || esc(m.texto)}</div>
                 <div style="font-size:0.72rem; margin-top:4px; color:${m.estado === "atendido" ? "#365235" : "#9a6309"}; font-weight:700;">${esc(est)}</div>
             </div>
         `;
@@ -960,8 +997,31 @@ export function abrirModalMensajeAsesor(cita = null, destinoSugerido = "") {
         const partes = [cita.Cliente || cita.cliente, cita.Vehiculo || cita.auto, cita.Placas || cita.vin, cita.Folio || cita.orden].filter(Boolean);
         ctxEl.textContent = partes.join(" · ");
     } else {
-        ctxEl.textContent = "Aviso flotante con sonido · Dictado por voz disponible.";
+        ctxEl.textContent = "Mensajes, zumbidos ⚡ y guiños 🎬 · Dictado por voz disponible.";
     }
+
+    const fxHost = document.getElementById("lpEnvFxToolbar");
+    ensureLepaFxLoaded((fx) => {
+        if (!fx || !fxHost) return;
+        fx.mountFxToolbar(fxHost, {
+            theme: "light",
+            onSendNudge: async () => {
+                const para = document.getElementById("lpEnvDestino").value;
+                if (!para) return false;
+                await enviarMensaje({ para, texto: "⚡ Zumbido", cita: contextoEnvio, tipoFx: "zumbido", fxId: "zumbido" });
+                fx.playNudge({ deNombre: "Tú", vibrar: true, sonido: true, targetEl: document.querySelector("#modalLepaAsesorEnviar .lp-msg-card") });
+                document.getElementById("modalLepaAsesorEnviar").classList.remove("abierto");
+                return true;
+            },
+            onSendWink: async ({ fxId, tipoFx, texto }) => {
+                const para = document.getElementById("lpEnvDestino").value;
+                if (!para) return;
+                await enviarMensaje({ para, texto, cita: contextoEnvio, tipoFx, fxId });
+                document.getElementById("modalLepaAsesorEnviar").classList.remove("abierto");
+                if (tipoFx === "guino") fx.playWink(fxId, { deNombre: miNombre || "Tú", sonido: true });
+            }
+        });
+    });
 
     document.getElementById("lpEnvTexto").value = "";
     document.getElementById("lpEnvEstado").textContent = "";
@@ -986,6 +1046,8 @@ export function iniciarMensajeriaArea({ db, canalId, nombreVisible, rol = "citas
     miRol = rol;
     modoFlotante = Boolean(flotante);
     badgeCallback = typeof onBadgeChange === "function" ? onBadgeChange : null;
+    cargaInicialMensajesDone = false;
+    ensureLepaFxLoaded();
 
     // Si ya estaba montado con otro rol, refrescar chips
     if (domMontado) {
@@ -1052,6 +1114,7 @@ export function iniciarMensajeriaArea({ db, canalId, nombreVisible, rol = "citas
 
         if (badgeCallback) badgeCallback(colaPendientes.length);
         mostrarSiguientePendiente(false);
+        cargaInicialMensajesDone = true;
 
         if (document.getElementById("modalLepaAsesorBandeja")?.classList.contains("abierto")) {
             renderBandeja();

@@ -32,6 +32,8 @@
         participantesSel: new Set(),
         alertaPrioritaria: true,
         mensajesVistosIds: new Set(),
+        fxDisparadosIds: new Set(),
+        fxToolbarCtrl: null,
         cargaInicialLista: false,
         reconocimientoVoz: null,
         hubTab: 'activos'
@@ -221,10 +223,14 @@
                         if (!msg || prevMsgs[mId] || chatState.mensajesVistosIds.has(mId)) return;
                         chatState.mensajesVistosIds.add(mId);
                         if (msg.de && msg.de !== 'admin:main') {
+                            if (msg.tipoFx && !chatState.fxDisparadosIds.has(mId)) {
+                                chatState.fxDisparadosIds.add(mId);
+                                window.LepaMessengerFX?.triggerIncomingFx(msg);
+                            }
                             const abiertaEsta = chatState.unidadKeyActiva === uKey && !M.$('chatSheetBackdrop')?.classList.contains('oculto');
                             if (abiertaEsta) {
                                 marcarMensajesLeidosPorAdmin(uKey);
-                            } else {
+                            } else if (msg.tipoFx !== 'zumbido') {
                                 const meta = conv.meta || {};
                                 mostrarPushBanner({
                                     titulo: `${msg.deNombre || 'Equipo'} respondió`,
@@ -233,12 +239,16 @@
                                     unidadKey: uKey
                                 });
                             }
+                            window.LepaMessengerFX?.notifySystem(`LEPA · ${msg.deNombre || 'Equipo'}`, msg.texto || 'Nuevo mensaje');
                         }
                     });
                 });
             } else {
                 Object.values(next).forEach(conv => {
-                    Object.keys(conv?.mensajes || {}).forEach(mId => chatState.mensajesVistosIds.add(mId));
+                    Object.keys(conv?.mensajes || {}).forEach(mId => {
+                        chatState.mensajesVistosIds.add(mId);
+                        chatState.fxDisparadosIds.add(mId);
+                    });
                 });
                 chatState.cargaInicialLista = true;
             }
@@ -369,6 +379,31 @@
         renderChipsGerencia();
         renderMensajesChatActivo();
 
+        const fxHost = M.$('chatFxToolbarMovil');
+        if (fxHost && window.LepaMessengerFX) {
+            chatState.fxToolbarCtrl = window.LepaMessengerFX.mountFxToolbar(fxHost, {
+                theme: 'dark',
+                onSendNudge: async () => {
+                    const ok = await enviarPayloadUnidad({ texto: '⚡ Zumbido', tipoFx: 'zumbido', fxId: 'zumbido' });
+                    if (ok) {
+                        window.LepaMessengerFX.playNudge({
+                            deNombre: 'Tú',
+                            vibrar: true,
+                            sonido: true,
+                            targetEl: document.querySelector('#chatSheetBackdrop .sheet-panel')
+                        });
+                    }
+                    return ok;
+                },
+                onSendWink: async ({ fxId, tipoFx, texto }) => {
+                    const ok = await enviarPayloadUnidad({ texto, tipoFx, fxId });
+                    if (ok && tipoFx === 'guino') {
+                        window.LepaMessengerFX.playWink(fxId, { deNombre: 'Erick · KPI', sonido: true });
+                    }
+                }
+            });
+        }
+
         const inp = M.$('chatMsgInput');
         if (inp) inp.value = '';
         const chkAl = M.$('chatAlertaToggle');
@@ -382,6 +417,7 @@
 
     function cerrarChatUnidad() {
         detenerVozChat();
+        chatState.fxToolbarCtrl?.closePicker?.();
         getM()?.$('chatSheetBackdrop')?.classList.add('oculto');
     }
 
@@ -467,7 +503,7 @@
                         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>
                     </div>
                     <strong>Aviso simultáneo por unidad</strong>
-                    <p>Escribe o dicta un mensaje: le llegará <b>al mismo tiempo</b> al Jefe de Taller, al Técnico (como alerta en pantalla) y al Asesor. Sus respuestas aparecerán aquí en vivo.</p>
+                    <p>Escribe, dicta o manda un zumbido/guiño: le llegará <b>al mismo tiempo</b> al Jefe de Taller, al Técnico y al Asesor.</p>
                 </div>`;
             return;
         }
@@ -486,6 +522,11 @@
                 return `<span class="rcpt-pill ${visto ? 'visto' : ''}">${visto ? 'Visto' : 'Pend.'} · ${M.esc(nombreCortoParticipante(pid))}${visto?.hora ? ` ${M.esc(visto.hora)}` : ''}</span>`;
             }).join('')}</div>` : '';
 
+            const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
+            const cuerpoHtml = fxHtml
+                ? `<div class="chat-bubble-txt">${fxHtml}</div>`
+                : `<div class="chat-bubble-txt">${M.esc(m.texto || '')}</div>`;
+
             return `
                 <div class="chat-bubble-row ${propio ? 'propio' : 'externo'}">
                     <div class="chat-bubble rol-${M.esc(rolCls)}">
@@ -493,7 +534,7 @@
                             <strong>${M.esc(m.deNombre || nombreParticipante(m.de))}</strong>
                             <span>${m.esAlerta ? 'Alerta · ' : ''}${M.esc(m.hora || '')}</span>
                         </div>
-                        <div class="chat-bubble-txt">${M.esc(m.texto || '')}</div>
+                        ${cuerpoHtml}
                         ${receiptsHtml}
                     </div>
                 </div>`;
@@ -502,26 +543,17 @@
         requestAnimationFrame(() => { cont.scrollTop = cont.scrollHeight; });
     }
 
-    async function enviarAvisoSimultaneoUnidad(e) {
-        if (e) e.preventDefault();
+    async function enviarPayloadUnidad({ texto, tipoFx = '', fxId = '' }) {
         const M = getM();
-        if (!M?.fb?.dbPython || !chatState.unidadActiva) return;
-
-        detenerVozChat();
-        const inp = M.$('chatMsgInput');
-        const texto = (inp?.value || '').trim();
+        if (!M?.fb?.dbPython || !chatState.unidadActiva) return false;
         const destinatarios = Array.from(chatState.participantesSel);
-
         if (!destinatarios.length) {
             M.showToast('Selecciona al menos un destinatario');
             haptic([25, 30, 25]);
-            return;
+            return false;
         }
-        if (!texto) {
-            M.showToast('Escribe o dicta un mensaje');
-            inp?.focus();
-            return;
-        }
+        const textoLimpio = String(texto || '').trim();
+        if (!textoLimpio) return false;
 
         const btn = M.$('btnEnviarChatUnidad');
         if (btn) { btn.disabled = true; btn.classList.add('loading'); }
@@ -530,7 +562,7 @@
         const uKey = chatState.unidadKeyActiva;
         const ahora = Date.now();
         const hora = M.horaAhora();
-        const esAlerta = Boolean(M.$('chatAlertaToggle')?.checked ?? true);
+        const esAlerta = Boolean(M.$('chatAlertaToggle')?.checked ?? true) || tipoFx === 'zumbido';
         const participantesTodos = Array.from(new Set(['admin:main', ...destinatarios]));
         const participantesNombres = destinatarios.map(nombreCortoParticipante).join(', ');
 
@@ -552,19 +584,19 @@
                 tecnicoNombre: u.tecnicoNombre,
                 servicio: u.servicio,
                 participantes: participantesTodos,
-                ultimoTexto: texto,
+                ultimoTexto: textoLimpio,
                 ultimoDe: 'admin:main',
                 ultimoDeNombre: 'Erick · KPI',
                 ultimoTs: ahora,
                 ultimaHora: hora
             };
 
-            updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = {
+            const msgObj = {
                 id: msgId,
                 de: 'admin:main',
                 deNombre: 'Erick · KPI',
                 rol: 'admin',
-                texto,
+                texto: textoLimpio,
                 ts: ahora,
                 hora,
                 esAlerta,
@@ -573,11 +605,13 @@
                     'admin:main': { nombre: 'Erick · KPI', hora, ts: ahora }
                 }
             };
+            if (tipoFx) msgObj.tipoFx = tipoFx;
+            if (fxId) msgObj.fxId = fxId;
+            updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = msgObj;
 
-            // Fan-out simultáneo hacia mensajes_lepa para que Jefe de Taller, Técnico (alerta bloqueante!) y Asesor lo vean al instante
             destinatarios.forEach(destId => {
                 const lepaRef = M.fb.dbPython.ref('mensajes_lepa').push();
-                updates[`mensajes_lepa/${lepaRef.key}`] = {
+                const lepaPayload = {
                     id: lepaRef.key,
                     de: 'admin:main',
                     deNombre: 'Erick · Gerencia KPI',
@@ -587,13 +621,13 @@
                     vehiculo: u.vehiculoCompleto || u.vehiculo,
                     placas: u.placas,
                     cliente: u.cliente,
-                    texto,
+                    texto: textoLimpio,
                     esRespuestaDe: '',
                     unidadKey: uKey,
                     conversacionMsgId: msgId,
                     esGrupoUnidad: true,
                     alertaUrgente: esAlerta,
-                    tipoAlerta: 'aviso_unidad_simultaneo',
+                    tipoAlerta: tipoFx === 'zumbido' ? 'zumbido_messenger' : 'aviso_unidad_simultaneo',
                     participantes: participantesTodos,
                     participantesNombres,
                     estado: 'pendiente',
@@ -602,18 +636,38 @@
                     atendidoTs: null,
                     respuestaTexto: ''
                 };
+                if (tipoFx) lepaPayload.tipoFx = tipoFx;
+                if (fxId) lepaPayload.fxId = fxId;
+                updates[`mensajes_lepa/${lepaRef.key}`] = lepaPayload;
             });
 
             await M.fb.dbPython.ref().update(updates);
-            if (inp) inp.value = '';
             haptic([12, 30, 15]);
-            M.showToast(`Aviso enviado a ${destinatarios.length}: ${participantesNombres}`);
+            const pref = tipoFx === 'zumbido' ? '⚡ Zumbido enviado' : (tipoFx === 'guino' ? '🎬 Guiño enviado' : (tipoFx === 'sticker' ? '✨ Sticker enviado' : `Aviso enviado a ${destinatarios.length}`));
+            M.showToast(`${pref}: ${participantesNombres}`);
+            return true;
         } catch (err) {
             console.error('Error enviando aviso simultáneo:', err);
             M.showToast('Error al enviar aviso. Revisa tu conexión.');
+            return false;
         } finally {
             if (btn) { btn.disabled = false; btn.classList.remove('loading'); }
         }
+    }
+
+    async function enviarAvisoSimultaneoUnidad(e) {
+        if (e) e.preventDefault();
+        const M = getM();
+        detenerVozChat();
+        const inp = M?.$('chatMsgInput');
+        const texto = (inp?.value || '').trim();
+        if (!texto) {
+            M?.showToast('Escribe o dicta un mensaje');
+            inp?.focus();
+            return;
+        }
+        const ok = await enviarPayloadUnidad({ texto });
+        if (ok && inp) inp.value = '';
     }
     // #endregion
 

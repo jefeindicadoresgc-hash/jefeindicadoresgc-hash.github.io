@@ -723,52 +723,82 @@ input, textarea, select, .detail-block p, .chat-b-txt {
 }
 .km-pill.activa { background: var(--hyundai); border-color: var(--hyundai); color: #FFFFFF; }
 
-.pkg-oro-card {
-    background: linear-gradient(145deg, #002C5F, #0F3D75);
-    color: #FFFFFF;
-    border-radius: 20px;
-    padding: 16px 18px;
-    margin-bottom: 10px;
-    box-shadow: 0 8px 22px rgba(0, 44, 95, 0.22);
+.pkg-grid-2x2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
 }
-.pkg-oro-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pkg-card-2x2 {
+    min-height: 98px;
+    background: var(--surface);
+    border: 1px solid rgba(0, 0, 0, 0.07);
+    border-radius: 18px;
+    padding: 14px 13px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    box-shadow: var(--shadow-card);
+}
+.pkg-card-2x2.pkg-card-oro {
+    background: linear-gradient(145deg, #002C5F, #0F3D75);
+    border-color: #002C5F;
+    color: #FFFFFF;
+    box-shadow: 0 8px 20px rgba(0, 44, 95, 0.22);
+}
+.pkg-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+.pkg-card-name {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+    line-height: 1.2;
+}
+.pkg-card-oro .pkg-card-name {
+    color: rgba(255, 255, 255, 0.92);
+}
 .pkg-oro-badge {
-    font-size: 0.68rem;
+    font-size: 0.58rem;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    padding: 3px 9px;
+    letter-spacing: 0.05em;
+    padding: 2px 7px;
     border-radius: 999px;
     background: rgba(251, 191, 36, 0.26);
     color: #FDE68A;
+    flex-shrink: 0;
 }
-.pkg-oro-price { font-size: 1.85rem; font-weight: 800; letter-spacing: -0.02em; margin: 5px 0 3px; font-variant-numeric: tabular-nums; }
-.pkg-oro-desc { font-size: 0.78rem; opacity: 0.86; }
+.pkg-card-price {
+    font-size: 1.48rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+}
+.pkg-card-oro .pkg-card-price {
+    color: #FFFFFF;
+}
+.pkg-card-price.consultar {
+    font-size: 1.06rem;
+    opacity: 0.78;
+}
 
-.pkg-grid-3 {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    margin-bottom: 14px;
+.serv-tabs {
+    margin-bottom: 12px;
 }
-.pkg-card-sm {
-    background: var(--surface);
-    border: 1px solid rgba(0, 0, 0, 0.06);
-    border-radius: 16px;
-    padding: 12px 9px;
-    text-align: center;
-    box-shadow: var(--shadow-card);
-}
-.pkg-card-sm span { display: block; font-size: 0.72rem; font-weight: 700; color: var(--ink-muted); }
-.pkg-card-sm strong { display: block; font-size: 1.1rem; font-weight: 800; color: var(--ink); margin-top: 4px; font-variant-numeric: tabular-nums; }
-
 .incluye-list {
     list-style: none;
-    margin: 0 0 14px;
+    margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
 }
 .incluye-list li {
     display: flex;
@@ -777,9 +807,10 @@ input, textarea, select, .detail-block p, .chat-b-txt {
     padding: 10px 12px;
     background: var(--surface-2);
     border-radius: 12px;
-    font-size: 0.86rem;
+    font-size: 0.85rem;
     font-weight: 600;
     color: var(--ink);
+    line-height: 1.32;
 }
 .incluye-check {
     width: 22px;
@@ -794,25 +825,43 @@ input, textarea, select, .detail-block p, .chat-b-txt {
     justify-content: center;
     flex-shrink: 0;
 }
+.incluye-check.insp {
+    background: var(--info-bg);
+    color: var(--info);
+}
 
-.btn-wa {
+.btn-pedido-toggle {
     width: 100%;
-    height: 48px;
-    border: none;
+    height: 46px;
     border-radius: 14px;
-    background: var(--wa);
-    color: #FFFFFF;
+    border: 1.5px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink);
     font-family: inherit;
-    font-size: 0.9rem;
-    font-weight: 700;
+    font-size: 0.88rem;
+    font-weight: 800;
+    cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    cursor: pointer;
-    box-shadow: 0 6px 16px rgba(27, 135, 63, 0.24);
+    transition: all 0.15s var(--spring);
 }
-.btn-wa:active { transform: scale(0.98); }
+.btn-pedido-toggle:active { transform: scale(0.97); }
+.btn-pedido-toggle.activo {
+    background: var(--warn-bg);
+    border-color: var(--warn);
+    color: var(--warn);
+}
+.ord-estatus-readonly {
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--ink-soft);
+}
 
 /* ==================== 7. LEPA FLOTANTE ANIMADO + ALERTAS DE TRABAJO ==================== */
 .lepa-fab-wrap {
