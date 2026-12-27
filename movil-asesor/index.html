@@ -251,7 +251,57 @@
                 </div>
             </section>
 
-            <!-- ==================== VISTA 3: PRECIOS Y QUÉ INCLUYE CADA SERVICIO ==================== -->
+            <!-- ==================== VISTA 3: ÓRDENES Y COMENTARIOS DEL ASESOR ==================== -->
+            <section id="view-ordenes" class="a-view">
+                <div class="ord-summary-card">
+                    <div class="ord-summary-top">
+                        <div>
+                            <div class="ord-summary-title">Mis Órdenes Abiertas</div>
+                            <div class="ord-summary-sub" id="ordSyncFecha">Sincronizando órdenes…</div>
+                        </div>
+                        <span class="status-pill info" id="ordTotalPill">0 órd.</span>
+                    </div>
+                    <div class="ord-kpi-row">
+                        <div class="ord-kpi-mini">
+                            <strong id="ordStatActivas">0</strong>
+                            <span>Activas</span>
+                        </div>
+                        <div class="ord-kpi-mini warn">
+                            <strong id="ordStatSinCom">0</strong>
+                            <span>Sin comentar</span>
+                        </div>
+                        <div class="ord-kpi-mini err">
+                            <strong id="ordStatCriticas">0</strong>
+                            <span>≥ 30 días</span>
+                        </div>
+                        <div class="ord-kpi-mini bo">
+                            <strong id="ordStatBo">0</strong>
+                            <span>BO</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="ord-filter-strip" id="ordenesFilterStrip" role="tablist" aria-label="Filtrar órdenes">
+                    <button type="button" class="ord-pill activa" data-ordf="mias">Mis Órdenes <span id="cntOrdMias">0</span></button>
+                    <button type="button" class="ord-pill" data-ordf="sin_com">Sin comentar <span id="cntOrdSinCom">0</span></button>
+                    <button type="button" class="ord-pill" data-ordf="garantias">Garantías (G) <span id="cntOrdGar">0</span></button>
+                    <button type="button" class="ord-pill" data-ordf="todas">Todas <span id="cntOrdTodas">0</span></button>
+                </div>
+
+                <div class="search-wrap">
+                    <svg class="search-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="search" id="ordenesBuscar" class="search-input" placeholder="Buscar orden, cliente, VIN o comentario…">
+                    <button type="button" id="btnOrdenesBuscarClear" class="search-clear oculto" aria-label="Limpiar">✕</button>
+                </div>
+
+                <div class="citas-hint">Toca una orden para ver detalle y guardar tu comentario (sincronizado en vivo)</div>
+
+                <div class="cita-list" id="ordenesLista">
+                    <div class="empty-state">Cargando tus órdenes…</div>
+                </div>
+            </section>
+
+            <!-- ==================== VISTA 4: PRECIOS Y QUÉ INCLUYE CADA SERVICIO ==================== -->
             <section id="view-precios" class="a-view">
                 <div class="card" style="padding:14px;">
                     <div class="card-head" style="margin-bottom:10px;">
@@ -311,7 +361,7 @@
             </button>
         </div>
 
-        <!-- BARRA DE NAVEGACIÓN INFERIOR (3 PESTAÑAS) -->
+        <!-- BARRA DE NAVEGACIÓN INFERIOR (4 PESTAÑAS) -->
         <nav class="a-nav" aria-label="Navegación principal">
             <button type="button" class="nav-item activa" data-nav="avance">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
@@ -320,6 +370,11 @@
             <button type="button" class="nav-item" data-nav="citas">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                 <span>Citas</span>
+            </button>
+            <button type="button" class="nav-item nav-item-rel" data-nav="ordenes">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span>Órdenes</span>
+                <span class="nav-badge oculto" id="navOrdenesBadge">0</span>
             </button>
             <button type="button" class="nav-item" data-nav="precios">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>

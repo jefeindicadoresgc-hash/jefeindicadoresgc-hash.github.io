@@ -12,6 +12,35 @@
         appId: "1:900913447132:web:fd3b5cc73af4263d69b419"
     };
 
+    const CONFIG_ORDENES = {
+        apiKey: "AIzaSyCNnyVRFkdclX8SFTbilAmC05cXy63Me64",
+        authDomain: "tablero-servicio-hyundai.firebaseapp.com",
+        databaseURL: "https://tablero-servicio-hyundai-default-rtdb.firebaseio.com",
+        projectId: "tablero-servicio-hyundai",
+        storageBucket: "tablero-servicio-hyundai.firebasestorage.app",
+        messagingSenderId: "455631253850",
+        appId: "1:455631253850:web:f9385b23ebb6c333a14363"
+    };
+
+    const CACHE_ORDENES_KEY = 'asesor_ordenes_excel_v1';
+    const SECCIONES_ASESOR = new Set(['N', 'S', 'V', 'A']);
+    const TITULOS_SECCION = {
+        N: 'Normal',
+        G: 'Garantía',
+        A: 'Siniestro',
+        S: 'Servicio',
+        V: 'Ventas',
+        I: 'Interna'
+    };
+    const CHIPS_COMENTARIO_ORDEN = [
+        'En proceso en taller',
+        'Esperando autorización del cliente',
+        'En espera de refacción',
+        'Listo para entrega / facturar',
+        'Cliente enterado del avance',
+        'Pendiente de diagnóstico'
+    ];
+
     const PERFILES = {
         jared: {
             key: 'jared',
@@ -78,9 +107,14 @@
         perfil: null,
         perfilPinSel: 'jared',
         pinIngresado: '',
-        vista: 'avance',          // 'avance' | 'citas' | 'precios'
+        vista: 'avance',          // 'avance' | 'citas' | 'ordenes' | 'precios'
         citasPeriodo: 'hoy',      // 'hoy' | 'proximo'
         citaDetalleKey: '',
+        ordenesRaw: [],
+        ordenesFechaSubida: '',
+        ordenesNotas: {},
+        ordenesFiltro: 'mias',    // 'mias' | 'sin_com' | 'garantias' | 'todas'
+        ordenDetalleId: '',
         asesoresLive: null,
         citasRaw: {},
         mensajesLepa: [],
@@ -89,6 +123,7 @@
         chatContext: null,
         chatDestSel: new Set(),
         vozRec: null,
+        vozOrdenRec: null,
         cargaInicialChatLista: false,
         vistosIds: new Set(),
         fbIniciado: false,
@@ -101,6 +136,7 @@
 
     let rtdb = null;
     let fsDb = null;
+    let rtdbOrdenes = null;
 
     const $ = (id) => document.getElementById(id);
     const setTxt = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
@@ -585,6 +621,60 @@
                 renderPanelLepa();
             }
         }, (err) => console.error('Error conversaciones_unidad:', err));
+
+        // 6. Control de Órdenes en vivo (tablero-servicio-hyundai: mismo RTDB que escritorio)
+        try {
+            const appOrd = firebase.apps.find(a => a.name === 'AppOrdenesMovil')
+                || firebase.initializeApp(CONFIG_ORDENES, 'AppOrdenesMovil');
+            rtdbOrdenes = appOrd.database();
+
+            // Pintado instantáneo desde caché local si existe
+            try {
+                const rawCache = localStorage.getItem(CACHE_ORDENES_KEY);
+                if (rawCache) {
+                    const parsed = JSON.parse(rawCache);
+                    if (Array.isArray(parsed?.datos)) {
+                        state.ordenesRaw = parsed.datos;
+                        state.ordenesFechaSubida = parsed.fecha || '';
+                        renderOrdenes();
+                    }
+                }
+            } catch (_) { /* sin caché */ }
+
+            rtdbOrdenes.ref('excel_compartido').on('value', (snap) => {
+                const val = snap.val();
+                if (val && val.datos_json) {
+                    try {
+                        const arr = JSON.parse(val.datos_json);
+                        state.ordenesRaw = Array.isArray(arr) ? arr : [];
+                        state.ordenesFechaSubida = val.fecha_subida || 'Actualizado';
+                        try {
+                            localStorage.setItem(CACHE_ORDENES_KEY, JSON.stringify({
+                                fecha: state.ordenesFechaSubida,
+                                datos: state.ordenesRaw
+                            }));
+                        } catch (_) { /* cuota llena */ }
+                    } catch (e) {
+                        console.error('Error parseando excel_compartido:', e);
+                    }
+                }
+                renderOrdenes();
+            }, (err) => console.error('Error excel_compartido:', err));
+
+            rtdbOrdenes.ref('notas').on('value', (snap) => {
+                state.ordenesNotas = snap.val() || {};
+                renderOrdenes();
+                if (state.ordenDetalleId && !$('detailSheetBackdrop')?.classList.contains('oculto')) {
+                    const ta = $('ordObsTextarea');
+                    if (!ta || document.activeElement !== ta) {
+                        const ordObj = obtenerOrdenPorId(state.ordenDetalleId);
+                        if (ordObj) abrirDetalleOrden(ordObj, true);
+                    }
+                }
+            }, (err) => console.error('Error notas ordenes:', err));
+        } catch (err) {
+            console.error('Error iniciando Firebase Órdenes:', err);
+        }
     }
     // #endregion
 
@@ -775,6 +865,8 @@
 
     function abrirDetalleCita(c, silencioso = false) {
         if (!silencioso) haptic(8);
+        detenerVozOrden();
+        state.ordenDetalleId = '';
         state.citaDetalleKey = c.key;
 
         const recibido = esRecibidoCita(c);
@@ -878,7 +970,402 @@
     }
     // #endregion
 
-    // #region 8. VISTA 3: PRECIOS Y QUÉ INCLUYE CADA SERVICIO
+    // #region 7B. VISTA 3: ÓRDENES Y COMENTARIOS DEL ASESOR
+    function fechaModOrdenStr() {
+        const d = new Date();
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const yy = String(d.getFullYear()).slice(-2);
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mi = String(d.getMinutes()).padStart(2, '0');
+        return `${dd}/${mm}/${yy} ${hh}:${mi}`;
+    }
+
+    function extraerImporteOrden(fila) {
+        if (!fila || typeof fila !== 'object') return 0;
+        for (const k of Object.keys(fila)) {
+            if (/importe|total/i.test(k)) {
+                const n = parseNum(fila[k]);
+                if (n) return n;
+            }
+        }
+        return 0;
+    }
+
+    function extraerCampoFlexible(fila, regex) {
+        if (!fila || typeof fila !== 'object') return '';
+        for (const k of Object.keys(fila)) {
+            if (regex.test(k)) {
+                const v = String(fila[k] ?? '').trim();
+                if (v) return v;
+            }
+        }
+        return '';
+    }
+
+    function construirMisOrdenes() {
+        if (!state.perfil || !Array.isArray(state.ordenesRaw)) return [];
+        const notasMap = state.ordenesNotas || {};
+        const lista = [];
+
+        state.ordenesRaw.forEach((fila) => {
+            if (!fila || typeof fila !== 'object') return;
+            const orden = String(fila['Orden'] || '').trim().toUpperCase();
+            if (orden.length <= 1) return;
+            const letra = orden.charAt(0);
+            if (!TITULOS_SECCION[letra]) return;
+            if (!esDeMiAsesor(fila['Asesor'])) return;
+
+            const n = notasMap[orden] || {};
+            const seg = String(n.comentario || '').trim();
+            const obs = String(n.observaciones || '').trim();
+            const dias = Math.round(parseNum(fila['Dias']));
+            const semaforo = seg.toUpperCase() === 'BO'
+                ? 'bo'
+                : (dias >= 30 ? 'rojo' : (dias >= 15 ? 'amarillo' : 'verde'));
+
+            const auto = String(fila['Auto'] || fila['Vehiculo'] || '').trim();
+            const modelo = String(fila['Modelo'] || '').trim();
+            const vehiculo = [auto, modelo].filter(Boolean).join(' ').trim() || 'Vehículo';
+
+            lista.push({
+                orden,
+                letra,
+                seccionNombre: TITULOS_SECCION[letra] || letra,
+                esPropiaAsesor: SECCIONES_ASESOR.has(letra),
+                nombre: String(fila['Nombre'] || 'Sin Nombre').trim(),
+                vehiculo,
+                vin: extraerCampoFlexible(fila, /^(serie|vin)$/i).toUpperCase(),
+                placas: extraerCampoFlexible(fila, /^placas?$/i).toUpperCase(),
+                ingreso: String(fila['Ingreso'] || '').trim(),
+                dias,
+                importe: extraerImporteOrden(fila),
+                semaforo,
+                seguimiento: seg,
+                observaciones: obs,
+                modificadoPor: String(n.modificado_por || '').trim(),
+                fechaMod: String(n.fecha || '').trim(),
+                estatusPieza: String(n.estatus_pieza || '').trim(),
+                fechaCita: String(n.fecha_cita || '').trim(),
+                detalleIncompleto: String(n.detalle_incompleto || '').trim()
+            });
+        });
+
+        return lista.sort((a, b) => (b.dias - a.dias) || a.orden.localeCompare(b.orden));
+    }
+
+    function obtenerOrdenPorId(ordenId) {
+        if (!ordenId) return null;
+        return construirMisOrdenes().find(o => o.orden === ordenId) || null;
+    }
+
+    function renderOrdenes() {
+        if (!state.perfil) return;
+        const todas = construirMisOrdenes();
+        const mias = todas.filter(o => o.esPropiaAsesor);
+        const sinComMias = mias.filter(o => !o.observaciones);
+        const sinComUrgentes = sinComMias.filter(o => o.dias >= 3);
+        const garantias = todas.filter(o => o.letra === 'G');
+
+        // Badge en la barra inferior si hay órdenes >= 3 días sin comentario
+        const badge = $('navOrdenesBadge');
+        if (badge) {
+            badge.textContent = sinComUrgentes.length > 99 ? '99+' : String(sinComUrgentes.length);
+            badge.classList.toggle('oculto', sinComUrgentes.length === 0);
+        }
+
+        // Resumen superior
+        setTxt('ordSyncFecha', state.ordenesFechaSubida ? `Base: ${state.ordenesFechaSubida}` : 'Sincronizado en vivo');
+        setTxt('ordTotalPill', `${mias.length} órd.`);
+        setTxt('ordStatActivas', String(mias.length));
+        setTxt('ordStatSinCom', String(sinComMias.length));
+        setTxt('ordStatCriticas', String(mias.filter(o => o.semaforo === 'rojo').length));
+        setTxt('ordStatBo', String(mias.filter(o => o.semaforo === 'bo').length));
+
+        // Contadores en filtros
+        setTxt('cntOrdMias', String(mias.length));
+        setTxt('cntOrdSinCom', String(sinComMias.length));
+        setTxt('cntOrdGar', String(garantias.length));
+        setTxt('cntOrdTodas', String(todas.length));
+
+        let lista = mias;
+        if (state.ordenesFiltro === 'sin_com') lista = sinComMias;
+        else if (state.ordenesFiltro === 'garantias') lista = garantias;
+        else if (state.ordenesFiltro === 'todas') lista = todas;
+
+        const q = ($('ordenesBuscar')?.value || '').trim().toLowerCase();
+        if (q) {
+            lista = lista.filter(o =>
+                `${o.orden} ${o.nombre} ${o.vehiculo} ${o.vin} ${o.placas} ${o.observaciones} ${o.seguimiento} ${o.estatusPieza}`
+                    .toLowerCase()
+                    .includes(q)
+            );
+        }
+
+        const cont = $('ordenesLista');
+        if (!cont) return;
+
+        if (!state.ordenesRaw.length) {
+            cont.innerHTML = `<div class="empty-state">Aún no hay archivo de órdenes cargado en la nube.</div>`;
+            return;
+        }
+        if (!lista.length) {
+            const msgVacio = state.ordenesFiltro === 'sin_com'
+                ? '¡Excelente! Todas tus órdenes activas tienen comentario.'
+                : 'No hay órdenes que coincidan con este filtro.';
+            cont.innerHTML = `<div class="empty-state">${msgVacio}</div>`;
+            return;
+        }
+
+        cont.innerHTML = lista.map((o, idx) => {
+            const sevCls = o.semaforo === 'bo'
+                ? 'sev-bo'
+                : (o.semaforo === 'rojo' ? 'sev-err' : (o.semaforo === 'amarillo' ? 'sev-warn' : 'sev-ok'));
+            const diasCls = o.semaforo === 'bo'
+                ? 'bo'
+                : (o.semaforo === 'rojo' ? 'err' : (o.semaforo === 'amarillo' ? 'warn' : 'ok'));
+
+            const tagSeccion = `<span class="mini-tag info">${esc(o.orden)} · ${esc(o.seccionNombre)}</span>`;
+            const tagDias = `<span class="mini-tag ${diasCls}">${o.semaforo === 'bo' ? `BO · ${o.dias}d` : `${o.dias} días`}</span>`;
+            const tagEstatus = o.estatusPieza
+                ? `<span class="mini-tag ${o.estatusPieza === 'Pieza Llegó' ? 'ok' : (o.estatusPieza === 'En Pedido' ? 'warn' : 'info')}">${esc(o.estatusPieza)}</span>`
+                : '';
+            const tagSeg = o.seguimiento && o.seguimiento.toUpperCase() !== 'BO'
+                ? `<span class="mini-tag">${esc(o.seguimiento)}</span>`
+                : '';
+
+            const previewHtml = o.observaciones
+                ? `<div class="ord-comment-preview"><strong>Comentario:</strong> ${esc(o.observaciones)}</div>`
+                : `<div class="ord-comment-preview vacio">Sin comentario · Toca para agregar</div>`;
+
+            return `<div class="cita-row ${sevCls}" data-ord-idx="${idx}">
+                <div class="cita-main">
+                    <div class="cita-top">
+                        <span class="cita-cli">${esc(o.nombre)}</span>
+                    </div>
+                    <div class="cita-sub">${esc(modeloCorto(o.vehiculo))}${o.importe > 0 ? ` · ${fmtMoney.format(o.importe)}` : ''}${o.vin ? ` · …${esc(o.vin.slice(-6))}` : ''}</div>
+                    <div class="cita-badges">${tagSeccion}${tagDias}${tagEstatus}${tagSeg}</div>
+                    ${previewHtml}
+                </div>
+                <span class="cita-arrow">›</span>
+            </div>`;
+        }).join('');
+
+        cont.querySelectorAll('[data-ord-idx]').forEach(row => {
+            row.addEventListener('click', () => {
+                const o = lista[parseInt(row.dataset.ordIdx, 10)];
+                if (o) abrirDetalleOrden(o, false);
+            });
+        });
+    }
+
+    function detenerVozOrden() {
+        if (state.vozOrdenRec) {
+            try { state.vozOrdenRec.stop(); } catch (_) { /* noop */ }
+            state.vozOrdenRec = null;
+        }
+        $('btnOrdMic')?.classList.remove('recording');
+    }
+
+    function toggleVozOrden() {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) return showToast('Dictado no disponible en este navegador');
+        if (state.vozOrdenRec) return detenerVozOrden();
+
+        const ta = $('ordObsTextarea');
+        const rec = new SpeechRec();
+        rec.lang = 'es-MX';
+        rec.continuous = false;
+        rec.interimResults = true;
+        const base = (ta?.value || '').trim();
+        state.vozOrdenRec = rec;
+        $('btnOrdMic')?.classList.add('recording');
+        haptic(12);
+        showToast('Escuchando comentario…');
+
+        rec.onresult = (ev) => {
+            let t = '';
+            for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;
+            if (ta) ta.value = base ? `${base} ${t.trim()}` : t.trim();
+        };
+        rec.onerror = () => detenerVozOrden();
+        rec.onend = () => detenerVozOrden();
+        try { rec.start(); } catch (_) { detenerVozOrden(); }
+    }
+
+    async function guardarComentarioOrden(o, nuevoTexto) {
+        if (!rtdbOrdenes || !state.perfil || !o) return;
+        const texto = String(nuevoTexto || '').trim();
+        const btn = $('btnGuardarOrdObs');
+        if (btn) btn.disabled = true;
+
+        try {
+            const updates = {};
+            updates[`notas/${o.orden}/observaciones`] = texto;
+            updates[`notas/${o.orden}/fecha`] = fechaModOrdenStr();
+            updates[`notas/${o.orden}/modificado_por`] = state.perfil.nombreCorto;
+            await rtdbOrdenes.ref().update(updates);
+            haptic([10, 25, 10]);
+            showToast(`Comentario guardado en ${o.orden}`);
+        } catch (err) {
+            console.error('Error guardando comentario de orden:', err);
+            showToast('Error al guardar comentario');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async function actualizarEstatusPiezaOrden(o, nuevoEstatus) {
+        if (!rtdbOrdenes || !state.perfil || !o) return;
+        const ahoraStr = fechaModOrdenStr();
+        const updates = {};
+        updates[`notas/${o.orden}/estatus_pieza`] = nuevoEstatus;
+        updates[`notas/${o.orden}/fecha`] = ahoraStr;
+        updates[`notas/${o.orden}/modificado_por`] = state.perfil.nombreCorto;
+
+        if (nuevoEstatus === 'En Pedido') {
+            updates[`notas/${o.orden}/fecha_pedido`] = ahoraStr;
+            updates[`notas/${o.orden}/pedido_por`] = state.perfil.nombreCorto;
+            updates[`notas/${o.orden}/detalle_incompleto`] = null;
+            updates[`ordenes_citadas_activas/${o.orden}`] = null;
+        } else if (nuevoEstatus === '' || nuevoEstatus === 'Unidad Llegó') {
+            updates[`notas/${o.orden}/detalle_incompleto`] = null;
+            updates[`ordenes_citadas_activas/${o.orden}`] = null;
+        }
+
+        try {
+            await rtdbOrdenes.ref().update(updates);
+            haptic(10);
+            showToast(nuevoEstatus === 'En Pedido'
+                ? `${o.orden} marcada EN PEDIDO (enviada a Refacciones)`
+                : `Estatus actualizado: ${nuevoEstatus || 'Sin estatus'}`);
+        } catch (err) {
+            console.error('Error actualizando estatus de pieza:', err);
+            showToast('Error al actualizar estatus');
+        }
+    }
+
+    function abrirDetalleOrden(o, silencioso = false) {
+        if (!silencioso) haptic(8);
+        detenerVozOrden();
+        state.citaDetalleKey = '';
+        state.ordenDetalleId = o.orden;
+
+        setTxt('detailTitle', `${o.orden} · ${o.nombre}`);
+        setTxt('detailSub', `${o.seccionNombre} · ${o.dias} días${o.importe > 0 ? ` · ${fmtMoney.format(o.importe)} s/IVA` : ''}`);
+
+        const puedePedido = o.letra === 'N' || o.letra === 'A';
+        const metaMod = o.fechaMod
+            ? `Última actualización: ${esc(o.fechaMod)}${o.modificadoPor ? ` por ${esc(o.modificadoPor)}` : ''}`
+            : 'Sin modificaciones registradas aún';
+
+        const chipsHtml = CHIPS_COMENTARIO_ORDEN.map((txt, i) =>
+            `<button type="button" class="quick-chip" data-ord-chip="${i}">${esc(txt)}</button>`
+        ).join('');
+
+        const bloqueEstatus = puedePedido ? `
+            <div class="ord-editor-box">
+                <label class="field-lbl" for="selOrdEstatusPieza">Estatus de refacción (opcional)</label>
+                <div class="ord-estatus-row">
+                    <select id="selOrdEstatusPieza" class="a-select">
+                        <option value="" ${!o.estatusPieza ? 'selected' : ''}>Sin estatus</option>
+                        <option value="En Pedido" ${o.estatusPieza === 'En Pedido' ? 'selected' : ''}>En Pedido (enviar a Refacciones)</option>
+                        <option value="Unidad Llegó" ${o.estatusPieza === 'Unidad Llegó' ? 'selected' : ''}>Unidad Llegó</option>
+                        ${o.estatusPieza && !['', 'En Pedido', 'Unidad Llegó'].includes(o.estatusPieza)
+                            ? `<option value="${esc(o.estatusPieza)}" selected>${esc(o.estatusPieza)} (actual)</option>` : ''}
+                    </select>
+                </div>
+            </div>
+        ` : '';
+
+        const body = $('detailBody');
+        if (body) {
+            body.innerHTML = `
+                <div class="ord-editor-box">
+                    <div class="ord-editor-head">
+                        <label class="field-lbl" for="ordObsTextarea" style="margin:0;">Mi Comentario / Observaciones</label>
+                        <button type="button" id="btnOrdMic" class="chat-mic-btn" style="width:34px; height:34px;" title="Dictar comentario por voz" aria-label="Dictar comentario por voz">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                        </button>
+                    </div>
+                    <textarea id="ordObsTextarea" class="ord-textarea" placeholder="Escribe o dicta el avance, pendiente o seguimiento de esta orden…">${esc(o.observaciones)}</textarea>
+                    <div class="quick-chips" id="ordQuickChips">${chipsHtml}</div>
+                    <button type="button" class="btn-primary" id="btnGuardarOrdObs" style="width:100%; height:44px;">
+                        Guardar comentario
+                    </button>
+                    <div class="ord-editor-meta">${metaMod}</div>
+                </div>
+
+                ${bloqueEstatus}
+
+                <div class="detail-grid">
+                    <div class="detail-cell"><span>Vehículo</span><strong>${esc(o.vehiculo)}</strong></div>
+                    <div class="detail-cell"><span>VIN / Serie</span><strong>${esc(o.vin || '—')}</strong></div>
+                    <div class="detail-cell"><span>Seguimiento (Admin)</span><strong>${esc(o.seguimiento || 'Sin seguimiento')}</strong></div>
+                    <div class="detail-cell"><span>Estatus Pieza</span><strong>${esc(o.estatusPieza || 'Sin estatus')}${o.fechaCita ? ` · Cita ${esc(o.fechaCita)}` : ''}</strong></div>
+                    ${o.ingreso ? `<div class="detail-cell"><span>Ingreso</span><strong>${esc(o.ingreso)}</strong></div>` : ''}
+                    ${o.placas ? `<div class="detail-cell"><span>Placas</span><strong>${esc(o.placas)}</strong></div>` : ''}
+                </div>
+
+                ${o.detalleIncompleto ? `
+                <div class="detail-block">
+                    <span>Faltante reportado</span>
+                    <p>${esc(o.detalleIncompleto)}</p>
+                </div>` : ''}
+
+                <button type="button" class="btn-secondary" id="btnOrdLepaAlerta" style="width:100%; height:42px;">
+                    🔔 Enviar alerta de esta orden por LEPA
+                </button>
+            `;
+
+            const ta = $('ordObsTextarea');
+            $('btnOrdMic')?.addEventListener('click', toggleVozOrden);
+            $('ordQuickChips')?.querySelectorAll('[data-ord-chip]').forEach(btnChip => {
+                btnChip.addEventListener('click', () => {
+                    haptic(6);
+                    const txt = CHIPS_COMENTARIO_ORDEN[parseInt(btnChip.dataset.ordChip, 10)] || '';
+                    if (!ta || !txt) return;
+                    const actual = ta.value.trim();
+                    ta.value = actual ? `${actual} · ${txt}` : txt;
+                    ta.focus();
+                });
+            });
+
+            $('btnGuardarOrdObs')?.addEventListener('click', () => {
+                detenerVozOrden();
+                guardarComentarioOrden(o, ta?.value || '');
+            });
+
+            $('selOrdEstatusPieza')?.addEventListener('change', (e) => {
+                const val = e.target.value;
+                if (val === '' || val === 'En Pedido' || val === 'Unidad Llegó') {
+                    actualizarEstatusPiezaOrden(o, val);
+                }
+            });
+
+            $('btnOrdLepaAlerta')?.addEventListener('click', () => {
+                detenerVozOrden();
+                state.ordenDetalleId = '';
+                $('detailSheetBackdrop')?.classList.add('oculto');
+                abrirChatContexto({
+                    unidadKey: `U_${sanitizarKey(o.orden)}`,
+                    titulo: `${o.orden} · ${modeloCorto(o.vehiculo)}`,
+                    sub: `${o.nombre}${o.placas ? ` · ${o.placas}` : ''}`,
+                    folio: o.orden,
+                    cliente: o.nombre,
+                    vehiculo: modeloCorto(o.vehiculo),
+                    vehiculoCompleto: o.vehiculo,
+                    placas: o.placas || '',
+                    destDefault: ['taller:jefe', 'refacciones:area']
+                });
+            });
+        }
+
+        $('detailSheetBackdrop')?.classList.remove('oculto');
+    }
+    // #endregion
+
+    // #region 8. VISTA 4: PRECIOS Y QUÉ INCLUYE CADA SERVICIO
     function inicializarCatalogoPrecios() {
         const cat = window.CATALOGO_SERVICIOS_HYUNDAI;
         if (!cat) return;
@@ -1587,7 +2074,7 @@
     // #endregion
 
     // #region 10. NAVEGACIÓN Y ARRANQUE
-    const TITULOS_VISTA = { avance: 'Mi Avance', citas: 'Citas', precios: 'Precios' };
+    const TITULOS_VISTA = { avance: 'Mi Avance', citas: 'Citas', ordenes: 'Órdenes', precios: 'Precios' };
 
     function cambiarVista(v) {
         if (!TITULOS_VISTA[v]) return;
@@ -1598,6 +2085,7 @@
         document.querySelectorAll('.a-nav .nav-item').forEach(b => b.classList.toggle('activa', b.dataset.nav === v));
         if (v === 'avance') renderAvance();
         else if (v === 'citas') renderCitas();
+        else if (v === 'ordenes') renderOrdenes();
         else if (v === 'precios') inicializarCatalogoPrecios();
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -1605,6 +2093,7 @@
     function renderTodo() {
         renderAvance();
         renderCitas();
+        renderOrdenes();
         actualizarEstadoLepa();
     }
 
@@ -1662,7 +2151,7 @@
             $('installSheetBackdrop')?.classList.add('oculto');
         });
 
-        // Navegación principal (3 pestañas)
+        // Navegación principal (4 pestañas)
         document.querySelectorAll('.a-nav .nav-item').forEach(b => {
             b.addEventListener('click', () => cambiarVista(b.dataset.nav));
         });
@@ -1694,14 +2183,40 @@
             renderCitas();
         });
 
+        // Órdenes: filtros por sección/sin comentar + buscador
+        document.querySelectorAll('#ordenesFilterStrip .ord-pill').forEach(b => {
+            b.addEventListener('click', () => {
+                haptic(8);
+                state.ordenesFiltro = b.dataset.ordf || 'mias';
+                document.querySelectorAll('#ordenesFilterStrip .ord-pill').forEach(x => x.classList.toggle('activa', x === b));
+                renderOrdenes();
+            });
+        });
+        $('ordenesBuscar')?.addEventListener('input', (e) => {
+            $('btnOrdenesBuscarClear')?.classList.toggle('oculto', !e.target.value);
+            renderOrdenes();
+        });
+        $('btnOrdenesBuscarClear')?.addEventListener('click', () => {
+            const inp = $('ordenesBuscar');
+            if (inp) { inp.value = ''; inp.focus(); }
+            $('btnOrdenesBuscarClear')?.classList.add('oculto');
+            renderOrdenes();
+        });
+
         // LEPA flotante y Sheets
         $('btnLepaFab')?.addEventListener('click', abrirPanelLepa);
         $('lepaSpeech')?.addEventListener('click', abrirPanelLepa);
         $('btnCloseLepaSheet')?.addEventListener('click', () => $('lepaSheetBackdrop')?.classList.add('oculto'));
         $('lepaSheetBackdrop')?.addEventListener('click', (e) => { if (e.target === $('lepaSheetBackdrop')) $('lepaSheetBackdrop').classList.add('oculto'); });
 
-        $('btnCloseDetail')?.addEventListener('click', () => { state.citaDetalleKey = ''; $('detailSheetBackdrop')?.classList.add('oculto'); });
-        $('detailSheetBackdrop')?.addEventListener('click', (e) => { if (e.target === $('detailSheetBackdrop')) { state.citaDetalleKey = ''; $('detailSheetBackdrop').classList.add('oculto'); } });
+        const cerrarDetalle = () => {
+            detenerVozOrden();
+            state.citaDetalleKey = '';
+            state.ordenDetalleId = '';
+            $('detailSheetBackdrop')?.classList.add('oculto');
+        };
+        $('btnCloseDetail')?.addEventListener('click', cerrarDetalle);
+        $('detailSheetBackdrop')?.addEventListener('click', (e) => { if (e.target === $('detailSheetBackdrop')) cerrarDetalle(); });
 
         $('btnCloseChat')?.addEventListener('click', cerrarChat);
         $('chatSheetBackdrop')?.addEventListener('click', (e) => { if (e.target === $('chatSheetBackdrop')) cerrarChat(); });
