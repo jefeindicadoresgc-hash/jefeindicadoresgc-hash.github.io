@@ -123,15 +123,6 @@
             </div>
         </header>
 
-        <!-- AVISO DISCRETO DE INSTALACIÓN (SOLO EN NAVEGADOR, DESCARTABLE) -->
-        <div id="installBanner" class="install-banner oculto">
-            <button type="button" class="install-banner-main" id="btnInstallBannerOpen">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                <span>Instala esta app en tu celular (Android / iPhone)</span>
-            </button>
-            <button type="button" class="install-banner-close" id="btnInstallBannerClose" aria-label="Ocultar aviso">✕</button>
-        </div>
-
         <!-- CONTENIDO PRINCIPAL -->
         <main class="a-main">
 
@@ -139,7 +130,7 @@
             <section id="view-avance" class="a-view activa">
                 <article class="hero-card">
                     <div class="hero-top">
-                        <span class="hero-label">MI VENTA VS OBJETIVO (MES ACTUAL)</span>
+                        <span class="hero-label">VENTA VS OBJETIVO · MES ACTUAL</span>
                         <span class="hero-badge" id="avAlcanceBadge">0.0%</span>
                     </div>
                     <div class="hero-main-val" id="avVentaReal">$0</div>
@@ -160,31 +151,36 @@
                 <!-- Banner de alertas de trabajo pendientes -->
                 <button type="button" id="avBannerPend" class="alerta-banner oculto">
                     <span class="alerta-banner-ico" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                     </span>
                     <div class="alerta-banner-txt">
-                        <strong id="avBannerTit">Alertas de trabajo pendientes</strong>
-                        <span id="avBannerSub">Toca para ver en LEPA</span>
+                        <strong id="avBannerTit">Alertas pendientes</strong>
+                        <span id="avBannerSub">Toca para abrir LEPA</span>
                     </div>
-                    <span style="font-size:1.1rem; color:var(--err); font-weight:700;">›</span>
+                    <span class="row-chev">›</span>
                 </button>
 
-                <!-- 3 Tarjetas de resumen rápido -->
+                <!-- 4 Accesos rápidos rectos (alineados en 1 fila para pantalla 6.7") -->
                 <div class="kpi-mini-grid">
                     <button type="button" class="kpi-mini-card" id="cardGoCitasHoy">
-                        <span>Mis Citas Hoy</span>
                         <strong id="avCitasHoyNum">0</strong>
-                        <small id="avCitasHoySub">Rec: 0 · Pend: 0</small>
+                        <span>Citas Hoy</span>
+                        <small id="avCitasHoySub">0 rec.</small>
                     </button>
-                    <div class="kpi-mini-card" style="cursor:default;">
-                        <span>Servicios Mes</span>
+                    <button type="button" class="kpi-mini-card" id="cardGoOrdenes">
+                        <strong id="avOrdenesNum">0</strong>
+                        <span>Órdenes</span>
+                        <small id="avOrdenesSub">0 sin nota</small>
+                    </button>
+                    <div class="kpi-mini-card kpi-mini-static">
                         <strong id="avServiciosTotNum">0</strong>
-                        <small>Mantenimientos</small>
+                        <span>Servicios</span>
+                        <small>Mes</small>
                     </div>
                     <button type="button" class="kpi-mini-card" id="cardGoPrecios">
+                        <strong class="kpi-mini-accent">Cotizar</strong>
                         <span>Precios</span>
-                        <strong style="font-size:1.02rem; color:var(--hyundai);">Cotizar</strong>
-                        <small>Paquetes y Qué incluye</small>
+                        <small>Paquetes</small>
                     </button>
                 </div>
 
@@ -192,13 +188,13 @@
                 <div class="card">
                     <div class="card-head">
                         <div>
-                            <h2 class="card-title">Mis KPIs de Refacciones</h2>
-                            <div class="card-sub">Unidades acumuladas al día de hoy</div>
+                            <h2 class="card-title">KPIs de Refacciones</h2>
+                            <div class="card-sub">Acumulado al día</div>
                         </div>
                         <span class="status-pill info" id="avKpiTotalPill">0 uds</span>
                     </div>
                     <div class="breakdown-list" id="avKpiRefList">
-                        <div class="empty-state">Sincronizando tus KPIs…</div>
+                        <div class="empty-state">Sincronizando KPIs…</div>
                     </div>
                 </div>
 
@@ -206,8 +202,8 @@
                 <div class="card">
                     <div class="card-head">
                         <div>
-                            <h2 class="card-title">Mis Servicios por Kilometraje</h2>
-                            <div class="card-sub">Mantenimientos facturados (10k a 100k+)</div>
+                            <h2 class="card-title">Servicios por Kilometraje</h2>
+                            <div class="card-sub">Mantenimientos facturados</div>
                         </div>
                         <span class="status-pill" id="avServMesPill">0 serv.</span>
                     </div>
@@ -215,12 +211,12 @@
                 </div>
             </section>
 
-            <!-- ==================== VISTA 2: CITAS (SOLO HOY Y PRÓXIMO DÍA LABORAL) ==================== -->
+            <!-- ==================== VISTA 2: CITAS (HOY Y PRÓXIMO DÍA LABORAL) ==================== -->
             <section id="view-citas" class="a-view">
                 <div class="citas-two-grid" id="citasPeriodoGrid" role="tablist" aria-label="Día de citas">
                     <button type="button" class="prep-card-btn activa" data-periodo="hoy">
                         <div class="prep-card-ico" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+                            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
                         </div>
                         <div class="prep-card-info">
                             <strong id="cntCitasHoy">0</strong>
@@ -229,7 +225,7 @@
                     </button>
                     <button type="button" class="prep-card-btn" data-periodo="proximo">
                         <div class="prep-card-ico" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                         </div>
                         <div class="prep-card-info">
                             <strong id="cntCitasProx">0</strong>
@@ -239,65 +235,54 @@
                 </div>
 
                 <div class="search-wrap">
-                    <svg class="search-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                    <input type="search" id="citasBuscar" class="search-input" placeholder="Buscar cliente, placas o vehículo…">
+                    <svg class="search-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="search" id="citasBuscar" class="search-input" placeholder="Buscar cliente, placas o vehículo">
                     <button type="button" id="btnCitasBuscarClear" class="search-clear oculto" aria-label="Limpiar">✕</button>
                 </div>
 
-                <div class="citas-hint">Toca cualquier cliente para confirmar su llegada o editar placas</div>
-
                 <div class="cita-list" id="citasLista">
-                    <div class="empty-state">Cargando tus citas…</div>
+                    <div class="empty-state">Cargando citas…</div>
                 </div>
             </section>
 
             <!-- ==================== VISTA 3: ÓRDENES Y COMENTARIOS DEL ASESOR ==================== -->
             <section id="view-ordenes" class="a-view">
-                <div class="ord-summary-card">
-                    <div class="ord-summary-top">
-                        <div>
-                            <div class="ord-summary-title">Mis Órdenes Abiertas</div>
-                            <div class="ord-summary-sub" id="ordSyncFecha">Sincronizando órdenes…</div>
-                        </div>
-                        <span class="status-pill info" id="ordTotalPill">0 órd.</span>
-                    </div>
-                    <div class="ord-kpi-row">
-                        <div class="ord-kpi-mini">
-                            <strong id="ordStatActivas">0</strong>
-                            <span>Activas</span>
-                        </div>
-                        <div class="ord-kpi-mini warn">
-                            <strong id="ordStatSinCom">0</strong>
-                            <span>Sin comentar</span>
-                        </div>
-                        <div class="ord-kpi-mini err">
-                            <strong id="ordStatCriticas">0</strong>
-                            <span>≥ 30 días</span>
-                        </div>
-                        <div class="ord-kpi-mini bo">
-                            <strong id="ordStatBo">0</strong>
-                            <span>BO</span>
-                        </div>
-                    </div>
+                <!-- 4 Botones rectos, uniformes y alineados en 1 sola fila para pantalla 6.7" -->
+                <div class="ord-seg-grid" id="ordenesFilterStrip" role="tablist" aria-label="Filtrar órdenes">
+                    <button type="button" class="ord-seg-btn activa" data-ordf="mias">
+                        <strong id="cntOrdMias">0</strong>
+                        <span>Activas</span>
+                    </button>
+                    <button type="button" class="ord-seg-btn ord-seg-warn" data-ordf="sin_com">
+                        <strong id="cntOrdSinCom">0</strong>
+                        <span>Sin nota</span>
+                    </button>
+                    <button type="button" class="ord-seg-btn" data-ordf="garantias">
+                        <strong id="cntOrdGar">0</strong>
+                        <span>Garantías</span>
+                    </button>
+                    <button type="button" class="ord-seg-btn" data-ordf="todas">
+                        <strong id="cntOrdTodas">0</strong>
+                        <span>Todas</span>
+                    </button>
                 </div>
 
-                <div class="ord-filter-strip" id="ordenesFilterStrip" role="tablist" aria-label="Filtrar órdenes">
-                    <button type="button" class="ord-pill activa" data-ordf="mias">Mis Órdenes <span id="cntOrdMias">0</span></button>
-                    <button type="button" class="ord-pill" data-ordf="sin_com">Sin comentar <span id="cntOrdSinCom">0</span></button>
-                    <button type="button" class="ord-pill" data-ordf="garantias">Garantías (G) <span id="cntOrdGar">0</span></button>
-                    <button type="button" class="ord-pill" data-ordf="todas">Todas <span id="cntOrdTodas">0</span></button>
+                <div class="ord-meta-bar">
+                    <span class="ord-meta-sync" id="ordSyncFecha">Sincronizado en vivo</span>
+                    <div class="ord-meta-pills">
+                        <span class="ord-meta-chip err oculto" id="ordChipCriticas">0 ≥30d</span>
+                        <span class="ord-meta-chip bo oculto" id="ordChipBo">0 BO</span>
+                    </div>
                 </div>
 
                 <div class="search-wrap">
-                    <svg class="search-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                    <input type="search" id="ordenesBuscar" class="search-input" placeholder="Buscar orden, cliente, VIN o comentario…">
+                    <svg class="search-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="search" id="ordenesBuscar" class="search-input" placeholder="Buscar orden, cliente, VIN o nota">
                     <button type="button" id="btnOrdenesBuscarClear" class="search-clear oculto" aria-label="Limpiar">✕</button>
                 </div>
 
-                <div class="citas-hint">Toca una orden para ver detalle y guardar tu comentario (sincronizado en vivo)</div>
-
                 <div class="cita-list" id="ordenesLista">
-                    <div class="empty-state">Cargando tus órdenes…</div>
+                    <div class="empty-state">Cargando órdenes…</div>
                 </div>
             </section>
 

@@ -730,7 +730,7 @@
         const recHoy = misHoy.filter(esRecibidoCita).length;
         const pendHoy = misHoy.filter(c => !esRecibidoCita(c) && !esNoShow(c)).length;
         setTxt('avCitasHoyNum', String(misHoy.length));
-        setTxt('avCitasHoySub', `Llegaron: ${recHoy} · Pend: ${pendHoy}`);
+        setTxt('avCitasHoySub', `${recHoy} rec.`);
 
         // Mis KPIs de Refacciones
         const keyKpi = buscarClaveAsesor(kpiData);
@@ -1074,15 +1074,26 @@
             badge.classList.toggle('oculto', sinComUrgentes.length === 0);
         }
 
-        // Resumen superior
-        setTxt('ordSyncFecha', state.ordenesFechaSubida ? `Base: ${state.ordenesFechaSubida}` : 'Sincronizado en vivo');
-        setTxt('ordTotalPill', `${mias.length} órd.`);
-        setTxt('ordStatActivas', String(mias.length));
-        setTxt('ordStatSinCom', String(sinComMias.length));
-        setTxt('ordStatCriticas', String(mias.filter(o => o.semaforo === 'rojo').length));
-        setTxt('ordStatBo', String(mias.filter(o => o.semaforo === 'bo').length));
+        // Tarjeta rápida en Mi Avance
+        setTxt('avOrdenesNum', String(mias.length));
+        setTxt('avOrdenesSub', sinComMias.length > 0 ? `${sinComMias.length} sin nota` : 'Al día');
 
-        // Contadores en filtros
+        // Meta bar limpia (solo muestra chips de alerta cuando existen)
+        const criticas = mias.filter(o => o.semaforo === 'rojo').length;
+        const enBo = mias.filter(o => o.semaforo === 'bo').length;
+        setTxt('ordSyncFecha', state.ordenesFechaSubida ? `Base ${state.ordenesFechaSubida}` : 'En vivo');
+        const chipCrit = $('ordChipCriticas');
+        if (chipCrit) {
+            chipCrit.textContent = `${criticas} ≥30d`;
+            chipCrit.classList.toggle('oculto', criticas === 0);
+        }
+        const chipBo = $('ordChipBo');
+        if (chipBo) {
+            chipBo.textContent = `${enBo} BO`;
+            chipBo.classList.toggle('oculto', enBo === 0);
+        }
+
+        // Contadores en los 4 botones rectos
         setTxt('cntOrdMias', String(mias.length));
         setTxt('cntOrdSinCom', String(sinComMias.length));
         setTxt('cntOrdGar', String(garantias.length));
@@ -1111,22 +1122,19 @@
         }
         if (!lista.length) {
             const msgVacio = state.ordenesFiltro === 'sin_com'
-                ? '¡Excelente! Todas tus órdenes activas tienen comentario.'
+                ? '¡Listo! Todas tus órdenes activas tienen nota.'
                 : 'No hay órdenes que coincidan con este filtro.';
             cont.innerHTML = `<div class="empty-state">${msgVacio}</div>`;
             return;
         }
 
         cont.innerHTML = lista.map((o, idx) => {
-            const sevCls = o.semaforo === 'bo'
-                ? 'sev-bo'
-                : (o.semaforo === 'rojo' ? 'sev-err' : (o.semaforo === 'amarillo' ? 'sev-warn' : 'sev-ok'));
             const diasCls = o.semaforo === 'bo'
                 ? 'bo'
                 : (o.semaforo === 'rojo' ? 'err' : (o.semaforo === 'amarillo' ? 'warn' : 'ok'));
 
             const tagSeccion = `<span class="mini-tag info">${esc(o.orden)} · ${esc(o.seccionNombre)}</span>`;
-            const tagDias = `<span class="mini-tag ${diasCls}">${o.semaforo === 'bo' ? `BO · ${o.dias}d` : `${o.dias} días`}</span>`;
+            const tagDias = `<span class="mini-tag ${diasCls}" style="flex-shrink:0;">${o.semaforo === 'bo' ? `BO · ${o.dias}d` : `${o.dias}d`}</span>`;
             const tagEstatus = o.estatusPieza
                 ? `<span class="mini-tag ${o.estatusPieza === 'Pieza Llegó' ? 'ok' : (o.estatusPieza === 'En Pedido' ? 'warn' : 'info')}">${esc(o.estatusPieza)}</span>`
                 : '';
@@ -1135,16 +1143,17 @@
                 : '';
 
             const previewHtml = o.observaciones
-                ? `<div class="ord-comment-preview"><strong>Comentario:</strong> ${esc(o.observaciones)}</div>`
-                : `<div class="ord-comment-preview vacio">Sin comentario · Toca para agregar</div>`;
+                ? `<div class="ord-comment-preview">${esc(o.observaciones)}</div>`
+                : `<div class="ord-comment-preview vacio">+ Agregar comentario</div>`;
 
-            return `<div class="cita-row ${sevCls}" data-ord-idx="${idx}">
+            return `<div class="cita-row" data-ord-idx="${idx}">
                 <div class="cita-main">
                     <div class="cita-top">
                         <span class="cita-cli">${esc(o.nombre)}</span>
+                        ${tagDias}
                     </div>
                     <div class="cita-sub">${esc(modeloCorto(o.vehiculo))}${o.importe > 0 ? ` · ${fmtMoney.format(o.importe)}` : ''}${o.vin ? ` · …${esc(o.vin.slice(-6))}` : ''}</div>
-                    <div class="cita-badges">${tagSeccion}${tagDias}${tagEstatus}${tagSeg}</div>
+                    <div class="cita-badges">${tagSeccion}${tagEstatus}${tagSeg}</div>
                     ${previewHtml}
                 </div>
                 <span class="cita-arrow">›</span>
@@ -1256,8 +1265,8 @@
 
         const puedePedido = o.letra === 'N' || o.letra === 'A';
         const metaMod = o.fechaMod
-            ? `Última actualización: ${esc(o.fechaMod)}${o.modificadoPor ? ` por ${esc(o.modificadoPor)}` : ''}`
-            : 'Sin modificaciones registradas aún';
+            ? `Actualizado: ${esc(o.fechaMod)}${o.modificadoPor ? ` · ${esc(o.modificadoPor)}` : ''}`
+            : 'Sin modificaciones aún';
 
         const chipsHtml = CHIPS_COMENTARIO_ORDEN.map((txt, i) =>
             `<button type="button" class="quick-chip" data-ord-chip="${i}">${esc(txt)}</button>`
@@ -1265,11 +1274,11 @@
 
         const bloqueEstatus = puedePedido ? `
             <div class="ord-editor-box">
-                <label class="field-lbl" for="selOrdEstatusPieza">Estatus de refacción (opcional)</label>
+                <label class="field-lbl" for="selOrdEstatusPieza">Estatus de refacción</label>
                 <div class="ord-estatus-row">
                     <select id="selOrdEstatusPieza" class="a-select">
                         <option value="" ${!o.estatusPieza ? 'selected' : ''}>Sin estatus</option>
-                        <option value="En Pedido" ${o.estatusPieza === 'En Pedido' ? 'selected' : ''}>En Pedido (enviar a Refacciones)</option>
+                        <option value="En Pedido" ${o.estatusPieza === 'En Pedido' ? 'selected' : ''}>En Pedido (Refacciones)</option>
                         <option value="Unidad Llegó" ${o.estatusPieza === 'Unidad Llegó' ? 'selected' : ''}>Unidad Llegó</option>
                         ${o.estatusPieza && !['', 'En Pedido', 'Unidad Llegó'].includes(o.estatusPieza)
                             ? `<option value="${esc(o.estatusPieza)}" selected>${esc(o.estatusPieza)} (actual)</option>` : ''}
@@ -1283,14 +1292,14 @@
             body.innerHTML = `
                 <div class="ord-editor-box">
                     <div class="ord-editor-head">
-                        <label class="field-lbl" for="ordObsTextarea" style="margin:0;">Mi Comentario / Observaciones</label>
-                        <button type="button" id="btnOrdMic" class="chat-mic-btn" style="width:34px; height:34px;" title="Dictar comentario por voz" aria-label="Dictar comentario por voz">
-                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                        <label class="field-lbl" for="ordObsTextarea" style="margin:0;">Mi Comentario</label>
+                        <button type="button" id="btnOrdMic" class="chat-mic-btn" style="width:40px; height:40px;" title="Dictar por voz" aria-label="Dictar comentario por voz">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                         </button>
                     </div>
-                    <textarea id="ordObsTextarea" class="ord-textarea" placeholder="Escribe o dicta el avance, pendiente o seguimiento de esta orden…">${esc(o.observaciones)}</textarea>
+                    <textarea id="ordObsTextarea" class="ord-textarea" placeholder="Escribe o dicta el avance de esta orden…">${esc(o.observaciones)}</textarea>
                     <div class="quick-chips" id="ordQuickChips">${chipsHtml}</div>
-                    <button type="button" class="btn-primary" id="btnGuardarOrdObs" style="width:100%; height:44px;">
+                    <button type="button" class="btn-primary" id="btnGuardarOrdObs" style="width:100%; height:48px;">
                         Guardar comentario
                     </button>
                     <div class="ord-editor-meta">${metaMod}</div>
@@ -2160,6 +2169,7 @@
             document.querySelectorAll('#citasPeriodoGrid .prep-card-btn').forEach(x => x.classList.toggle('activa', x.dataset.periodo === 'hoy'));
             cambiarVista('citas');
         });
+        $('cardGoOrdenes')?.addEventListener('click', () => cambiarVista('ordenes'));
         $('cardGoPrecios')?.addEventListener('click', () => cambiarVista('precios'));
         $('avBannerPend')?.addEventListener('click', abrirPanelLepa);
 
@@ -2183,12 +2193,12 @@
             renderCitas();
         });
 
-        // Órdenes: filtros por sección/sin comentar + buscador
-        document.querySelectorAll('#ordenesFilterStrip .ord-pill').forEach(b => {
+        // Órdenes: 4 botones rectos (Activas, Sin nota, Garantías, Todas) + buscador
+        document.querySelectorAll('#ordenesFilterStrip .ord-seg-btn').forEach(b => {
             b.addEventListener('click', () => {
                 haptic(8);
                 state.ordenesFiltro = b.dataset.ordf || 'mias';
-                document.querySelectorAll('#ordenesFilterStrip .ord-pill').forEach(x => x.classList.toggle('activa', x === b));
+                document.querySelectorAll('#ordenesFilterStrip .ord-seg-btn').forEach(x => x.classList.toggle('activa', x === b));
                 renderOrdenes();
             });
         });
