@@ -1,7 +1,7 @@
 (() => {
     'use strict';
 
-    // #region 1. CONFIGURACIÓN FIREBASE Y PERFILES DE ASESORES
+    // #region 1. CONFIGURACIÓN FIREBASE, PERFILES Y CATÁLOGO DE DESTINATARIOS
     const CONFIG_PYTHON = {
         apiKey: "AIzaSyA-x8ZZvJXAOK7Q18PVWPybmfPZ7xDBNHo",
         authDomain: "tablero-pruebas.firebaseapp.com",
@@ -12,12 +12,12 @@
         appId: "1:900913447132:web:fd3b5cc73af4263d69b419"
     };
 
-    // PIN personal por asesor (fácil de ajustar aquí si desean cambiarlo)
     const PERFILES = {
         jared: {
             key: 'jared',
             lepaId: 'asesor:jared',
             nombreCorto: 'Luis Jared',
+            iniciales: 'LJ',
             nombreLepa: 'Luis Jared · Asesor',
             matchToken: 'JARED',
             pin: '1010'
@@ -26,6 +26,7 @@
             key: 'eugenia',
             lepaId: 'asesor:eugenia',
             nombreCorto: 'Eugenia Narcia',
+            iniciales: 'EN',
             nombreLepa: 'Eugenia Narcia · Asesora',
             matchToken: 'EUGENIA',
             pin: '2020'
@@ -33,20 +34,22 @@
     };
 
     const SESSION_KEY = 'asesor_hyundai_movil_session_v1';
+    const INSTALL_DISMISS_KEY = 'asesor_install_banner_oculto_v1';
 
+    // Solo nombres limpios (sin descripciones largas) para Alertas de Trabajo
     const DESTINATARIOS = [
-        { id: 'taller:jefe',      corto: 'Jefe Taller', nombre: 'Jefe de Taller · Asesor Técnico', grupo: 'Taller',      desc: 'Estatus general, tiempos y prioridades' },
-        { id: 'taller:daniel',    corto: 'Daniel',      nombre: 'Daniel · Técnico',                grupo: 'Taller',      desc: 'Consulta directa en bahía' },
-        { id: 'taller:jorge',     corto: 'Jorge',       nombre: 'Jorge · Técnico',                 grupo: 'Taller',      desc: 'Consulta directa en bahía' },
-        { id: 'taller:luis',      corto: 'Luis',        nombre: 'Luis · Técnico',                  grupo: 'Taller',      desc: 'Consulta directa en bahía' },
-        { id: 'refacciones:area', corto: 'Refacciones', nombre: 'Refacciones',                     grupo: 'Almacén',     desc: 'Existencia, precios, backorder y Prepiking' },
-        { id: 'citas:control',    corto: 'Citas',       nombre: 'Control de Citas · CRM',          grupo: 'Citas',       desc: 'Reagendar, confirmar cliente o historial' },
-        { id: 'garantias:area',   corto: 'Garantías',   nombre: 'Yulisa · Garantías',              grupo: 'Garantías',   desc: 'Pólizas, campañas y autorizaciones' },
-        { id: 'siniestros:area',  corto: 'Siniestros',  nombre: 'Williams · Siniestros / HyP',     grupo: 'Siniestros',  desc: 'Valuaciones y entregas HyP' },
-        { id: 'admin:main',       corto: 'Gerencia',    nombre: 'Erick · Gerencia KPI',            grupo: 'Gerencia',    desc: 'Escalaciones o autorizaciones gerenciales' }
+        { id: 'taller:jefe',      corto: 'Jefe de Taller',   nombre: 'Jefe de Taller' },
+        { id: 'taller:daniel',    corto: 'Daniel',           nombre: 'Daniel · Técnico' },
+        { id: 'taller:jorge',     corto: 'Jorge',            nombre: 'Jorge · Técnico' },
+        { id: 'taller:luis',      corto: 'Luis',             nombre: 'Luis · Técnico' },
+        { id: 'refacciones:area', corto: 'Refacciones',      nombre: 'Refacciones' },
+        { id: 'citas:control',    corto: 'Control de Citas', nombre: 'Control de Citas' },
+        { id: 'garantias:area',   corto: 'Garantías',        nombre: 'Yulisa · Garantías' },
+        { id: 'siniestros:area',  corto: 'Siniestros',       nombre: 'Williams · Siniestros' },
+        { id: 'admin:main',       corto: 'Gerencia',         nombre: 'Erick · Gerencia' }
     ];
 
-    const CHIPS_ASESOR = [
+    const CHIPS_ALERTA = [
         '¿Cómo vamos con esta unidad? Cliente pregunta hora de entrega.',
         '¿Tienen existencia de refacción para esta unidad?',
         'Cliente autorizó adicional, adelante.',
@@ -55,10 +58,17 @@
         'Unidad con prioridad (cliente esperando).'
     ];
 
-    const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    const FRASES_LEPA = [
+        '¡Buen día! Tócame si necesitas mandar una alerta de trabajo.',
+        'Recuerda confirmar la llegada y revisar las placas del cliente.',
+        '¿Duda de precios? Usa la pestaña Precios y copia para WhatsApp.',
+        '¡Vamos con todo por el objetivo del mes!'
+    ];
+
     const DIAS_SEM = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-    const FESTIVOS_FIJOS = new Set(['25/12', '01/01']);
+    const FESTIVOS_FIJOS = new Set(['25/12', '01/01', '01/05', '16/09']);
     const KM_CATS = ['10', '20', '30', '40', '50', '60', '70', '80', '90', '100 o más'];
+    const KM_RAPIDOS = [10, 20, 30, 40, 50, 60, 80, 100];
 
     const fmtMoney = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
     // #endregion
@@ -68,24 +78,25 @@
         perfil: null,
         perfilPinSel: 'jared',
         pinIngresado: '',
-        mes: String(new Date().getMonth() + 1).padStart(2, '0'),
-        anio: String(new Date().getFullYear()),
-        vista: 'avance',
-        citasScope: 'mias',       // 'mias' | 'todas'
-        citasPeriodo: 'hoy',      // 'hoy' | 'proximo' | 'mes' | 'noshow'
-        citasEstado: 'all',       // 'all' | 'ok_ref' | 'rech_ref' | 'asist' | 'pend'
-        msgTab: 'bandeja',        // 'bandeja' | 'preguntar'
+        vista: 'avance',          // 'avance' | 'citas' | 'precios'
+        citasPeriodo: 'hoy',      // 'hoy' | 'proximo'
+        citaDetalleKey: '',
         asesoresLive: null,
-        snapshotMes: null,
         citasRaw: {},
         mensajesLepa: [],
         conversaciones: {},
+        presencia: {},
         chatContext: null,
         chatDestSel: new Set(),
         vozRec: null,
         cargaInicialChatLista: false,
         vistosIds: new Set(),
-        fbIniciado: false
+        fbIniciado: false,
+        deferredInstallPrompt: null,
+        precioModeloSel: '',
+        precioKmSel: 10,
+        lepaSpeechTimer: null,
+        presenciaTimer: null
     };
 
     let rtdb = null;
@@ -149,11 +160,6 @@
         return (!d || isNaN(d.getTime())) ? 0 : d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
     }
 
-    function esMesActual() {
-        const h = new Date();
-        return state.mes === String(h.getMonth() + 1).padStart(2, '0') && state.anio === String(h.getFullYear());
-    }
-
     function obtenerProximoDiaHabil() {
         const d = hoyDate();
         d.setDate(d.getDate() + 1);
@@ -208,13 +214,6 @@
         return up.split(/\s+/).slice(0, 2).join(' ');
     }
 
-    function normAsesor(raw) {
-        const u = String(raw || '').toUpperCase();
-        if (u.includes('JARED')) return 'Luis Jared';
-        if (u.includes('EUGENIA')) return 'Eugenia Narcia';
-        return String(raw || '').trim() || 'Sin asignar';
-    }
-
     function esDeMiAsesor(rawAsesor) {
         if (!state.perfil) return false;
         return String(rawAsesor || '').toUpperCase().includes(state.perfil.matchToken);
@@ -230,7 +229,7 @@
 
     function esRecibidoCita(c) {
         if (!c || esNoShow(c)) return false;
-        if (c.asistio === true || c.llego === true || Boolean(c.hora_llegada)) return true;
+        if (c.asistio === true || c.llego === true || Boolean(c.hora_llegada) || Boolean(c.timeAsis)) return true;
         const a = String(c.asistio || '').toLowerCase().trim();
         return a === 'sí' || a === 'si' || a.startsWith('sí ') || a.startsWith('si ') || a.startsWith('asist') || a.startsWith('lleg');
     }
@@ -277,29 +276,92 @@
         return DESTINATARIOS.find(d => d.id === id)?.nombre || id;
     }
 
-    function calcularRitmoIdealMes() {
-        const mesIdx = parseInt(state.mes, 10) - 1;
-        const anioNum = parseInt(state.anio, 10);
+    function obtenerPresencia(id) {
+        const p = state.presencia?.[id];
+        if (!p) return { online: false, texto: 'Inactivo' };
+        const reciente = p.online === true && (Date.now() - (p.ts || 0)) < 150000;
+        if (reciente) return { online: true, texto: 'Activo ahora' };
+        return { online: false, texto: p.hora ? `Inactivo · ${p.hora}` : 'Inactivo' };
+    }
+
+    function calcularRitmoIdealMesActual() {
+        const hoy = new Date();
+        const mesIdx = hoy.getMonth();
+        const anioNum = hoy.getFullYear();
         const totalDiasMes = new Date(anioNum, mesIdx + 1, 0).getDate();
         let habilesTot = 0, habilesTrans = 0;
-        const hoy = new Date();
-        const esFuturo = anioNum > hoy.getFullYear() || (anioNum === hoy.getFullYear() && mesIdx > hoy.getMonth());
-        const esPasado = anioNum < hoy.getFullYear() || (anioNum === hoy.getFullYear() && mesIdx < hoy.getMonth());
-
         for (let d = 1; d <= totalDiasMes; d++) {
             if (new Date(anioNum, mesIdx, d).getDay() !== 0) {
                 habilesTot++;
-                if (esPasado || (!esFuturo && d <= hoy.getDate())) habilesTrans++;
+                if (d <= hoy.getDate()) habilesTrans++;
             }
         }
         return habilesTot > 0 ? (habilesTrans / habilesTot) * 100 : 0;
     }
     // #endregion
 
-    // #region 3. AUTENTICACIÓN PERFIL + PIN
+    // #region 3. AVATAR SVG Y ANIMACIONES DE LEPA
+    function svgTortugaLepa(alerta = false) {
+        const boca = alerta
+            ? `<ellipse cx="60" cy="64" rx="4.5" ry="3.8" fill="#1e242b"/>`
+            : `<path d="M51 61 Q60 67.5 69 60.5" stroke="#1e242b" stroke-width="2.5" stroke-linecap="round" fill="none"/>`;
+        const brilloLente = alerta ? '#ff9ea8' : '#ffffff';
+        const marcoLente = alerta ? '#b82525' : '#100e14';
+        return `<svg viewBox="14 14 92 74" width="100%" height="100%" aria-hidden="true">
+            <path d="M24 85 C24 52, 40 36, 60 36 C80 36, 96 52, 96 85 Z" fill="#b5693d" stroke="#1e242b" stroke-width="2.5"/>
+            <ellipse cx="60" cy="51" rx="30" ry="25.5" fill="#78c8e8" stroke="#1e242b" stroke-width="2.6"/>
+            <path d="M35 61 C42 73, 78 73, 85 61 C77 76, 43 76, 35 61 Z" fill="#4fa3c7" opacity="0.5"/>
+            <ellipse cx="48" cy="33" rx="9.5" ry="3.8" fill="#ffffff" opacity="0.45" transform="rotate(-12 48 33)"/>
+            <ellipse cx="36" cy="58.5" rx="4.6" ry="2.5" fill="#ff8ba0" opacity="0.55"/>
+            <ellipse cx="84" cy="58.5" rx="4.6" ry="2.5" fill="#ff8ba0" opacity="0.55"/>
+            <path d="M27 42 L57 45 L53 56 Q41 59 30 53 Z" fill="#1a1820" stroke="${marcoLente}" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M93 42 L63 45 L67 56 Q79 59 90 53 Z" fill="#1a1820" stroke="${marcoLente}" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M56 46 Q60 44 64 46" stroke="${marcoLente}" stroke-width="2.6" fill="none"/>
+            <path d="M34 45.5 L45 47" stroke="${brilloLente}" stroke-width="2.1" stroke-linecap="round" opacity="0.78"/>
+            <path d="M74 47 L85 45.5" stroke="${brilloLente}" stroke-width="2.1" stroke-linecap="round" opacity="0.78"/>
+            ${boca}
+        </svg>`;
+    }
+
+    function mostrarGloboLepa(texto, duracionMs = 4500) {
+        const el = $('lepaSpeech');
+        const btn = $('btnLepaFab');
+        if (!el) return;
+        el.textContent = texto;
+        el.classList.remove('oculto');
+        btn?.classList.add('saluda');
+        setTimeout(() => btn?.classList.remove('saluda'), 1350);
+        clearTimeout(state.lepaSpeechTimer);
+        state.lepaSpeechTimer = setTimeout(() => el.classList.add('oculto'), duracionMs);
+    }
+
+    function iniciarAnimacionesLepa() {
+        const fabSvg = $('lepaFabSvg');
+        const sheetAv = $('lepaSheetAvatar');
+        if (fabSvg) fabSvg.innerHTML = svgTortugaLepa(false);
+        if (sheetAv) sheetAv.innerHTML = svgTortugaLepa(false);
+
+        setTimeout(() => {
+            if (state.perfil) {
+                mostrarGloboLepa(`¡Hola ${state.perfil.nombreCorto.split(' ')[0]}! Tócame para mandar alertas de trabajo.`, 4200);
+            }
+        }, 1200);
+
+        // Animación ocasional de saludo/ánimo (cada 3.5 min, no invasiva)
+        setInterval(() => {
+            if (!state.perfil || document.visibilityState === 'hidden') return;
+            if (!$('lepaSheetBackdrop')?.classList.contains('oculto') || !$('chatSheetBackdrop')?.classList.contains('oculto')) return;
+            const frase = FRASES_LEPA[Math.floor(Math.random() * FRASES_LEPA.length)];
+            mostrarGloboLepa(frase, 4200);
+        }, 210000);
+    }
+    // #endregion
+
+    // #region 4. AUTENTICACIÓN PERFIL + PIN Y GUÍA DE INSTALACIÓN
     function actualizarDotsPin() {
-        const dots = document.querySelectorAll('#pinDots span');
-        dots.forEach((sp, i) => sp.classList.toggle('filled', i < state.pinIngresado.length));
+        document.querySelectorAll('#pinDots span').forEach((sp, i) => {
+            sp.classList.toggle('filled', i < state.pinIngresado.length);
+        });
     }
 
     function seleccionarPerfilPin(key) {
@@ -331,18 +393,56 @@
         }
     }
 
+    function esAppInstalada() {
+        return window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    }
+
+    function actualizarBannerInstalacion() {
+        const banner = $('installBanner');
+        if (!banner) return;
+        const ocultoPorUsuario = sessionStorage.getItem(INSTALL_DISMISS_KEY) === '1';
+        banner.classList.toggle('oculto', esAppInstalada() || ocultoPorUsuario);
+    }
+
+    function abrirGuiaInstalacion() {
+        haptic(8);
+        $('perfilSheetBackdrop')?.classList.add('oculto');
+        const esIos = /iPad|iPhone|iPod/i.test(navigator.userAgent);
+        cambiarTabInstallOs(esIos ? 'ios' : 'android');
+        $('btnNativeInstall')?.classList.toggle('oculto', !state.deferredInstallPrompt);
+        $('installSheetBackdrop')?.classList.remove('oculto');
+    }
+
+    function cambiarTabInstallOs(os) {
+        document.querySelectorAll('#installOsTabs .seg-btn').forEach(b => {
+            b.classList.toggle('activa', b.dataset.os === os);
+        });
+        $('installPanelAndroid')?.classList.toggle('oculto', os !== 'android');
+        $('installPanelIos')?.classList.toggle('oculto', os !== 'ios');
+    }
+
     function iniciarSesionAsesor(perfil) {
         state.perfil = perfil;
         $('pinGate')?.classList.add('oculto');
         $('appShell')?.classList.remove('oculto');
         setTxt('headerAsesorNombre', perfil.nombreCorto);
+        setTxt('headerPerfilChip', perfil.iniciales);
         setTxt('perfilSheetNombre', perfil.nombreCorto);
-        actualizarEtiquetaPeriodo();
+        const hoyStr = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
+        setTxt('perfilSheetFechaHoy', `Información al día · ${hoyStr}`);
+        actualizarBannerInstalacion();
         iniciarFirebase();
+        activarPresenciaAsesor();
+        inicializarCatalogoPrecios();
         renderTodo();
+        iniciarAnimacionesLepa();
     }
 
     function cerrarSesionAsesor() {
+        if (rtdb && state.perfil) {
+            rtdb.ref(`presencia_usuarios/${state.perfil.lepaId}`).update({ online: false, ts: Date.now(), hora: horaAhora() }).catch(() => {});
+        }
+        if (state.presenciaTimer) { clearInterval(state.presenciaTimer); state.presenciaTimer = null; }
         localStorage.removeItem(SESSION_KEY);
         $('perfilSheetBackdrop')?.classList.add('oculto');
         state.perfil = null;
@@ -353,7 +453,28 @@
     }
     // #endregion
 
-    // #region 4. FIREBASE EN VIVO (SOLO TABLERO-PRUEBAS)
+    // #region 5. FIREBASE EN VIVO Y PRESENCIA
+    function activarPresenciaAsesor() {
+        if (!rtdb || !state.perfil) return;
+        if (state.presenciaTimer) clearInterval(state.presenciaTimer);
+        const presRef = rtdb.ref(`presencia_usuarios/${state.perfil.lepaId}`);
+        const publicar = () => {
+            if (!state.perfil) return;
+            presRef.update({
+                online: true,
+                nombre: state.perfil.nombreLepa,
+                ts: Date.now(),
+                hora: horaAhora(),
+                origen: 'movil_asesor'
+            }).catch(() => {});
+        };
+        try { presRef.onDisconnect().update({ online: false }); } catch (_) { /* noop */ }
+        publicar();
+        state.presenciaTimer = setInterval(() => {
+            if (document.visibilityState !== 'hidden') publicar();
+        }, 60000);
+    }
+
     function iniciarFirebase() {
         if (state.fbIniciado || typeof firebase === 'undefined') return;
         state.fbIniciado = true;
@@ -362,7 +483,7 @@
         rtdb = app.database();
         fsDb = app.firestore();
 
-        // 1. Avance del mes actual (comisiones_app: solo leemos ventas/objetivo, KPIs y servicios; NUNCA mostramos comisiones $)
+        // 1. Mi avance al día (solo ventas/objetivo, KPIs refacciones y servicios; SIN comisiones $)
         fsDb.collection('comisiones_app').onSnapshot((snap) => {
             const docs = {};
             snap.forEach(d => { docs[d.id] = d.data()?.datos; });
@@ -373,17 +494,28 @@
                 servicios: docs.servicios_data || {},
                 historial: docs.historial_auditorias || {}
             };
-            if (esMesActual()) renderAvance();
+            renderAvance();
         }, (err) => console.error('Error comisiones_app:', err));
 
-        // 2. Citas diarias (Prepiking en vivo)
+        // 2. Citas diarias en vivo
         rtdb.ref('citas_diarias').on('value', (snap) => {
             state.citasRaw = snap.val() || {};
             renderAvance();
             renderCitas();
+            if (state.citaDetalleKey && !$('detailSheetBackdrop')?.classList.contains('oculto')) {
+                const cAct = state.citasRaw[state.citaDetalleKey];
+                if (cAct) abrirDetalleCita({ key: state.citaDetalleKey, ...cAct }, true);
+            }
         }, (err) => console.error('Error citas_diarias:', err));
 
-        // 3. Mensajes LEPA (últimos 60)
+        // 3. Presencia en vivo (Activo / Inactivo) de todo el ecosistema
+        rtdb.ref('presencia_usuarios').on('value', (snap) => {
+            state.presencia = snap.val() || {};
+            if (!$('lepaSheetBackdrop')?.classList.contains('oculto')) renderPanelLepa();
+            if (!$('chatSheetBackdrop')?.classList.contains('oculto')) renderDestChipsChat();
+        }, (err) => console.error('Error presencia_usuarios:', err));
+
+        // 4. Alertas LEPA
         rtdb.ref('mensajes_lepa').limitToLast(60).on('value', (snap) => {
             const raw = snap.val() || {};
             const lista = Object.entries(raw).map(([k, v]) => (v ? { ...v, id: v.id || k } : null)).filter(Boolean);
@@ -395,19 +527,20 @@
                     if (m.para === state.perfil.lepaId && m.estado === 'pendiente' && !prevIds.has(m.id) && !state.vistosIds.has(m.id)) {
                         state.vistosIds.add(m.id);
                         mostrarPushBanner({
-                            titulo: `${m.deNombre || 'Equipo'} te escribió`,
-                            sub: [m.vehiculo, m.placas, m.cliente].filter(Boolean).join(' · ') || 'Mensaje LEPA',
+                            titulo: `Alerta de ${m.deNombre || 'Equipo'}`,
+                            sub: [m.vehiculo, m.placas, m.cliente].filter(Boolean).join(' · ') || 'Alerta de trabajo',
                             texto: m.texto || '',
                             unidadKey: m.unidadKey || ''
                         });
+                        mostrarGloboLepa(`¡Alerta de ${nombreCortoPorId(m.de)}! Tócame para revisarla.`, 5500);
                     }
                 });
             }
-            actualizarBadgesMensajes();
-            renderMensajes();
+            actualizarEstadoLepa();
+            if (!$('lepaSheetBackdrop')?.classList.contains('oculto')) renderPanelLepa();
         }, (err) => console.error('Error mensajes_lepa:', err));
 
-        // 4. Conversaciones por unidad (últimas 50)
+        // 5. Hilos de alertas / conversaciones
         rtdb.ref('conversaciones_unidad').limitToLast(50).on('value', (snap) => {
             const prev = state.conversaciones || {};
             const next = snap.val() || {};
@@ -429,7 +562,7 @@
                             } else {
                                 mostrarPushBanner({
                                     titulo: `${msg.deNombre || 'Equipo'} respondió`,
-                                    sub: [meta.vehiculo, meta.placas, meta.cliente].filter(Boolean).join(' · ') || 'Conversación',
+                                    sub: [meta.vehiculo, meta.placas, meta.cliente].filter(Boolean).join(' · ') || 'Alerta de trabajo',
                                     texto: msg.texto || '',
                                     unidadKey: uKey
                                 });
@@ -444,36 +577,18 @@
                 state.cargaInicialChatLista = true;
             }
 
-            actualizarBadgesMensajes();
+            actualizarEstadoLepa();
             if (!$('chatSheetBackdrop')?.classList.contains('oculto') && state.chatContext?.unidadKey) {
                 renderHiloChatActivo();
             }
-            if (state.vista === 'citas') renderCitas();
-            if (state.vista === 'mensajes') renderMensajes();
+            if (!$('lepaSheetBackdrop')?.classList.contains('oculto')) {
+                renderPanelLepa();
+            }
         }, (err) => console.error('Error conversaciones_unidad:', err));
-
-        cargarSnapshotSiHistorico();
-    }
-
-    function cargarSnapshotSiHistorico() {
-        if (!fsDb) return;
-        if (esMesActual()) {
-            state.snapshotMes = null;
-            renderAvance();
-            return;
-        }
-        const clave = `${state.anio}_${state.mes}`;
-        fsDb.collection('historico_mensual').doc(clave).get().then(doc => {
-            state.snapshotMes = doc.exists ? (doc.data()?.asesores || null) : null;
-            renderAvance();
-        }).catch(() => {
-            state.snapshotMes = null;
-            renderAvance();
-        });
     }
     // #endregion
 
-    // #region 5. VISTA 1: MI AVANCE (SOLO DEL ASESOR ACTIVO, SIN COMISIONES $)
+    // #region 6. VISTA 1: MI AVANCE AL DÍA (SIN COMISIONES $)
     function buscarClaveAsesor(obj) {
         if (!obj || !state.perfil) return null;
         const tok = state.perfil.matchToken;
@@ -482,21 +597,20 @@
 
     function renderAvance() {
         if (!state.perfil) return;
-        const src = esMesActual() ? (state.asesoresLive || {}) : (state.snapshotMes || {});
+        const src = state.asesoresLive || {};
         const caratula = src.caratula || {};
         const kpiConfig = src.kpi_config || {};
         const kpiData = src.kpi_data || {};
         const servicios = src.servicios || {};
         const historial = src.historial || {};
 
-        // 1. Mi Venta vs Objetivo (NUNCA mostramos comisión $)
         const keyCar = buscarClaveAsesor(caratula);
         const miCar = keyCar ? caratula[keyCar] : {};
         const objetivo = parseNum(miCar?.objetivo);
         const venta = parseNum(miCar?.venta);
         const faltante = Math.max(0, objetivo - venta);
         const alcance = objetivo > 0 ? (venta / objetivo) * 100 : 0;
-        const idealPct = calcularRitmoIdealMes();
+        const idealPct = calcularRitmoIdealMesActual();
 
         setTxt('avVentaReal', fmtMoney.format(venta));
         setTxt('avObjetivoTxt', `Objetivo: ${fmtMoney.format(objetivo)}`);
@@ -513,23 +627,22 @@
 
         const keyHist = buscarClaveAsesor(historial);
         const ultFecha = keyHist && historial[keyHist]?.fecha ? historial[keyHist].fecha : '';
-        setTxt('avFechaSyncTxt', ultFecha ? `Act: ${ultFecha}` : (esMesActual() ? 'En vivo' : `Mes ${state.mes}/${state.anio}`));
+        setTxt('avFechaSyncTxt', ultFecha ? `Act: ${ultFecha}` : 'En vivo al día');
 
-        // 2. Mis Citas de Hoy (resumen)
+        // Mis Citas de Hoy
         const hoyInt = dateToInt(hoyDate());
-        const anioNum = parseInt(state.anio, 10);
+        const anioNum = new Date().getFullYear();
         const misHoy = Object.values(state.citasRaw || {}).filter(c => {
             if (!c || !c.Fecha) return false;
             const d = parseFecha(c.Fecha, anioNum);
             return dateToInt(d) === hoyInt && esDeMiAsesor(c.Asesor || c.asesor);
         });
         const recHoy = misHoy.filter(esRecibidoCita).length;
-        const nsHoy = misHoy.filter(esNoShow).length;
-        const pendHoy = Math.max(0, misHoy.length - recHoy - nsHoy);
+        const pendHoy = misHoy.filter(c => !esRecibidoCita(c) && !esNoShow(c)).length;
         setTxt('avCitasHoyNum', String(misHoy.length));
-        setTxt('avCitasHoySub', `Rec: ${recHoy} · Pend: ${pendHoy}${nsHoy ? ` · NS:${nsHoy}` : ''}`);
+        setTxt('avCitasHoySub', `Llegaron: ${recHoy} · Pend: ${pendHoy}`);
 
-        // 3. Mis KPIs de Refacciones
+        // Mis KPIs de Refacciones
         const keyKpi = buscarClaveAsesor(kpiData);
         const misKpis = keyKpi ? (kpiData[keyKpi] || {}) : {};
         const conceptos = Object.entries(kpiConfig);
@@ -538,9 +651,8 @@
 
         if (kpiCont) {
             if (!conceptos.length) {
-                kpiCont.innerHTML = `<div class="empty-state">Sin KPIs de refacciones configurados en este periodo.</div>`;
+                kpiCont.innerHTML = `<div class="empty-state">Sin KPIs de refacciones configurados.</div>`;
             } else {
-                // La meta de agencia se divide entre los 2 asesores como referencia individual clara
                 const numAsesores = Math.max(1, Object.keys(kpiData).length || 2);
                 kpiCont.innerHTML = conceptos.map(([conc, metaRaw]) => {
                     const val = Math.round(parseNum(misKpis[conc]));
@@ -555,7 +667,7 @@
                             <span class="${cls}">${val} uds${metaInd > 0 ? ` / ${metaInd}` : ''}</span>
                         </div>
                         <div class="div-row-meta">
-                            <span>${metaInd > 0 ? `Ref. individual (${pct.toFixed(0)}%)` : 'Sin meta asignada'}</span>
+                            <span>${metaInd > 0 ? `Avance ${pct.toFixed(0)}%` : 'Acumulado del mes'}</span>
                             <span>${metaEq > 0 ? `Meta agencia: ${metaEq}` : ''}</span>
                         </div>
                         <div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, Math.max(0, pct))}%"></div></div>
@@ -565,7 +677,7 @@
         }
         setTxt('avKpiTotalPill', `${sumUds} uds`);
 
-        // 4. Mis Servicios por Kilometraje (10k a 100k+)
+        // Mis Servicios por Kilometraje
         const keyServ = buscarClaveAsesor(servicios);
         const misServ = keyServ ? (servicios[keyServ] || {}) : {};
         let totalServ = 0;
@@ -583,27 +695,25 @@
     }
     // #endregion
 
-    // #region 6. VISTA 2: CITAS / PREPIKING
+    // #region 7. VISTA 2: CITAS (SOLO HOY Y PRÓXIMO DÍA LABORAL + CONFIRMAR LLEGADA + PLACAS)
     function renderCitas() {
         if (!state.perfil) return;
         const hoy = hoyDate();
         const hoyInt = dateToInt(hoy);
         const prox = obtenerProximoDiaHabil();
         const proxInt = dateToInt(prox);
-        const mesNum = parseInt(state.mes, 10);
-        const anioNum = parseInt(state.anio, 10);
+        const anioNum = hoy.getFullYear();
 
         setTxt('lblCitasProx', `${DIAS_SEM[prox.getDay()]} ${String(prox.getDate()).padStart(2, '0')}/${String(prox.getMonth() + 1).padStart(2, '0')}`);
 
-        const base = Object.entries(state.citasRaw || {}).map(([k, c]) => {
+        const misCitas = Object.entries(state.citasRaw || {}).map(([k, c]) => {
             if (!c || !c.Fecha) return null;
-            if (state.citasScope === 'mias' && !esDeMiAsesor(c.Asesor || c.asesor)) return null;
+            if (!esDeMiAsesor(c.Asesor || c.asesor)) return null;
             const d = parseFecha(c.Fecha, anioNum);
             if (!d) return null;
             return {
                 key: k,
                 ...c,
-                _d: d,
                 _fInt: dateToInt(d),
                 _ref: obtenerEstadoRef(c),
                 _rec: esRecibidoCita(c),
@@ -611,132 +721,316 @@
             };
         }).filter(Boolean);
 
-        const arrHoy = base.filter(c => c._fInt === hoyInt);
-        const arrProx = base.filter(c => c._fInt === proxInt);
-        const arrMes = base.filter(c => (c._d.getMonth() + 1) === mesNum && c._d.getFullYear() === anioNum);
-        const arrNs = arrMes.filter(c => c._ns);
+        const arrHoy = misCitas.filter(c => c._fInt === hoyInt);
+        const arrProx = misCitas.filter(c => c._fInt === proxInt);
 
         setTxt('cntCitasHoy', String(arrHoy.length));
         setTxt('cntCitasProx', String(arrProx.length));
-        setTxt('cntCitasMes', String(arrMes.length));
-        setTxt('cntCitasNs', String(arrNs.length));
 
-        let lista = state.citasPeriodo === 'hoy' ? arrHoy
-            : (state.citasPeriodo === 'proximo' ? arrProx
-            : (state.citasPeriodo === 'noshow' ? arrNs : arrMes));
-
-        if (state.citasEstado === 'ok_ref') lista = lista.filter(c => c._ref === 'ok');
-        else if (state.citasEstado === 'rech_ref') lista = lista.filter(c => c._ref === 'rechazada');
-        else if (state.citasEstado === 'asist') lista = lista.filter(c => c._rec);
-        else if (state.citasEstado === 'pend') lista = lista.filter(c => !c._rec && !c._ns);
-
+        let lista = state.citasPeriodo === 'hoy' ? arrHoy : arrProx;
         const q = ($('citasBuscar')?.value || '').trim().toLowerCase();
         if (q) {
             lista = lista.filter(c => `${c.Cliente || ''} ${c.Vehiculo || ''} ${c.Placas || ''} ${c.Folio || ''} ${c.Servicio || ''}`.toLowerCase().includes(q));
         }
-
-        lista = [...lista].sort((a, b) => {
-            if (state.citasPeriodo === 'mes' || state.citasPeriodo === 'noshow') {
-                if (b._fInt !== a._fInt) return b._fInt - a._fInt;
-            }
-            return horaAMinutos(a.Hora) - horaAMinutos(b.Hora);
-        });
+        lista = [...lista].sort((a, b) => horaAMinutos(a.Hora) - horaAMinutos(b.Hora));
 
         const cont = $('citasLista');
         if (!cont) return;
         if (!lista.length) {
-            cont.innerHTML = `<div class="empty-state">No hay citas en este filtro.</div>`;
+            cont.innerHTML = `<div class="empty-state">No tienes citas programadas para ${state.citasPeriodo === 'hoy' ? 'hoy' : 'el próximo día laboral'}.</div>`;
             return;
         }
 
-        cont.innerHTML = lista.slice(0, 80).map((c, idx) => {
-            const sev = c._ns ? 'sev-err' : (c._ref === 'rechazada' ? 'sev-err' : (c._rec ? 'sev-ok' : ''));
+        cont.innerHTML = lista.map((c, idx) => {
+            const sev = c._ns ? 'sev-err' : (c._rec ? 'sev-ok' : (c._ref === 'rechazada' ? 'sev-err' : ''));
             const estAsist = c._ns
                 ? `<span class="mini-tag err">NO SHOW</span>`
-                : (c._rec ? `<span class="mini-tag ok">ASISTIÓ</span>` : `<span class="mini-tag info">${esc(c.Hora || 'PEND.')}</span>`);
+                : (c._rec
+                    ? `<span class="mini-tag ok">✓ Llegó${c.timeAsis ? ` ${esc(c.timeAsis)}` : ''}</span>`
+                    : `<span class="mini-tag info">${esc(c.Hora || 'Por llegar')}</span>`);
             const estRef = c._ref === 'ok'
                 ? `<span class="mini-tag ok">Ref. OK</span>`
                 : (c._ref === 'rechazada' ? `<span class="mini-tag err">Ref. Rechazada</span>` : `<span class="mini-tag warn">Ref. Pend.</span>`);
-            const tecTag = c.tecnico ? `<span class="mini-tag">${esc(String(c.tecnico).split('·')[0].trim())}</span>` : '';
-            const fechaTag = (state.citasPeriodo === 'mes' || state.citasPeriodo === 'noshow')
-                ? `<span class="mini-tag">${esc(c.Fecha)}</span>` : '';
-
-            const uKey = construirUnidadKey(c);
-            const st = obtenerConteoHilo(uKey);
-            const chatDot = st.noLeidos > 0
-                ? `<span class="mini-dot">${st.noLeidos > 9 ? '9+' : st.noLeidos}</span>` : '';
+            const placaTag = `<span class="mini-tag">${esc(c.Placas || 'Sin placas')}</span>`;
 
             return `<div class="cita-row ${sev}" data-cita-idx="${idx}">
                 <div class="cita-main">
                     <div class="cita-top">
                         <span class="cita-cli">${esc(c.Cliente || 'Cliente')}</span>
                     </div>
-                    <div class="cita-sub">${esc(modeloCorto(c.Vehiculo))} · ${esc(c.Placas || 'S/P')}${state.citasScope === 'todas' ? ` · ${esc(normAsesor(c.Asesor))}` : ''}</div>
-                    <div class="cita-badges">${fechaTag}${estAsist}${estRef}${tecTag}</div>
+                    <div class="cita-sub">${esc(modeloCorto(c.Vehiculo))} · ${esc(c.Servicio || 'Servicio')}</div>
+                    <div class="cita-badges">${estAsist}${placaTag}${estRef}</div>
                 </div>
-                <button type="button" class="cita-chat-btn ${st.noLeidos > 0 ? 'has-new' : ''}" data-cita-chat="${idx}" title="Preguntar por esta unidad" aria-label="Preguntar por esta unidad">
-                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                    ${chatDot}
-                </button>
+                <span class="cita-arrow">›</span>
             </div>`;
         }).join('');
 
-        cont.querySelectorAll('[data-cita-chat]').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                const c = lista[parseInt(btn.dataset.citaChat, 10)];
-                if (c) abrirChatUnidad(c);
-            });
-        });
         cont.querySelectorAll('[data-cita-idx]').forEach(row => {
             row.addEventListener('click', () => {
                 const c = lista[parseInt(row.dataset.citaIdx, 10)];
-                if (c) abrirDetalleCita(c);
+                if (c) abrirDetalleCita(c, false);
             });
         });
     }
 
-    function abrirDetalleCita(c) {
-        haptic(8);
-        setTxt('detailTitle', c.Cliente || 'Cita');
-        setTxt('detailSub', `${c.Fecha || ''} ${c.Hora || ''} · Folio #${c.Folio || c.key}`);
+    function abrirDetalleCita(c, silencioso = false) {
+        if (!silencioso) haptic(8);
+        state.citaDetalleKey = c.key;
 
-        const refTxt = c._ref === 'ok' ? 'Confirmadas / Listas' : (c._ref === 'rechazada' ? 'Rechazadas / Faltante' : 'Pendiente de validar');
+        const recibido = esRecibidoCita(c);
+        const refEstado = obtenerEstadoRef(c);
+        const refTxt = refEstado === 'ok' ? 'Confirmadas / Listas' : (refEstado === 'rechazada' ? 'Rechazadas / Faltante' : 'Pendiente');
         const tallerTxt = c.tecnico
             ? `${c.tecnico}${c.estado_taller ? ` (${c.estado_taller})` : ''}`
-            : (c._rec ? 'Recibido · Sin asignar a bahía' : 'Aún no ingresa');
+            : (recibido ? 'Recibido · En espera de técnico' : 'Por llegar');
+
+        setTxt('detailTitle', c.Cliente || 'Cliente');
+        setTxt('detailSub', `${c.Fecha || ''} ${c.Hora || ''} · Folio #${c.Folio || c.key}`);
+
+        const bloqueLlegada = recibido
+            ? `<div class="llegada-ok-bar">
+                <span>✓ Llegada confirmada${c.timeAsis ? ` (${esc(c.timeAsis)})` : ''}</span>
+                <button type="button" class="btn-deshacer-sm" id="btnDeshacerLlegada">Deshacer</button>
+              </div>`
+            : `<button type="button" class="btn-confirm-llegada" id="btnConfirmarLlegada">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Confirmar llegada del cliente</span>
+              </button>`;
 
         const body = $('detailBody');
         if (body) {
             body.innerHTML = `
+                <div class="llegada-box">
+                    <div>
+                        <label class="field-lbl" for="detailPlacasInput">Placas del vehículo (editable)</label>
+                        <div class="placa-edit-row">
+                            <input type="text" id="detailPlacasInput" class="placa-input" maxlength="16" value="${esc(c.Placas && c.Placas !== 'S/P' ? c.Placas : '')}" placeholder="Ej. YXX-123-A">
+                            <button type="button" class="btn-primary" id="btnGuardarPlacas" style="height:42px; padding:0 15px;">Guardar</button>
+                        </div>
+                    </div>
+                    ${bloqueLlegada}
+                </div>
+
                 <div class="detail-grid">
                     <div class="detail-cell"><span>Vehículo</span><strong>${esc(c.Vehiculo || '—')}</strong></div>
-                    <div class="detail-cell"><span>Placas / VIN</span><strong>${esc(c.Placas || 'S/P')}${c.VIN || c.Serie ? ` · ${esc(c.VIN || c.Serie)}` : ''}</strong></div>
-                    <div class="detail-cell"><span>Asesor</span><strong>${esc(normAsesor(c.Asesor))}</strong></div>
+                    <div class="detail-cell"><span>VIN / Serie</span><strong>${esc(c.VIN || c.Serie || '—')}</strong></div>
                     <div class="detail-cell"><span>Refacciones</span><strong>${esc(refTxt)}</strong></div>
-                    <div class="detail-cell" style="grid-column:span 2;"><span>Taller / Técnico</span><strong>${esc(tallerTxt)}</strong></div>
+                    <div class="detail-cell"><span>Taller</span><strong>${esc(tallerTxt)}</strong></div>
                 </div>
                 <div class="detail-block">
                     <span>Servicio Solicitado</span>
                     <p>${esc(c.Servicio || 'Sin descripción registrada.')}</p>
                 </div>
-                ${(c.motivo || c.comentarios || c.observaciones || c.comentario_refacciones) ? `
+                ${(c.comentario_refacciones || c.comentarios || c.observaciones) ? `
                 <div class="detail-block">
-                    <span>Observaciones / Motivo</span>
-                    <p>${esc(c.comentario_refacciones || c.motivo || c.comentarios || c.observaciones)}</p>
+                    <span>Comentarios</span>
+                    <p>${esc(c.comentario_refacciones || c.comentarios || c.observaciones)}</p>
                 </div>` : ''}
-                <button type="button" class="btn-primary" id="btnDetailPreguntar" style="width:100%; height:44px;">Preguntar por esta unidad</button>
+                <button type="button" class="btn-secondary" id="btnDetailLepaAlerta" style="width:100%; height:42px;">
+                    🔔 Enviar alerta de trabajo con LEPA
+                </button>
             `;
-            $('btnDetailPreguntar')?.addEventListener('click', () => {
+
+            const inpPl = $('detailPlacasInput');
+            inpPl?.addEventListener('input', () => { inpPl.value = inpPl.value.toUpperCase(); });
+
+            $('btnGuardarPlacas')?.addEventListener('click', () => {
+                if (!rtdb || !c.key) return;
+                const nuevaPlaca = (inpPl?.value || '').trim().toUpperCase() || 'S/P';
+                rtdb.ref(`citas_diarias/${c.key}`).update({ Placas: nuevaPlaca })
+                    .then(() => { haptic(10); showToast(`Placas actualizadas: ${nuevaPlaca}`); })
+                    .catch(() => showToast('Error al guardar placas'));
+            });
+
+            $('btnConfirmarLlegada')?.addEventListener('click', () => {
+                if (!rtdb || !c.key) return;
+                const nuevaPlaca = (inpPl?.value || '').trim().toUpperCase();
+                const hora = horaAhora();
+                const payload = {
+                    asistio: 'Sí',
+                    timeAsis: hora,
+                    fechaHoraNoShow: ''
+                };
+                if (nuevaPlaca) payload.Placas = nuevaPlaca;
+                rtdb.ref(`citas_diarias/${c.key}`).update(payload)
+                    .then(() => {
+                        haptic([12, 30, 12]);
+                        showToast(`Llegada confirmada (${hora})`);
+                    })
+                    .catch(() => showToast('Error al confirmar llegada'));
+            });
+
+            $('btnDeshacerLlegada')?.addEventListener('click', () => {
+                if (!rtdb || !c.key) return;
+                if (!confirm(`¿Regresar a ${c.Cliente || 'este cliente'} a estatus "Por llegar"?`)) return;
+                rtdb.ref(`citas_diarias/${c.key}`).update({ asistio: '', timeAsis: '', fechaHoraNoShow: '' })
+                    .then(() => { haptic(8); showToast('Llegada revertida a Por llegar'); })
+                    .catch(() => showToast('Error al deshacer llegada'));
+            });
+
+            $('btnDetailLepaAlerta')?.addEventListener('click', () => {
                 $('detailSheetBackdrop')?.classList.add('oculto');
                 abrirChatUnidad(c);
             });
         }
+
         $('detailSheetBackdrop')?.classList.remove('oculto');
     }
     // #endregion
 
-    // #region 7. VISTA 3: MENSAJERÍA Y CHAT EN VIVO (TODAS LAS ÁREAS)
+    // #region 8. VISTA 3: PRECIOS Y QUÉ INCLUYE CADA SERVICIO
+    function inicializarCatalogoPrecios() {
+        const cat = window.CATALOGO_SERVICIOS_HYUNDAI;
+        if (!cat) return;
+        const selMod = $('selPrecioModelo');
+        const selKm = $('selPrecioKm');
+        if (!selMod || !selKm || selMod.dataset.ready) return;
+        selMod.dataset.ready = '1';
+
+        poblarSelectModelos('');
+        selKm.innerHTML = cat.KM_OPCIONES.map(km =>
+            `<option value="${km}">${(km * 1000).toLocaleString('es-MX')} km</option>`
+        ).join('');
+
+        const strip = $('preciosKmStrip');
+        if (strip) {
+            strip.innerHTML = KM_RAPIDOS.map(km =>
+                `<button type="button" class="km-pill ${km === state.precioKmSel ? 'activa' : ''}" data-km-quick="${km}">${km}k</button>`
+            ).join('');
+            strip.addEventListener('click', (e) => {
+                const b = e.target.closest('[data-km-quick]');
+                if (!b) return;
+                haptic(6);
+                state.precioKmSel = parseInt(b.dataset.kmQuick, 10);
+                if ($('selPrecioKm')) $('selPrecioKm').value = String(state.precioKmSel);
+                renderPreciosServicio();
+            });
+        }
+
+        selMod.addEventListener('change', () => {
+            state.precioModeloSel = selMod.value;
+            renderPreciosServicio();
+        });
+        selKm.addEventListener('change', () => {
+            state.precioKmSel = parseInt(selKm.value, 10) || 10;
+            renderPreciosServicio();
+        });
+        $('preciosFiltroModelo')?.addEventListener('input', (e) => {
+            poblarSelectModelos(e.target.value || '');
+            renderPreciosServicio();
+        });
+        $('btnCopiarCotizacionWA')?.addEventListener('click', copiarCotizacionWhatsApp);
+
+        renderPreciosServicio();
+    }
+
+    function poblarSelectModelos(filtro) {
+        const cat = window.CATALOGO_SERVICIOS_HYUNDAI;
+        const selMod = $('selPrecioModelo');
+        if (!cat || !selMod) return;
+        const q = String(filtro || '').trim().toLowerCase();
+        const filtrados = q ? cat.MODELOS.filter(m => m.toLowerCase().includes(q)) : cat.MODELOS;
+        const lista = filtrados.length ? filtrados : cat.MODELOS;
+
+        selMod.innerHTML = lista.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+        if (lista.includes(state.precioModeloSel)) {
+            selMod.value = state.precioModeloSel;
+        } else {
+            state.precioModeloSel = lista[0] || '';
+            selMod.value = state.precioModeloSel;
+        }
+    }
+
+    function renderPreciosServicio() {
+        const cat = window.CATALOGO_SERVICIOS_HYUNDAI;
+        if (!cat || !state.precioModeloSel) return;
+        const cot = cat.obtenerCotizacion(state.precioModeloSel, state.precioKmSel);
+        if (!cot) return;
+
+        const kmTxt = `${(cot.kmMiles * 1000).toLocaleString('es-MX')} km`;
+        setTxt('preciosKmPill', kmTxt);
+        setTxt('preciosIncluyeTitulo', `¿Qué incluye el de ${kmTxt}?`);
+        setTxt('preciosIncluyeCount', `${cot.incluye.length} conceptos`);
+
+        document.querySelectorAll('#preciosKmStrip .km-pill').forEach(b => {
+            b.classList.toggle('activa', parseInt(b.dataset.kmQuick, 10) === cot.kmMiles);
+        });
+
+        const oro = cot.paquetes.find(p => p.key === 'oro');
+        const otros = cot.paquetes.filter(p => p.key !== 'oro');
+
+        const pkgWrap = $('preciosPaquetesWrap');
+        if (pkgWrap) {
+            pkgWrap.innerHTML = `
+                ${oro ? `<div class="pkg-oro-card">
+                    <div class="pkg-oro-top">
+                        <strong style="font-size:0.9rem;">${esc(oro.nombre)}</strong>
+                        <span class="pkg-oro-badge">Recomendado</span>
+                    </div>
+                    <div class="pkg-oro-price">${fmtMoney.format(oro.precio)}</div>
+                    <div class="pkg-oro-desc">${esc(oro.desc)} · IVA incluido</div>
+                </div>` : ''}
+                <div class="pkg-grid-3">
+                    ${otros.map(p => `
+                        <div class="pkg-card-sm">
+                            <span>${esc(p.corto)}</span>
+                            <strong>${fmtMoney.format(p.precio)}</strong>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        const listEl = $('preciosIncluyeList');
+        if (listEl) {
+            listEl.innerHTML = cot.incluye.map(item => `
+                <li>
+                    <span class="incluye-check">✓</span>
+                    <span>${esc(item)}</span>
+                </li>
+            `).join('');
+        }
+    }
+
+    async function copiarCotizacionWhatsApp() {
+        const cat = window.CATALOGO_SERVICIOS_HYUNDAI;
+        if (!cat || !state.precioModeloSel) return;
+        const cot = cat.obtenerCotizacion(state.precioModeloSel, state.precioKmSel);
+        if (!cot) return;
+
+        const kmTxt = `${(cot.kmMiles * 1000).toLocaleString('es-MX')} km`;
+        const lineasPkg = cot.paquetes.map(p =>
+            `${p.recomendado ? '⭐ ' : '• '}*${p.nombre}:* ${fmtMoney.format(p.precio)}`
+        ).join('\n');
+        const lineasInc = cot.incluye.map(i => `✓ ${i}`).join('\n');
+
+        const texto = `🚗 *Hyundai Coatzacoalcos · Cotización de Servicio*\n`
+            + `*Modelo:* ${cot.modelo}\n`
+            + `*Servicio:* ${kmTxt} (precios con IVA incluido)\n\n`
+            + `*Paquetes disponibles:*\n${lineasPkg}\n\n`
+            + `*¿Qué incluye el servicio?*\n${lineasInc}\n\n`
+            + `Quedo atento para confirmar su cita. — ${state.perfil?.nombreCorto || 'Asesor de Servicio'}`;
+
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(texto);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = texto;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+            }
+            haptic(10);
+            showToast('Cotización copiada para WhatsApp');
+        } catch (_) {
+            showToast('No se pudo copiar automáticamente');
+        }
+    }
+    // #endregion
+
+    // #region 9. LEPA: ALERTAS DE TRABAJO (SOLO NOMBRES + ACTIVO/INACTIVO + ✓ VISTO)
     function obtenerConteoHilo(unidadKey) {
         if (!state.perfil) return { total: 0, noLeidos: 0, ultimoTs: 0 };
         const conv = state.conversaciones[unidadKey];
@@ -762,7 +1056,7 @@
             });
     }
 
-    function actualizarBadgesMensajes() {
+    function actualizarEstadoLepa() {
         if (!state.perfil) return;
         const miId = state.perfil.lepaId;
         const pendLepa = obtenerMisAlertasLepa().filter(m => m.estado === 'pendiente');
@@ -773,20 +1067,22 @@
         }, 0);
 
         const total = Math.max(pendLepa.length, noLeidosHilos);
-        const txt = total > 9 ? '9+' : String(total);
-        ['hdrMsgBadge', 'navMsgBadge'].forEach(id => {
-            const el = $(id);
-            if (!el) return;
-            el.textContent = txt;
-            el.classList.toggle('oculto', total === 0);
-        });
-        setTxt('avMsgPendNum', String(total));
+        const fabBtn = $('btnLepaFab');
+        const fabSvg = $('lepaFabSvg');
+        const badge = $('lepaFabBadge');
+
+        if (badge) {
+            badge.textContent = total > 9 ? '9+' : String(total);
+            badge.classList.toggle('oculto', total === 0);
+        }
+        if (fabBtn) fabBtn.classList.toggle('alerta', total > 0);
+        if (fabSvg) fabSvg.innerHTML = svgTortugaLepa(total > 0);
 
         const banner = $('avBannerPend');
         if (banner) {
             banner.classList.toggle('oculto', pendLepa.length === 0);
             if (pendLepa.length > 0) {
-                setTxt('avBannerTit', `${pendLepa.length} aviso(s) sin confirmar`);
+                setTxt('avBannerTit', `${pendLepa.length} alerta(s) de trabajo sin confirmar`);
                 setTxt('avBannerSub', `${pendLepa[0].deNombre || 'Equipo'}: ${pendLepa[0].texto || ''}`);
             }
         }
@@ -806,109 +1102,141 @@
         b._t = setTimeout(() => b.classList.remove('visible'), 5200);
     }
 
-    function renderAreasDirectas() {
-        const grid = $('areasDirectasGrid');
-        if (!grid || grid.dataset.ready) return;
-        grid.dataset.ready = '1';
-        grid.innerHTML = DESTINATARIOS.map(d => `
-            <button type="button" class="area-card" data-area-id="${d.id}">
-                <span class="area-tag">${esc(d.grupo)}</span>
-                <strong>${esc(d.corto)}</strong>
-                <small>${esc(d.desc)}</small>
-            </button>
-        `).join('');
-
-        grid.querySelectorAll('[data-area-id]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const areaId = btn.dataset.areaId;
-                const info = DESTINATARIOS.find(x => x.id === areaId);
-                if (!info || !state.perfil) return;
-                const uKey = `DIR_${state.perfil.key.toUpperCase()}_${sanitizarKey(areaId)}`;
-                abrirChatContexto({
-                    unidadKey: uKey,
-                    titulo: `Consulta · ${info.corto}`,
-                    sub: info.nombre,
-                    folio: '',
-                    cliente: 'Consulta directa',
-                    vehiculo: info.corto,
-                    placas: '',
-                    destDefault: areaId.startsWith('taller:') && areaId !== 'taller:jefe' ? [areaId, 'taller:jefe'] : [areaId]
-                });
-            });
-        });
+    function abrirPanelLepa() {
+        haptic(10);
+        $('lepaSpeech')?.classList.add('oculto');
+        renderPanelLepa();
+        $('lepaSheetBackdrop')?.classList.remove('oculto');
     }
 
-    function renderMensajes() {
+    function renderPanelLepa() {
         if (!state.perfil) return;
-        renderAreasDirectas();
+        const miId = state.perfil.lepaId;
 
-        // 1. Alertas LEPA pendientes para este asesor
-        const alertasWrap = $('msgAlertasWrap');
-        const alertas = obtenerMisAlertasLepa().filter(m => m.estado === 'pendiente').slice(0, 12);
-        if (alertasWrap) {
-            alertasWrap.innerHTML = alertas.length ? alertas.map(m => `
-                <div class="lepa-inbox-item pendiente">
-                    <div class="lepa-inbox-head">
-                        <span>${esc(m.deNombre || 'Equipo')}</span>
-                        <span class="status-pill err">${esc(m.hora || '')}</span>
+        // 1. Alertas recibidas pendientes
+        const pendWrap = $('lepaPendientesWrap');
+        const pend = obtenerMisAlertasLepa().filter(m => m.estado === 'pendiente').slice(0, 10);
+        if (pendWrap) {
+            pendWrap.innerHTML = pend.length
+                ? `<div class="section-lbl" style="color:var(--err);">Alertas recibidas (${pend.length})</div>` + pend.map(m => `
+                    <div class="lepa-inbox-item">
+                        <div class="lepa-inbox-head">
+                            <span>${esc(m.deNombre || 'Equipo')}</span>
+                            <span class="status-pill err">${esc(m.hora || '')}</span>
+                        </div>
+                        <div class="lepa-inbox-sub">${esc([m.vehiculo, m.placas, m.cliente].filter(Boolean).join(' · '))}</div>
+                        <div class="lepa-inbox-txt">${esc(m.texto || '')}</div>
+                        <div class="lepa-inbox-actions">
+                            <button type="button" class="btn-secondary" data-resp-msg="${esc(m.id)}">Responder</button>
+                            <button type="button" class="btn-primary" data-ok-msg="${esc(m.id)}">✓ Enterado</button>
+                        </div>
                     </div>
-                    <div class="lepa-inbox-sub">${esc([m.vehiculo, m.placas, m.cliente, m.folio ? `Folio #${m.folio}` : ''].filter(Boolean).join(' · '))}</div>
-                    <div class="lepa-inbox-txt">${esc(m.texto || '')}</div>
-                    <div class="lepa-inbox-actions">
-                        <button type="button" class="btn-secondary" data-resp-msg="${esc(m.id)}">Responder</button>
-                        <button type="button" class="btn-primary" data-ok-msg="${esc(m.id)}">✓ Enterado</button>
-                    </div>
-                </div>
-            `).join('') : '';
+                `).join('')
+                : '';
 
-            alertasWrap.querySelectorAll('[data-ok-msg]').forEach(btn => {
+            pendWrap.querySelectorAll('[data-ok-msg]').forEach(btn => {
                 btn.addEventListener('click', () => marcarAlertaLepaEnterado(btn.dataset.okMsg));
             });
-            alertasWrap.querySelectorAll('[data-resp-msg]').forEach(btn => {
+            pendWrap.querySelectorAll('[data-resp-msg]').forEach(btn => {
                 btn.addEventListener('click', () => {
-                    const m = alertas.find(x => x.id === btn.dataset.respMsg);
+                    const m = pend.find(x => x.id === btn.dataset.respMsg);
                     if (!m) return;
+                    $('lepaSheetBackdrop')?.classList.add('oculto');
                     const uKey = m.unidadKey || `DIR_${state.perfil.key.toUpperCase()}_${sanitizarKey(m.de || 'EQUIPO')}`;
                     abrirChatContexto({
                         unidadKey: uKey,
-                        titulo: m.vehiculo ? `${modeloCorto(m.vehiculo)} · ${m.placas || 'S/P'}` : `Respuesta a ${m.deNombre || 'Equipo'}`,
-                        sub: [m.cliente, m.folio ? `Folio #${m.folio}` : ''].filter(Boolean).join(' · ') || (m.deNombre || ''),
+                        titulo: m.vehiculo ? `${modeloCorto(m.vehiculo)} · ${m.placas || 'S/P'}` : nombreCortoPorId(m.de),
+                        sub: [m.cliente, m.folio ? `Folio #${m.folio}` : ''].filter(Boolean).join(' · ') || 'Alerta de trabajo',
                         folio: m.folio || '',
                         cliente: m.cliente || '',
                         vehiculo: m.vehiculo || '',
                         placas: m.placas || '',
-                        destDefault: m.de && m.de !== state.perfil.lepaId ? [m.de] : ['taller:jefe']
+                        destDefault: m.de && m.de !== miId ? [m.de] : ['taller:jefe']
                     });
                 });
             });
         }
 
-        // 2. Hilos de conversaciones donde participa este asesor
-        const miId = state.perfil.lepaId;
+        // 2. Cuadrícula de nombres (SIN descripciones) + estado Activo / Inactivo en vivo
+        const grid = $('lepaPersonasGrid');
+        if (grid) {
+            grid.innerHTML = DESTINATARIOS.map(d => {
+                const pr = obtenerPresencia(d.id);
+                return `<button type="button" class="person-chip-card ${pr.online ? 'online' : ''}" data-area-id="${d.id}">
+                    <div class="person-top">
+                        <span class="person-name">${esc(d.corto)}</span>
+                        <span class="pres-dot ${pr.online ? 'on' : ''}" title="${esc(pr.texto)}"></span>
+                    </div>
+                    <span class="pres-txt ${pr.online ? 'on' : ''}">${esc(pr.texto)}</span>
+                </button>`;
+            }).join('');
+
+            grid.querySelectorAll('[data-area-id]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const areaId = btn.dataset.areaId;
+                    const info = DESTINATARIOS.find(x => x.id === areaId);
+                    if (!info) return;
+                    $('lepaSheetBackdrop')?.classList.add('oculto');
+                    const uKey = `DIR_${state.perfil.key.toUpperCase()}_${sanitizarKey(areaId)}`;
+                    abrirChatContexto({
+                        unidadKey: uKey,
+                        titulo: info.corto,
+                        sub: obtenerPresencia(areaId).texto,
+                        folio: '',
+                        cliente: '',
+                        vehiculo: info.corto,
+                        placas: '',
+                        destDefault: areaId.startsWith('taller:') && areaId !== 'taller:jefe' ? [areaId, 'taller:jefe'] : [areaId]
+                    });
+                });
+            });
+        }
+
+        // 3. Alertas recientes / hilos con indicador claro de ✓ Visto o Pendiente
         const hilos = Object.entries(state.conversaciones || {})
-            .map(([uKey, conv]) => ({ uKey, meta: conv?.meta || {}, st: obtenerConteoHilo(uKey) }))
+            .map(([uKey, conv]) => {
+                const msgs = conv?.mensajes ? Object.values(conv.mensajes).filter(Boolean).sort((a, b) => (a.ts || 0) - (b.ts || 0)) : [];
+                const ultimo = msgs[msgs.length - 1] || null;
+                return { uKey, meta: conv?.meta || {}, st: obtenerConteoHilo(uKey), ultimo };
+            })
             .filter(h => h.st.total > 0 && Array.isArray(h.meta.participantes) && h.meta.participantes.includes(miId))
             .sort((a, b) => (b.st.noLeidos - a.st.noLeidos) || (b.st.ultimoTs - a.st.ultimoTs));
 
-        setTxt('msgHilosCount', String(hilos.length));
-        const hCont = $('msgHilosLista');
+        const hCont = $('lepaHilosLista');
         if (!hCont) return;
         if (!hilos.length) {
-            hCont.innerHTML = `<div class="empty-state">Aún no tienes conversaciones. Toca el ícono de chat en cualquier cita o entra a "Preguntar a un Área".</div>`;
+            hCont.innerHTML = `<div class="empty-state">Toca cualquier nombre arriba para mandar una alerta de trabajo.</div>`;
             return;
         }
 
-        hCont.innerHTML = hilos.slice(0, 35).map((h, idx) => {
+        hCont.innerHTML = hilos.slice(0, 25).map((h, idx) => {
             const m = h.meta;
-            const otros = (m.participantes || []).filter(p => p !== miId).map(nombreCortoPorId).join(' · ');
+            const otros = (m.participantes || []).filter(p => p !== miId);
+            const otrosNom = otros.map(nombreCortoPorId).join(', ');
+            let vistoTag = '';
+            if (h.ultimo && h.ultimo.de === miId) {
+                const lp = h.ultimo.leidoPor || {};
+                const vistos = otros.filter(id => Boolean(lp[id]));
+                vistoTag = vistos.length === otros.length && otros.length > 0
+                    ? `<span class="mini-tag ok">✓ Visto${lp[vistos[0]]?.hora ? ` ${esc(lp[vistos[0]].hora)}` : ''}</span>`
+                    : (vistos.length > 0
+                        ? `<span class="mini-tag info">✓ ${vistos.length}/${otros.length} visto</span>`
+                        : `<span class="mini-tag warn">⏳ Sin ver</span>`);
+            } else if (h.st.noLeidos > 0) {
+                vistoTag = `<span class="mini-tag err">${h.st.noLeidos} nueva</span>`;
+            }
+
+            const algunoActivo = otros.some(id => obtenerPresencia(id).online);
+            const presTag = algunoActivo ? `<span class="mini-tag ok">● Activo</span>` : `<span class="mini-tag">○ Inactivo</span>`;
+
             return `<div class="cita-row ${h.st.noLeidos > 0 ? 'sev-err' : ''}" data-hilo-idx="${idx}">
                 <div class="cita-main">
                     <div class="cita-top">
-                        <span class="cita-cli">${esc(m.vehiculo || 'Conversación')}${m.placas ? ` · ${esc(m.placas)}` : ''}</span>
-                        <span class="mini-tag ${h.st.noLeidos > 0 ? 'err' : ''}">${h.st.noLeidos > 0 ? `${h.st.noLeidos} nuevo` : esc(m.ultimaHora || '')}</span>
+                        <span class="cita-cli">${esc(m.vehiculo || otrosNom || 'Alerta')}${m.placas ? ` · ${esc(m.placas)}` : ''}</span>
+                        <span style="font-size:0.68rem; color:var(--ink-muted);">${esc(m.ultimaHora || '')}</span>
                     </div>
-                    <div class="cita-sub">${esc(m.cliente || '')}${otros ? ` · ${esc(otros)}` : ''}</div>
-                    <div class="cita-sub" style="color:var(--ink); font-weight:500;">${esc(m.ultimoDeNombre || '')}: ${esc(m.ultimoTexto || '')}</div>
+                    <div class="cita-sub" style="color:var(--ink); font-weight:500;">${esc(m.ultimoTexto || '')}</div>
+                    <div class="cita-badges">${vistoTag}${presTag}${otrosNom ? `<span class="mini-tag">${esc(otrosNom)}</span>` : ''}</div>
                 </div>
             </div>`;
         }).join('');
@@ -917,12 +1245,13 @@
             row.addEventListener('click', () => {
                 const h = hilos[parseInt(row.dataset.hiloIdx, 10)];
                 if (!h) return;
+                $('lepaSheetBackdrop')?.classList.add('oculto');
                 const m = h.meta;
                 const otros = (m.participantes || []).filter(p => p !== miId);
                 abrirChatContexto({
                     unidadKey: h.uKey,
-                    titulo: `${m.vehiculo || 'Conversación'}${m.placas ? ` · ${m.placas}` : ''}`,
-                    sub: [m.cliente, m.folio ? `Folio #${m.folio}` : ''].filter(Boolean).join(' · ') || 'Chat en vivo',
+                    titulo: `${m.vehiculo || 'Alerta'}${m.placas ? ` · ${m.placas}` : ''}`,
+                    sub: [m.cliente, otros.map(nombreCortoPorId).join(', ')].filter(Boolean).join(' · '),
                     folio: m.folio || '',
                     cliente: m.cliente || '',
                     vehiculo: m.vehiculo || '',
@@ -985,7 +1314,7 @@
         }
         state.chatDestSel = sel;
 
-        setTxt('chatTitle', ctx.titulo || 'Preguntar');
+        setTxt('chatTitle', ctx.titulo || 'Alerta de Trabajo');
         setTxt('chatSub', ctx.sub || '');
 
         renderDestChipsChat();
@@ -1008,7 +1337,11 @@
         if (!cont) return;
         cont.innerHTML = DESTINATARIOS.map(d => {
             const act = state.chatDestSel.has(d.id);
-            return `<button type="button" class="dest-chip ${act ? 'activo' : ''}" data-dest="${d.id}">${act ? '✓' : '+'} ${esc(d.corto)}</button>`;
+            const pr = obtenerPresencia(d.id);
+            return `<button type="button" class="dest-chip ${act ? 'activo' : ''}" data-dest="${d.id}">
+                <span class="chip-dot ${pr.online ? 'on' : ''}"></span>
+                <span>${esc(d.corto)}</span>
+            </button>`;
         }).join('');
 
         cont.querySelectorAll('[data-dest]').forEach(btn => {
@@ -1023,7 +1356,7 @@
 
         const n = state.chatDestSel.size;
         setTxt('chatDestLabel', n > 0
-            ? `Para (${n}): ${Array.from(state.chatDestSel).map(nombreCortoPorId).join(', ')}`
+            ? `Alerta para (${n}): ${Array.from(state.chatDestSel).map(nombreCortoPorId).join(', ')}`
             : 'Selecciona al menos 1 destinatario');
     }
 
@@ -1031,7 +1364,7 @@
         const cont = $('chatQuickChips');
         if (!cont || cont.dataset.ready) return;
         cont.dataset.ready = '1';
-        cont.innerHTML = CHIPS_ASESOR.map(t => `<button type="button" class="quick-chip" data-q="${esc(t)}">${esc(t)}</button>`).join('');
+        cont.innerHTML = CHIPS_ALERTA.map(t => `<button type="button" class="quick-chip" data-q="${esc(t)}">${esc(t)}</button>`).join('');
         cont.addEventListener('click', (e) => {
             const b = e.target.closest('[data-q]');
             if (!b) return;
@@ -1053,7 +1386,7 @@
             : [];
 
         if (!msgs.length) {
-            cont.innerHTML = `<div class="empty-state" style="border:none; background:transparent;">Escribe o dicta tu consulta. Llegará en vivo con alerta al destinatario seleccionado y su respuesta aparecerá aquí.</div>`;
+            cont.innerHTML = `<div class="empty-state" style="border:none; background:transparent;">Envía una alerta de trabajo: verás en vivo si el destinatario está activo y la hora exacta en que la leyó.</div>`;
             return;
         }
 
@@ -1066,7 +1399,11 @@
                 .filter(id => id && id !== m.de);
             const rcpts = targets.length ? `<div class="chat-rcpts">${targets.map(pid => {
                 const v = leidoPor[pid];
-                return `<span class="rcpt-pill ${v ? 'visto' : ''}">${v ? '✓ Visto' : 'Pend.'} · ${esc(nombreCortoPorId(pid))}</span>`;
+                const pr = obtenerPresencia(pid);
+                const estTxt = v
+                    ? `✓ Visto${v.hora ? ` ${esc(v.hora)}` : ''}`
+                    : (pr.online ? 'Pend. (Activo)' : 'Pend. (Inactivo)');
+                return `<span class="rcpt-pill ${v ? 'visto' : ''}">${esc(nombreCortoPorId(pid))}: ${estTxt}</span>`;
             }).join('')}</div>` : '';
 
             return `<div class="chat-bubble-row ${propio ? 'propio' : 'externo'}">
@@ -1108,7 +1445,7 @@
                 updates[`mensajes_lepa/${lm.id}/estado`] = 'atendido';
                 updates[`mensajes_lepa/${lm.id}/atendidoTs`] = now;
                 updates[`mensajes_lepa/${lm.id}/atendidoHora`] = hora;
-                updates[`mensajes_lepa/${lm.id}/respuestaTexto`] = `Visto en App Asesor (${state.perfil.nombreCorto})`;
+                updates[`mensajes_lepa/${lm.id}/respuestaTexto`] = `Visto en LEPA (${state.perfil.nombreCorto})`;
             }
         });
         if (Object.keys(updates).length) rtdb.ref().update(updates).catch(() => {});
@@ -1123,15 +1460,8 @@
         const texto = (inp?.value || '').trim();
         const destinatarios = Array.from(state.chatDestSel);
 
-        if (!destinatarios.length) {
-            showToast('Selecciona al menos un destinatario');
-            return;
-        }
-        if (!texto) {
-            showToast('Escribe o dicta tu pregunta');
-            inp?.focus();
-            return;
-        }
+        if (!destinatarios.length) return showToast('Selecciona al menos un destinatario');
+        if (!texto) { showToast('Escribe o dicta la alerta'); inp?.focus(); return; }
 
         const btn = $('btnChatSend');
         if (btn) btn.disabled = true;
@@ -1152,7 +1482,7 @@
                 unidadKey: uKey,
                 folio: ctx.folio || '',
                 cliente: ctx.cliente || '',
-                vehiculo: ctx.vehiculo || ctx.titulo || 'Consulta',
+                vehiculo: ctx.vehiculo || ctx.titulo || 'Alerta',
                 vehiculoCompleto: ctx.vehiculoCompleto || ctx.vehiculo || '',
                 placas: ctx.placas || '',
                 asesorId: miId,
@@ -1212,10 +1542,10 @@
             await rtdb.ref().update(updates);
             if (inp) inp.value = '';
             haptic([10, 25, 10]);
-            showToast(`Enviado a: ${participantesNombres}`);
+            showToast(`Alerta enviada a: ${participantesNombres}`);
         } catch (err) {
-            console.error('Error enviando mensaje:', err);
-            showToast('Error al enviar. Verifica tu conexión.');
+            console.error('Error enviando alerta:', err);
+            showToast('Error al enviar alerta');
         } finally {
             if (btn) btn.disabled = false;
         }
@@ -1256,8 +1586,8 @@
     }
     // #endregion
 
-    // #region 8. NAVEGACIÓN Y ARRANQUE
-    const TITULOS_VISTA = { avance: 'Mi Avance', citas: 'Citas', mensajes: 'Preguntar' };
+    // #region 10. NAVEGACIÓN Y ARRANQUE
+    const TITULOS_VISTA = { avance: 'Mi Avance', citas: 'Citas', precios: 'Precios' };
 
     function cambiarVista(v) {
         if (!TITULOS_VISTA[v]) return;
@@ -1268,42 +1598,35 @@
         document.querySelectorAll('.a-nav .nav-item').forEach(b => b.classList.toggle('activa', b.dataset.nav === v));
         if (v === 'avance') renderAvance();
         else if (v === 'citas') renderCitas();
-        else if (v === 'mensajes') renderMensajes();
+        else if (v === 'precios') inicializarCatalogoPrecios();
         window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
-    function actualizarEtiquetaPeriodo() {
-        const mIdx = parseInt(state.mes, 10) - 1;
-        setTxt('periodChipLabel', `${MESES_CORTOS[mIdx] || state.mes} ${state.anio}`);
-        if ($('selMes')) $('selMes').value = state.mes;
-        if ($('selAnio')) $('selAnio').value = state.anio;
     }
 
     function renderTodo() {
         renderAvance();
         renderCitas();
-        renderMensajes();
-        actualizarBadgesMensajes();
+        actualizarEstadoLepa();
     }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        state.deferredInstallPrompt = e;
+        $('btnNativeInstall')?.classList.remove('oculto');
+    });
 
     document.addEventListener('DOMContentLoaded', () => {
         if ('serviceWorker' in navigator) {
             navigator.serviceWorker.register('./sw.js').catch(() => {});
         }
 
-        // Preseleccionar perfil si viene ?u=jared o ?u=eugenia
         const params = new URLSearchParams(window.location.search);
         const uParam = (params.get('u') || '').toLowerCase().trim();
         if (PERFILES[uParam]) seleccionarPerfilPin(uParam);
 
-        // Eventos selector de perfil y PIN
+        // Selector perfil + PIN
         document.querySelectorAll('#perfilPicker .perfil-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                haptic(8);
-                seleccionarPerfilPin(btn.dataset.perfil);
-            });
+            btn.addEventListener('click', () => { haptic(8); seleccionarPerfilPin(btn.dataset.perfil); });
         });
-
         document.querySelectorAll('.pin-key[data-digit]').forEach(btn => {
             btn.addEventListener('click', () => {
                 if (state.pinIngresado.length >= 4) return;
@@ -1314,54 +1637,49 @@
                 if (state.pinIngresado.length === 4) setTimeout(validarPin, 110);
             });
         });
+        $('btnPinClear')?.addEventListener('click', () => { state.pinIngresado = ''; setTxt('pinError', ''); actualizarDotsPin(); });
+        $('btnPinBack')?.addEventListener('click', () => { state.pinIngresado = state.pinIngresado.slice(0, -1); actualizarDotsPin(); });
 
-        $('btnPinClear')?.addEventListener('click', () => {
-            state.pinIngresado = '';
-            setTxt('pinError', '');
-            actualizarDotsPin();
+        // Guía de instalación Android / iOS
+        $('btnInstallPin')?.addEventListener('click', abrirGuiaInstalacion);
+        $('btnInstallBannerOpen')?.addEventListener('click', abrirGuiaInstalacion);
+        $('btnOpenInstallMenu')?.addEventListener('click', abrirGuiaInstalacion);
+        $('btnInstallBannerClose')?.addEventListener('click', () => {
+            sessionStorage.setItem(INSTALL_DISMISS_KEY, '1');
+            $('installBanner')?.classList.add('oculto');
         });
-        $('btnPinBack')?.addEventListener('click', () => {
-            state.pinIngresado = state.pinIngresado.slice(0, -1);
-            actualizarDotsPin();
+        $('btnCloseInstallSheet')?.addEventListener('click', () => $('installSheetBackdrop')?.classList.add('oculto'));
+        $('installSheetBackdrop')?.addEventListener('click', (e) => { if (e.target === $('installSheetBackdrop')) $('installSheetBackdrop').classList.add('oculto'); });
+        document.querySelectorAll('#installOsTabs .seg-btn').forEach(b => {
+            b.addEventListener('click', () => { haptic(6); cambiarTabInstallOs(b.dataset.os); });
+        });
+        $('btnNativeInstall')?.addEventListener('click', async () => {
+            if (!state.deferredInstallPrompt) return;
+            state.deferredInstallPrompt.prompt();
+            await state.deferredInstallPrompt.userChoice.catch(() => {});
+            state.deferredInstallPrompt = null;
+            $('btnNativeInstall')?.classList.add('oculto');
+            $('installSheetBackdrop')?.classList.add('oculto');
         });
 
-        // Navegación
+        // Navegación principal (3 pestañas)
         document.querySelectorAll('.a-nav .nav-item').forEach(b => {
             b.addEventListener('click', () => cambiarVista(b.dataset.nav));
         });
-        $('btnHeaderMsg')?.addEventListener('click', () => cambiarVista('mensajes'));
         $('cardGoCitasHoy')?.addEventListener('click', () => {
-            state.citasScope = 'mias';
             state.citasPeriodo = 'hoy';
-            document.querySelectorAll('#citasScopeSeg .seg-btn').forEach(x => x.classList.toggle('activa', x.dataset.scope === 'mias'));
             document.querySelectorAll('#citasPeriodoGrid .prep-card-btn').forEach(x => x.classList.toggle('activa', x.dataset.periodo === 'hoy'));
             cambiarVista('citas');
         });
-        $('cardGoMensajes')?.addEventListener('click', () => cambiarVista('mensajes'));
-        $('avBannerPend')?.addEventListener('click', () => cambiarVista('mensajes'));
+        $('cardGoPrecios')?.addEventListener('click', () => cambiarVista('precios'));
+        $('avBannerPend')?.addEventListener('click', abrirPanelLepa);
 
-        // Filtros Citas
-        document.querySelectorAll('#citasScopeSeg .seg-btn').forEach(b => {
-            b.addEventListener('click', () => {
-                haptic(8);
-                state.citasScope = b.dataset.scope;
-                document.querySelectorAll('#citasScopeSeg .seg-btn').forEach(x => x.classList.toggle('activa', x === b));
-                renderCitas();
-            });
-        });
+        // Citas: solo Hoy y Próximo día laboral + buscador
         document.querySelectorAll('#citasPeriodoGrid .prep-card-btn').forEach(b => {
             b.addEventListener('click', () => {
                 haptic(8);
                 state.citasPeriodo = b.dataset.periodo;
                 document.querySelectorAll('#citasPeriodoGrid .prep-card-btn').forEach(x => x.classList.toggle('activa', x === b));
-                renderCitas();
-            });
-        });
-        document.querySelectorAll('#citasEstadoPills .filter-pill').forEach(b => {
-            b.addEventListener('click', () => {
-                haptic(6);
-                state.citasEstado = b.dataset.est;
-                document.querySelectorAll('#citasEstadoPills .filter-pill').forEach(x => x.classList.toggle('activa', x === b));
                 renderCitas();
             });
         });
@@ -1376,40 +1694,23 @@
             renderCitas();
         });
 
-        // Subtabs Mensajes
-        document.querySelectorAll('#msgSubTabs .seg-btn').forEach(b => {
-            b.addEventListener('click', () => {
-                haptic(8);
-                state.msgTab = b.dataset.msgtab;
-                document.querySelectorAll('#msgSubTabs .seg-btn').forEach(x => x.classList.toggle('activa', x === b));
-                $('panelMsgBandeja')?.classList.toggle('oculto', state.msgTab !== 'bandeja');
-                $('panelMsgPreguntar')?.classList.toggle('oculto', state.msgTab !== 'preguntar');
-            });
-        });
+        // LEPA flotante y Sheets
+        $('btnLepaFab')?.addEventListener('click', abrirPanelLepa);
+        $('lepaSpeech')?.addEventListener('click', abrirPanelLepa);
+        $('btnCloseLepaSheet')?.addEventListener('click', () => $('lepaSheetBackdrop')?.classList.add('oculto'));
+        $('lepaSheetBackdrop')?.addEventListener('click', (e) => { if (e.target === $('lepaSheetBackdrop')) $('lepaSheetBackdrop').classList.add('oculto'); });
 
-        // Sheets & Chat
-        $('btnCloseDetail')?.addEventListener('click', () => $('detailSheetBackdrop')?.classList.add('oculto'));
-        $('detailSheetBackdrop')?.addEventListener('click', (e) => { if (e.target === $('detailSheetBackdrop')) $('detailSheetBackdrop').classList.add('oculto'); });
+        $('btnCloseDetail')?.addEventListener('click', () => { state.citaDetalleKey = ''; $('detailSheetBackdrop')?.classList.add('oculto'); });
+        $('detailSheetBackdrop')?.addEventListener('click', (e) => { if (e.target === $('detailSheetBackdrop')) { state.citaDetalleKey = ''; $('detailSheetBackdrop').classList.add('oculto'); } });
 
         $('btnCloseChat')?.addEventListener('click', cerrarChat);
         $('chatSheetBackdrop')?.addEventListener('click', (e) => { if (e.target === $('chatSheetBackdrop')) cerrarChat(); });
         $('chatForm')?.addEventListener('submit', enviarMensajeChat);
         $('btnChatMic')?.addEventListener('click', toggleVoz);
 
-        $('btnOpenPerfilSheet')?.addEventListener('click', () => {
-            actualizarEtiquetaPeriodo();
-            $('perfilSheetBackdrop')?.classList.remove('oculto');
-        });
+        $('btnOpenPerfilSheet')?.addEventListener('click', () => $('perfilSheetBackdrop')?.classList.remove('oculto'));
         $('btnClosePerfilSheet')?.addEventListener('click', () => $('perfilSheetBackdrop')?.classList.add('oculto'));
         $('perfilSheetBackdrop')?.addEventListener('click', (e) => { if (e.target === $('perfilSheetBackdrop')) $('perfilSheetBackdrop').classList.add('oculto'); });
-        $('btnAplicarPeriodo')?.addEventListener('click', () => {
-            state.mes = $('selMes')?.value || state.mes;
-            state.anio = $('selAnio')?.value || state.anio;
-            actualizarEtiquetaPeriodo();
-            $('perfilSheetBackdrop')?.classList.add('oculto');
-            cargarSnapshotSiHistorico();
-            renderCitas();
-        });
         $('btnCambiarAsesor')?.addEventListener('click', cerrarSesionAsesor);
 
         $('aPushBanner')?.addEventListener('click', (e) => {
@@ -1420,8 +1721,8 @@
                 const otros = (m.participantes || []).filter(p => p !== state.perfil.lepaId);
                 abrirChatContexto({
                     unidadKey: uKey,
-                    titulo: `${m.vehiculo || 'Conversación'}${m.placas ? ` · ${m.placas}` : ''}`,
-                    sub: [m.cliente, m.folio ? `Folio #${m.folio}` : ''].filter(Boolean).join(' · '),
+                    titulo: `${m.vehiculo || 'Alerta'}${m.placas ? ` · ${m.placas}` : ''}`,
+                    sub: [m.cliente, otros.map(nombreCortoPorId).join(', ')].filter(Boolean).join(' · '),
                     folio: m.folio || '',
                     cliente: m.cliente || '',
                     vehiculo: m.vehiculo || '',
@@ -1429,11 +1730,10 @@
                     destDefault: otros.length ? otros : ['taller:jefe']
                 });
             } else {
-                cambiarVista('mensajes');
+                abrirPanelLepa();
             }
         });
 
-        // Auto-login si ya había sesión guardada (salvo si se forzó otro ?u=)
         const saved = localStorage.getItem(SESSION_KEY);
         if (saved && PERFILES[saved] && (!uParam || uParam === saved)) {
             iniciarSesionAsesor(PERFILES[saved]);

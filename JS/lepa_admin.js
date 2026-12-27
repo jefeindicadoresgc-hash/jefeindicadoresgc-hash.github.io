@@ -868,6 +868,24 @@
         montarDomLepaAdmin();
 
         const db = window.appPython.database();
+
+        // Presencia en vivo de Gerencia KPI (escritorio)
+        const presRef = db.ref("presencia_usuarios/admin:main");
+        const publicarPresAdmin = () => {
+            presRef.update({
+                online: true,
+                nombre: "Erick · Gerencia KPI",
+                ts: Date.now(),
+                hora: horaAhora(),
+                origen: "kpi_escritorio"
+            }).catch(() => {});
+        };
+        try { presRef.onDisconnect().update({ online: false }); } catch (_) { /* noop */ }
+        publicarPresAdmin();
+        setInterval(() => {
+            if (document.visibilityState !== "hidden") publicarPresAdmin();
+        }, 60000);
+
         db.ref("mensajes_lepa").limitToLast(60).on("value", (snap) => {
             const raw = snap.val() || {};
             mensajesCache = Object.entries(raw)

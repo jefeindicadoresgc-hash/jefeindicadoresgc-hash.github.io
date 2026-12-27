@@ -3,6 +3,7 @@
 *.xls
 *.csv
 ~$*
+cotizador_hyundai.py
 
 # Variables de entorno y secretos
 .env

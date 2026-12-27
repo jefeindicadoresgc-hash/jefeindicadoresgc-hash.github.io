@@ -1,8 +1,9 @@
-const CACHE_NAME = 'asesor-hyundai-movil-v1';
+const CACHE_NAME = 'asesor-hyundai-movil-v2';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './style.css',
+  './catalogo_servicios.js',
   './app.js',
   './manifest.json',
   './icon.svg'

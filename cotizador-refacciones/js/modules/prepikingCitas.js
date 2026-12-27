@@ -1,5 +1,5 @@
 import { dbCorporativo } from "../config/firebase.js";
-import { ref, onValue, update, push, set } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { ref, onValue, update, push, set, onDisconnect } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 import { escapeHTML } from "../utils/formatters.js";
 import { evaluarAlertasLepa } from "./lepa.js";
 
@@ -582,6 +582,23 @@ function enlazarEventosRoot() {
 export function inicializarMonitorPrepikingCitas() {
     if (monitorIniciado) return;
     monitorIniciado = true;
+
+    // Presencia en vivo de Refacciones para Alertas de Trabajo
+    const presRef = ref(dbCorporativo, "presencia_usuarios/refacciones:area");
+    const publicarPresRef = () => {
+        update(presRef, {
+            online: true,
+            nombre: "Refacciones",
+            ts: Date.now(),
+            hora: horaAhora(),
+            origen: "refacciones"
+        }).catch(() => {});
+    };
+    try { onDisconnect(presRef).update({ online: false }); } catch (_) { /* noop */ }
+    publicarPresRef();
+    setInterval(() => {
+        if (document.visibilityState !== "hidden") publicarPresRef();
+    }, 60000);
 
     onValue(ref(dbCorporativo, "citas_diarias"), (snap) => {
         citasCache = snap.val() || {};

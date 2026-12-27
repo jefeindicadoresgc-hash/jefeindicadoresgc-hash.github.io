@@ -4,7 +4,7 @@
 // Incluye: Ventana central bloqueante, sonido suave, dictado por voz (es-MX),
 // respuestas rápidas, historial del día y guía de fase de prueba.
 // ============================================================================
-import { ref, onValue, push, set, update } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
+import { ref, onValue, push, set, update, onDisconnect } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
 
 const DESTINATARIOS = [
     { id: "admin:main",     nombre: "Erick · Gerencia KPI", grupo: "Gerencia" },
@@ -39,6 +39,32 @@ let esJefe = false;
 let onToastCb = null;
 let unsubMensajes = null;
 let unsubConversaciones = null;
+let timerPresenciaTaller = null;
+
+function activarPresenciaTaller() {
+    detenerPresenciaTaller();
+    if (!dbRef || !miId) return;
+    const presRef = ref(dbRef, `presencia_usuarios/${miId}`);
+    const publicar = (online = true) => {
+        if (!dbRef || !miId) return;
+        update(presRef, { online, nombre: miNombre || miId, ts: Date.now(), hora: horaAhora(), origen: "taller" }).catch(() => {});
+    };
+    try { onDisconnect(presRef).update({ online: false }); } catch { /* noop */ }
+    publicar(true);
+    timerPresenciaTaller = setInterval(() => {
+        if (document.visibilityState !== "hidden") publicar(true);
+    }, 60000);
+}
+
+function detenerPresenciaTaller() {
+    if (timerPresenciaTaller) {
+        clearInterval(timerPresenciaTaller);
+        timerPresenciaTaller = null;
+    }
+    if (dbRef && miId) {
+        update(ref(dbRef, `presencia_usuarios/${miId}`), { online: false, ts: Date.now(), hora: horaAhora() }).catch(() => {});
+    }
+}
 
 let mensajesCache = [];
 let conversacionesCache = {};
@@ -867,6 +893,7 @@ export function iniciarMensajeriaLepa({ db, userRole, userName, esJefeTaller, on
     onToastCb = onToast;
 
     montarDomMensajeria();
+    activarPresenciaTaller();
 
     unsubConversaciones = onValue(ref(dbRef, "conversaciones_unidad"), (snap) => {
         conversacionesCache = snap.val() || {};
@@ -902,6 +929,7 @@ export function iniciarMensajeriaLepa({ db, userRole, userName, esJefeTaller, on
 
 export function detenerMensajeriaLepa() {
     detenerDictado();
+    detenerPresenciaTaller();
     if (unsubMensajes) {
         try { unsubMensajes(); } catch { /* noop */ }
         unsubMensajes = null;

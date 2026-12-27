@@ -4,7 +4,7 @@
 // Nodo compartido RTDB `mensajes_lepa` con limitToLast(60) para mínimo consumo Firebase.
 // Soporta aviso flotante no bloqueante con sonido + dictado por voz (es-MX).
 // ============================================================================
-import { ref, onValue, push, set, update, query, limitToLast } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
+import { ref, onValue, push, set, update, query, limitToLast, onDisconnect } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
 import { generarSvgTortugaMini, normalizarPaletaTortuga } from "./lepa-avatar.js";
 
 const DESTINATARIOS = [
@@ -1007,6 +1007,26 @@ export function iniciarMensajeriaArea({ db, canalId, nombreVisible, rol = "citas
     if (typeof unsubscribeConversaciones === "function") {
         try { unsubscribeConversaciones(); } catch { /* noop */ }
         unsubscribeConversaciones = null;
+    }
+
+    // Presencia en vivo (Activo / Inactivo) en RTDB presencia_usuarios/<canalId>
+    if (window.__timerPresenciaAreaLepa) clearInterval(window.__timerPresenciaAreaLepa);
+    if (dbRef && miId) {
+        const presRef = ref(dbRef, `presencia_usuarios/${miId}`);
+        const publicarPres = () => {
+            update(presRef, {
+                online: true,
+                nombre: miNombre || miId,
+                ts: Date.now(),
+                hora: horaAhora(),
+                origen: miRol || "area"
+            }).catch(() => {});
+        };
+        try { onDisconnect(presRef).update({ online: false }); } catch { /* noop */ }
+        publicarPres();
+        window.__timerPresenciaAreaLepa = setInterval(() => {
+            if (document.visibilityState !== "hidden") publicarPres();
+        }, 60000);
     }
 
     unsubscribeConversaciones = onValue(query(ref(dbRef, "conversaciones_unidad"), limitToLast(40)), (snap) => {

@@ -190,6 +190,23 @@
         const M = getM();
         if (!M?.fb?.dbPython) return;
 
+        // Presencia en vivo de Gerencia KPI (móvil)
+        const presRef = M.fb.dbPython.ref('presencia_usuarios/admin:main');
+        const publicarPresMob = () => {
+            presRef.update({
+                online: true,
+                nombre: 'Erick · Gerencia KPI',
+                ts: Date.now(),
+                hora: M.horaAhora(),
+                origen: 'kpi_movil'
+            }).catch(() => {});
+        };
+        try { presRef.onDisconnect().update({ online: false }); } catch (_) { /* noop */ }
+        publicarPresMob();
+        setInterval(() => {
+            if (document.visibilityState !== 'hidden') publicarPresMob();
+        }, 60000);
+
         M.fb.dbPython.ref('conversaciones_unidad').limitToLast(50).on('value', (snap) => {
             const prev = chatState.conversaciones || {};
             const next = snap.val() || {};
