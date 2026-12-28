@@ -1,8 +1,7 @@
 // ============================================================================
 // ARCHIVO: /JS/lepa_admin.js
-// OBJETIVO: Alertas flotantes ligeras y Bandeja de LEPA para el Panel Administrador (main)
-// Escucha en vivo `mensajes_lepa` (para: "admin:main") en `window.appPython` (tablero-pruebas).
-// Recibe rechazos y confirmaciones de Prepiking desde Refacciones con sonido y botón "Enterado".
+// OBJETIVO: Alertas flotantes ligeras, Bandeja LEPA y Visor de Situación de Unidad
+// para el Panel Administrador (Gerencia KPI · admin:main, estrictamente solo lectura).
 // ============================================================================
 
 (function () {
@@ -25,6 +24,7 @@
         </svg>
     `;
 
+    const USER_ID = "admin:main";
     let mensajesCache = [];
     let conversacionesCache = {};
     let colaPendientes = [];
@@ -44,20 +44,101 @@
         "citas:control":    { id: "citas:control",    nombre: "Control de Citas",      corto: "Citas",       rol: "citas" }
     };
 
-    const CHIPS_ADMIN_TALLER = [
-        "¿Cómo vamos con el diagnóstico/reparación? Favor de confirmar avance.",
-        "¿Falta alguna refacción o autorización del cliente?",
-        "Cliente pregunta hora estimada de entrega, dar prioridad.",
-        "Favor de actualizar el reporte en bitácora de taller.",
-        "Revisemos esta unidad juntos en bahía."
-    ];
+    const ROL_LABELS = {
+        asesor: "Asesor",
+        tecnico: "Técnico",
+        jefe: "Jefe de Taller",
+        refacciones: "Refacciones",
+        citas: "Control de Citas",
+        admin: "Gerencia KPI",
+        otro: "Equipo"
+    };
 
     const chatAdminState = {
         unidadActiva: null,
-        unidadKeyActiva: "",
-        participantesSel: new Set(),
-        reconocimientoVoz: null
+        unidadKeyActiva: ""
     };
+
+    // #region REGLAS DE ROL, SITUACIÓN DE UNIDAD Y FILTRO DE NOTIFICACIONES
+    function esSoloLectura(rol, canalId) {
+        return canalId === "admin:main" || rol === "admin";
+    }
+
+    function puedeEditarEstadoUnidad(rol, canalId) {
+        if (canalId === "admin:main") return false;
+        return rol === "asesor" || rol === "tecnico";
+    }
+
+    function puedeComentarHilo(rol, canalId) {
+        if (canalId === "admin:main" || rol === "admin") return false;
+        return Boolean(rol);
+    }
+
+    function usuarioParticipaOAsignado(conv, msg, userId = USER_ID) {
+        if (!userId || !conv) return false;
+        const meta = conv.meta || {};
+        const participantes = Array.isArray(meta.participantes) ? meta.participantes : [];
+        const destinatarios = Array.isArray(msg?.destinatarios) ? msg.destinatarios : [];
+        const responsableActual = String(meta.responsableActualId || "").trim();
+        return participantes.includes(userId)
+            || destinatarios.includes(userId)
+            || (responsableActual !== "" && responsableActual === userId);
+    }
+
+    function debeNotificarConversacion(conv, msg, userId = USER_ID) {
+        if (!msg || !userId) return false;
+        if (msg.de === userId) return false;
+        return usuarioParticipaOAsignado(conv, msg, userId);
+    }
+
+    function resolverEstadoUnidad(meta = {}, fallback = {}) {
+        const m = meta || {};
+        const f = fallback || {};
+        const responsableId = String(
+            m.responsableActualId || m.tecnicoId || f.tecnicoId || m.asesorId || f.asesorId || ""
+        ).trim();
+        const responsableNombre = String(
+            m.responsableActualNombre
+            || (responsableId && PARTICIPANTES_ADMIN[responsableId]?.nombre)
+            || m.tecnicoNombre
+            || f.tecnicoNombre
+            || m.asesorNombre
+            || f.asesorNombre
+            || "Sin responsable asignado"
+        ).trim();
+        let responsableRol = String(m.responsableActualRol || "").trim();
+        if (!responsableRol && responsableId) {
+            responsableRol = PARTICIPANTES_ADMIN[responsableId]?.rol
+                || (responsableId.startsWith("asesor:") ? "asesor"
+                    : (responsableId === "taller:jefe" ? "jefe"
+                        : (responsableId.startsWith("taller:") ? "tecnico" : "otro")));
+        }
+        const estadoActual = String(
+            m.estadoActual || ((m.tecnicoId || f.tecnicoId) ? "Asignado a Taller" : "En seguimiento")
+        ).trim();
+        const ultimoReporte = String(
+            m.ultimoReporte || m.ultimoTexto || "Sin reporte registrado"
+        ).trim();
+        return {
+            responsableId,
+            responsableNombre,
+            responsableRol: responsableRol || "otro",
+            estadoActual,
+            ultimoReporte,
+            actualizadoPorNombre: String(m.actualizadoPorNombre || m.ultimoDeNombre || "").trim(),
+            actualizadoHora: String(m.actualizadoHora || m.ultimaHora || "").trim()
+        };
+    }
+
+    function esMensajeLepaPermitidoAdmin(m) {
+        if (!m || m.para !== USER_ID) return false;
+        const esGrupo = Boolean(m.esGrupoUnidad || m.unidadKey);
+        if (!esGrupo) return true; // Alertas operativas no grupales (rechazo/confirmación prepiking)
+        const conv = m.unidadKey ? conversacionesCache[m.unidadKey] : null;
+        if (!conv) return false;
+        return usuarioParticipaOAsignado(conv, m, USER_ID);
+    }
+    // #endregion
 
     function sanitizarUnidadKey(raw) {
         return String(raw || "")
@@ -108,7 +189,11 @@
         const conv = conversacionesCache[uKey];
         if (!conv || !conv.mensajes) return { total: 0, noLeidos: 0, ultimoTs: 0, unidadKey: uKey };
         const msgs = Object.values(conv.mensajes).filter(Boolean);
-        const noLeidos = msgs.filter(m => m.de !== "admin:main" && !(m.leidoPor && m.leidoPor["admin:main"])).length;
+        const noLeidos = msgs.filter(m =>
+            m.de !== USER_ID
+            && !(m.leidoPor && m.leidoPor[USER_ID])
+            && usuarioParticipaOAsignado(conv, m, USER_ID)
+        ).length;
         const ultimoTs = conv.meta?.ultimoTs || (msgs.length ? Math.max(...msgs.map(m => m.ts || 0)) : 0);
         return { total: msgs.length, noLeidos, ultimoTs, unidadKey: uKey };
     };
@@ -164,57 +249,30 @@
                 <div id="lepaAdminVeh" class="lepa-admin-veh"></div>
                 <div id="lepaAdminTexto" class="lepa-admin-texto"></div>
                 <div class="lepa-admin-actions">
-                    <button type="button" id="lepaAdminAbrirChat" class="btn-pildora oculto" style="justify-content:center;">💬 Abrir Chat</button>
+                    <button type="button" id="lepaAdminAbrirChat" class="btn-pildora oculto" style="justify-content:center;">📋 Ver Estado e Hilo</button>
                     <button type="button" id="lepaAdminIrPrep" class="btn-pildora" style="justify-content:center;">Ver en Prepiking</button>
                     <button type="button" id="lepaAdminEnterado" class="btn-oscuro" style="justify-content:center;">✓ Enterado</button>
                 </div>
             </div>
 
-            <!-- Modal Chat en Vivo con Técnico y Jefe de Taller (Copia) -->
+            <!-- Modal Visor de Situación Actual e Hilo de Unidad (Gerencia KPI · Solo Lectura) -->
             <div id="lepaChatUnidadModal" class="fondo-modal" onclick="if(event.target === this) window.cerrarChatUnidadAdmin()">
                 <div class="caja-modal lepa-chat-modal">
                     <div class="lepa-chat-head">
                         <div style="min-width:0;">
-                            <div class="lepa-chat-eyebrow">💬 MENSAJE EN VIVO · TALLER</div>
-                            <h3 id="lepaChatTitulo" style="margin:2px 0 0; font-size:1.12rem;">Unidad</h3>
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <div class="lepa-chat-eyebrow">📋 SITUACIÓN ACTUAL E HILO · UNIDAD</div>
+                                <span id="lepaChatReadOnlyBadge" class="lepa-readonly-badge">Solo lectura · Gerencia KPI</span>
+                            </div>
+                            <h3 id="lepaChatTitulo" style="margin:4px 0 0; font-size:1.12rem;">Unidad</h3>
                             <div id="lepaChatSub" style="font-size:0.75rem; color:var(--texto-secundario); margin-top:2px;">—</div>
                         </div>
                         <button type="button" class="btn-pildora" id="btnCerrarLepaChat" onclick="window.cerrarChatUnidadAdmin()">✕</button>
                     </div>
 
-                    <div class="lepa-chat-dest-box">
-                        <div class="lepa-chat-dest-top">
-                            <span class="lepa-chat-dest-lbl">Destinatarios (clic para agregar o quitar)</span>
-                            <span id="lepaChatDestResumen" class="lepa-chat-dest-resumen">—</span>
-                        </div>
-                        <div id="lepaChatDestChips" class="lepa-chat-dest-chips"></div>
-                    </div>
+                    <div id="lepaChatSituacionBanner" class="lepa-situacion-banner"></div>
 
                     <div id="lepaChatHilo" class="lepa-chat-hilo"></div>
-
-                    <div id="lepaChatFxToolbarAdmin" style="margin:6px 0;"></div>
-
-                    <div class="lepa-chat-quick" id="lepaChatQuickChips"></div>
-
-                    <form id="formLepaChatUnidad" class="lepa-chat-form" autocomplete="off">
-                        <div class="lepa-chat-input-row">
-                            <textarea id="lepaChatInput" class="admin-input lepa-chat-textarea" rows="2" placeholder="Escribe tu pregunta al mecánico (el Jefe de Taller recibe copia al instante)..."></textarea>
-                            <div class="lepa-chat-side-btns">
-                                <button type="button" id="btnVozLepaChat" class="btn-pildora lepa-chat-voz-btn" title="Dictar por voz (es-MX)">
-                                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-                                    <span>Dictar</span>
-                                </button>
-                                <button type="submit" id="btnEnviarLepaChat" class="btn-oscuro lepa-chat-send-btn">Enviar</button>
-                            </div>
-                        </div>
-                        <div class="lepa-chat-foot">
-                            <label class="lepa-chat-chk">
-                                <input type="checkbox" id="lepaChatAlertaUrg" checked>
-                                <span>Disparar alerta en pantalla de Taller (Técnico + Jefe)</span>
-                            </label>
-                            <span id="lepaChatVozEstado" style="font-size:0.71rem; color:var(--texto-secundario);"></span>
-                        </div>
-                    </form>
                 </div>
             </div>
 
@@ -270,30 +328,6 @@
             document.getElementById("lepaAdminFloat")?.classList.remove("abierto");
         });
 
-        const quickWrap = document.getElementById("lepaChatQuickChips");
-        if (quickWrap) {
-            quickWrap.innerHTML = CHIPS_ADMIN_TALLER.map(t =>
-                `<button type="button" class="lepa-chat-qchip" data-chat-q="${esc(t)}">${esc(t)}</button>`
-            ).join("");
-            quickWrap.addEventListener("click", (e) => {
-                const b = e.target.closest("[data-chat-q]");
-                if (!b) return;
-                const inp = document.getElementById("lepaChatInput");
-                if (inp) {
-                    inp.value = inp.value.trim() ? `${inp.value.trim()} ${b.dataset.chatQ}` : b.dataset.chatQ;
-                    inp.focus();
-                }
-            });
-        }
-
-        document.getElementById("formLepaChatUnidad")?.addEventListener("submit", enviarMensajeChatAdmin);
-        document.getElementById("btnVozLepaChat")?.addEventListener("click", toggleVozChatAdmin);
-        document.getElementById("lepaChatInput")?.addEventListener("keydown", (e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                enviarMensajeChatAdmin(e);
-            }
-        });
         window.addEventListener("keydown", (e) => {
             if (e.key === "Escape") {
                 const cm = document.getElementById("lepaChatUnidadModal");
@@ -354,14 +388,14 @@
 
         const esRechazo = msg.tipoAlerta === "rechazo_prepiking";
         const esConfirm = msg.tipoAlerta === "confirmacion_prepiking";
-        const esGrupo = Boolean(msg.esGrupoUnidad || msg.tipoAlerta === "aviso_unidad_simultaneo");
+        const esGrupo = Boolean(msg.esGrupoUnidad || msg.unidadKey);
 
         card.classList.toggle("tipo-ok", esConfirm);
         const tag = document.getElementById("lepaAdminTag");
         if (tag) {
             tag.style.background = esConfirm ? "#256d47" : (esGrupo ? "#002c5f" : "#b83227");
             tag.textContent = esGrupo
-                ? (colaPendientes.length > 1 ? `📡 EQUIPO UNIDAD (1 DE ${colaPendientes.length})` : "📡 CONVERSACIÓN SIMULTÁNEA · UNIDAD")
+                ? (colaPendientes.length > 1 ? `📋 HILO DE UNIDAD (1 DE ${colaPendientes.length})` : "📋 ACTUALIZACIÓN DE UNIDAD")
                 : (esConfirm
                     ? (colaPendientes.length > 1 ? `✅ REFACCIÓN CONSEGUIDA (1 DE ${colaPendientes.length})` : "✅ REFACCIÓN CONSEGUIDA")
                     : (colaPendientes.length > 1 ? `⚠️ RECHAZO PREPIKING (1 DE ${colaPendientes.length})` : "⚠️ RECHAZO PREPIKING · REPROGRAMAR"));
@@ -393,9 +427,7 @@
         const txtEl = document.getElementById("lepaAdminTexto");
         txtEl.style.background = esConfirm ? "#e4f2e8" : (esGrupo ? "#eef4fc" : "#fff2f1");
         txtEl.style.borderColor = esConfirm ? "#b7dfc4" : (esGrupo ? "#bfd4f2" : "#f3c4be");
-        const fxCardHtml = window.LepaMessengerFX?.renderMessageFxHtml(msg);
-        if (fxCardHtml) txtEl.innerHTML = fxCardHtml;
-        else txtEl.textContent = msg.texto || "";
+        txtEl.textContent = msg.texto || "";
 
         const btnChat = document.getElementById("lepaAdminAbrirChat");
         const btnPrep = document.getElementById("lepaAdminIrPrep");
@@ -406,13 +438,7 @@
 
         if (esNueva) {
             sonidoTocado.add(msg.id);
-            const fxKey = msg.conversacionMsgId || msg.id;
-            if (msg.tipoFx && window.__lepaAdminInitDone && !sonidoTocado.has(`fx:${fxKey}`)) {
-                sonidoTocado.add(`fx:${fxKey}`);
-                window.LepaMessengerFX?.triggerIncomingFx(msg);
-            } else {
-                reproducirChimeLepa();
-            }
+            reproducirChimeLepa();
         }
     }
 
@@ -422,7 +448,7 @@
         if (!listaEl) return;
 
         const mios = mensajesCache
-            .filter(m => m && m.para === "admin:main")
+            .filter(esMensajeLepaPermitidoAdmin)
             .sort((a, b) => {
                 const pa = a.estado === "pendiente" ? 0 : 1;
                 const pb = b.estado === "pendiente" ? 0 : 1;
@@ -449,7 +475,6 @@
             const badgeEst = pend
                 ? `<span class="badge-tipo" style="background:${esConf ? "#e4f2e8" : "#fbeae8"}; color:${esConf ? "#256d47" : "#b83227"};">Pendiente</span>`
                 : `<span class="badge-tipo" style="background:#ece8dc; color:#5c5950;">✓ Enterado ${esc(m.atendidoHora || "")}</span>`;
-            const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
 
             return `
                 <div class="lepa-admin-item" style="border-left-color:${borde};">
@@ -466,7 +491,7 @@
                     <div style="font-size:0.76rem; color:var(--texto-secundario); margin-bottom:5px;">
                         ${esc([m.cliente, m.vehiculo, m.placas, m.vin].filter(Boolean).join(" · "))}
                     </div>
-                    <div style="font-size:0.84rem; font-weight:600; color:var(--texto-principal); margin-bottom:8px;">${fxHtml || esc(m.texto || "")}</div>
+                    <div style="font-size:0.84rem; font-weight:600; color:var(--texto-principal); margin-bottom:8px;">${esc(m.texto || "")}</div>
                     <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
                         ${m.fechaCita ? `<button type="button" class="btn-pildora" style="padding:4px 10px; font-size:0.74rem;" data-lepa-fecha="${esc(m.fechaCita)}">Ver en Prepiking</button>` : ""}
                         ${pend ? `<button type="button" class="btn-oscuro" style="height:28px; padding:0 12px; font-size:0.74rem;" data-lepa-ok="${esc(m.id)}">✓ Enterado</button>` : ""}
@@ -509,109 +534,34 @@
         });
     }
 
-    function detenerVozChatAdmin() {
-        if (chatAdminState.reconocimientoVoz) {
-            try { chatAdminState.reconocimientoVoz.stop(); } catch (_) { /* noop */ }
-            chatAdminState.reconocimientoVoz = null;
-        }
-        const btn = document.getElementById("btnVozLepaChat");
-        if (btn) {
-            btn.classList.remove("grabando");
-            const sp = btn.querySelector("span");
-            if (sp) sp.textContent = "Dictar";
-        }
-    }
+    function renderSituacionChatAdmin() {
+        const cont = document.getElementById("lepaChatSituacionBanner");
+        if (!cont) return;
+        const conv = conversacionesCache[chatAdminState.unidadKeyActiva];
+        const sit = resolverEstadoUnidad(conv?.meta, chatAdminState.unidadActiva);
+        const rolLabel = ROL_LABELS[sit.responsableRol] || "Equipo";
+        const actMeta = [sit.actualizadoPorNombre, sit.actualizadoHora].filter(Boolean).join(" · ");
 
-    function toggleVozChatAdmin() {
-        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-        const estEl = document.getElementById("lepaChatVozEstado");
-        if (!SpeechRec) {
-            if (estEl) estEl.textContent = "Dictado no disponible en este navegador.";
-            return;
-        }
-        if (chatAdminState.reconocimientoVoz) {
-            detenerVozChatAdmin();
-            if (estEl) estEl.textContent = "";
-            return;
-        }
-        const inp = document.getElementById("lepaChatInput");
-        const btn = document.getElementById("btnVozLepaChat");
-        const rec = new SpeechRec();
-        rec.lang = "es-MX";
-        rec.continuous = false;
-        rec.interimResults = true;
-        const base = (inp?.value || "").trim();
-        chatAdminState.reconocimientoVoz = rec;
-        if (btn) {
-            btn.classList.add("grabando");
-            const sp = btn.querySelector("span");
-            if (sp) sp.textContent = "Parar";
-        }
-        if (estEl) estEl.textContent = "Escuchando… habla ahora";
-
-        rec.onresult = (ev) => {
-            let t = "";
-            for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;
-            if (inp) inp.value = base ? `${base} ${t.trim()}` : t.trim();
-        };
-        rec.onerror = () => {
-            if (estEl) estEl.textContent = "No se pudo capturar voz.";
-            detenerVozChatAdmin();
-        };
-        rec.onend = () => {
-            detenerVozChatAdmin();
-            if (estEl && estEl.textContent.includes("Escuchando")) estEl.textContent = "";
-        };
-        try { rec.start(); } catch (_) { detenerVozChatAdmin(); }
-    }
-
-    function renderDestinatariosChatAdmin() {
-        const cont = document.getElementById("lepaChatDestChips");
-        const resEl = document.getElementById("lepaChatDestResumen");
-        const u = chatAdminState.unidadActiva;
-        if (!cont || !u) return;
-
-        const orden = [];
-        if (u.tecnicoId) orden.push(u.tecnicoId);
-        orden.push("taller:jefe");
-        ["taller:daniel", "taller:jorge", "taller:luis"].forEach(id => {
-            if (!orden.includes(id)) orden.push(id);
-        });
-        if (u.asesorId && !orden.includes(u.asesorId)) orden.push(u.asesorId);
-        ["asesor:jared", "asesor:eugenia", "refacciones:area", "citas:control"].forEach(id => {
-            if (!orden.includes(id)) orden.push(id);
-        });
-
-        cont.innerHTML = orden.map(id => {
-            const info = PARTICIPANTES_ADMIN[id];
-            const activo = chatAdminState.participantesSel.has(id);
-            let etiqueta = "";
-            if (id === "taller:jefe") etiqueta = "Copia";
-            else if (id === u.tecnicoId) etiqueta = "Mecánico";
-            else if (id === u.asesorId) etiqueta = "Asesor";
-            return `<button type="button" class="lepa-dest-chip ${activo ? "activo" : ""} rol-${info.rol}" data-admin-dest="${id}">
-                <span class="lepa-dest-mark">${activo ? "✓" : "+"}</span>
-                <span>${esc(info.corto)}</span>
-                ${etiqueta ? `<small>${etiqueta}</small>` : ""}
-            </button>`;
-        }).join("");
-
-        cont.querySelectorAll("[data-admin-dest]").forEach(btn => {
-            btn.addEventListener("click", () => {
-                const id = btn.dataset.adminDest;
-                if (chatAdminState.participantesSel.has(id)) chatAdminState.participantesSel.delete(id);
-                else chatAdminState.participantesSel.add(id);
-                renderDestinatariosChatAdmin();
-            });
-        });
-
-        if (resEl) {
-            const lista = Array.from(chatAdminState.participantesSel).map(nombreCortoAdmin);
-            resEl.textContent = lista.length
-                ? `Para: ${lista.join(" + ")}`
-                : "Selecciona al menos 1 destinatario";
-            resEl.style.color = lista.length ? "var(--color-ok)" : "var(--color-error)";
-        }
+        cont.innerHTML = `
+            <div class="lepa-sit-grid">
+                <div class="lepa-sit-cell">
+                    <span class="lepa-sit-lbl">En manos de</span>
+                    <div class="lepa-sit-val-row">
+                        <strong>${esc(sit.responsableNombre)}</strong>
+                        <span class="lepa-sit-rol-pill rol-${esc(sit.responsableRol)}">${esc(rolLabel)}</span>
+                    </div>
+                </div>
+                <div class="lepa-sit-cell">
+                    <span class="lepa-sit-lbl">Estado actual</span>
+                    <strong>${esc(sit.estadoActual)}</strong>
+                </div>
+            </div>
+            <div class="lepa-sit-reporte">
+                <span class="lepa-sit-lbl">Último reporte</span>
+                <div class="lepa-sit-rep-txt">${esc(sit.ultimoReporte)}</div>
+                ${actMeta ? `<div class="lepa-sit-rep-meta">Actualizado por ${esc(actMeta)}</div>` : ""}
+            </div>
+        `;
     }
 
     function renderHiloChatAdmin() {
@@ -623,20 +573,16 @@
             : [];
 
         if (!msgs.length) {
-            const u = chatAdminState.unidadActiva;
-            const avisoTec = u?.tecnicoId
-                ? `Se enviará directamente a <strong>${esc(nombreCortoAdmin(u.tecnicoId))}</strong> con copia al <strong>Jefe de Taller</strong>.`
-                : `Esta unidad aún no tiene técnico asignado; se enviará al <strong>Jefe de Taller</strong> (puedes seleccionar también a un técnico arriba).`;
             cont.innerHTML = `<div class="lepa-chat-vacio">
                 <div style="font-weight:700; margin-bottom:4px;">Sin mensajes todavía para esta unidad</div>
-                <div>${avisoTec} Sus respuestas aparecerán aquí en vivo.</div>
+                <div>Aquí verás en tiempo real la situación actual, quién tiene el carro y los reportes de Asesor, Técnico y Jefe de Taller.</div>
             </div>`;
             return;
         }
 
         const basePart = Array.isArray(conv?.meta?.participantes) ? conv.meta.participantes : [];
         cont.innerHTML = msgs.map(m => {
-            const propio = m.de === "admin:main";
+            const propio = m.de === USER_ID;
             const leidoPor = m.leidoPor || {};
             const targets = (Array.isArray(m.destinatarios) && m.destinatarios.length ? m.destinatarios : basePart)
                 .filter(id => id && id !== m.de);
@@ -646,15 +592,13 @@
                     return `<span class="lepa-rcpt ${v ? "visto" : ""}">${v ? "✓ Visto" : "Pend."} · ${esc(nombreCortoAdmin(pid))}${v?.hora ? ` ${esc(v.hora)}` : ""}</span>`;
                 }).join("")}</div>`
                 : "";
-            const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
-            const cuerpo = fxHtml || esc(m.texto || "");
             return `<div class="lepa-bubble-row ${propio ? "propio" : "externo"}">
                 <div class="lepa-bubble">
                     <div class="lepa-bubble-head">
                         <strong>${esc(m.deNombre || nombreCompletoAdmin(m.de))}</strong>
                         <span>${m.esAlerta ? "🔔 " : ""}${esc(m.hora || "")}</span>
                     </div>
-                    <div class="lepa-bubble-txt">${cuerpo}</div>
+                    <div class="lepa-bubble-txt">${esc(m.texto || "")}</div>
                     ${receipts}
                 </div>
             </div>`;
@@ -671,8 +615,8 @@
         const now = Date.now();
         const hora = horaAhora();
         Object.entries(conv.mensajes).forEach(([mId, msg]) => {
-            if (msg && (!msg.leidoPor || !msg.leidoPor["admin:main"])) {
-                updates[`conversaciones_unidad/${uKey}/mensajes/${mId}/leidoPor/admin:main`] = {
+            if (msg && (!msg.leidoPor || !msg.leidoPor[USER_ID])) {
+                updates[`conversaciones_unidad/${uKey}/mensajes/${mId}/leidoPor/${USER_ID}`] = {
                     nombre: "Erick · KPI (Escritorio)",
                     hora,
                     ts: now
@@ -680,11 +624,11 @@
             }
         });
         mensajesCache.forEach(lm => {
-            if (lm && lm.para === "admin:main" && lm.estado === "pendiente" && lm.unidadKey === uKey) {
+            if (lm && lm.para === USER_ID && lm.estado === "pendiente" && lm.unidadKey === uKey) {
                 updates[`mensajes_lepa/${lm.id}/estado`] = "atendido";
                 updates[`mensajes_lepa/${lm.id}/atendidoTs`] = now;
                 updates[`mensajes_lepa/${lm.id}/atendidoHora`] = hora;
-                updates[`mensajes_lepa/${lm.id}/respuestaTexto`] = "Visto en Chat Taller (Escritorio)";
+                updates[`mensajes_lepa/${lm.id}/respuestaTexto`] = "Visto en Visor de Unidad (Escritorio)";
             }
         });
         if (Object.keys(updates).length) {
@@ -716,11 +660,6 @@
         chatAdminState.unidadActiva = normalizada;
         chatAdminState.unidadKeyActiva = uKey;
 
-        // Preseleccionar SIEMPRE Técnico asignado + Jefe de Taller (como copia)
-        const sel = new Set(["taller:jefe"]);
-        if (tecnicoId) sel.add(tecnicoId);
-        chatAdminState.participantesSel = sel;
-
         const titEl = document.getElementById("lepaChatTitulo");
         const subEl = document.getElementById("lepaChatSub");
         if (titEl) titEl.textContent = `${normalizada.vehiculo} · ${normalizada.placas}`;
@@ -733,172 +672,28 @@
             ].filter(Boolean).join(" · ");
         }
 
-        const inp = document.getElementById("lepaChatInput");
-        if (inp) inp.value = "";
-        const estEl = document.getElementById("lepaChatVozEstado");
-        if (estEl) estEl.textContent = "";
-
-        renderDestinatariosChatAdmin();
+        renderSituacionChatAdmin();
         renderHiloChatAdmin();
-
-        const fxHost = document.getElementById("lepaChatFxToolbarAdmin");
-        if (fxHost && window.LepaMessengerFX) {
-            window.LepaMessengerFX.mountFxToolbar(fxHost, {
-                theme: "light",
-                onSendNudge: async () => {
-                    const ok = await enviarPayloadChatAdmin({ texto: "⚡ Zumbido", tipoFx: "zumbido", fxId: "zumbido" });
-                    if (ok) {
-                        window.LepaMessengerFX.playNudge({
-                            deNombre: "Tú",
-                            vibrar: false,
-                            sonido: true,
-                            targetEl: document.querySelector("#lepaChatUnidadModal .caja-modal")
-                        });
-                    }
-                    return ok;
-                },
-                onSendWink: async ({ fxId, tipoFx, texto }) => {
-                    const ok = await enviarPayloadChatAdmin({ texto, tipoFx, fxId });
-                    if (ok && tipoFx === "guino") {
-                        window.LepaMessengerFX.playWink(fxId, { deNombre: "Erick · Gerencia KPI", sonido: true });
-                    }
-                }
-            });
-        }
 
         const modal = document.getElementById("lepaChatUnidadModal");
         if (modal) modal.style.display = "flex";
         marcarLeidoChatAdmin(uKey);
-        setTimeout(() => inp?.focus(), 60);
     };
 
     window.cerrarChatUnidadAdmin = function () {
-        detenerVozChatAdmin();
         const modal = document.getElementById("lepaChatUnidadModal");
         if (modal) modal.style.display = "none";
     };
 
-    async function enviarPayloadChatAdmin({ texto, tipoFx = "", fxId = "" }) {
-        if (!window.appPython || !chatAdminState.unidadActiva) return false;
-        const destinatarios = Array.from(chatAdminState.participantesSel);
-        if (!destinatarios.length) {
-            window.mostrarToast?.("Selecciona al menos un destinatario.");
-            return false;
-        }
-        const textoLimpio = String(texto || "").trim();
-        if (!textoLimpio) return false;
-
-        const btn = document.getElementById("btnEnviarLepaChat");
-        if (btn) btn.disabled = true;
-
-        const u = chatAdminState.unidadActiva;
-        const uKey = chatAdminState.unidadKeyActiva;
-        const ahora = Date.now();
-        const hora = horaAhora();
-        const esAlerta = Boolean(document.getElementById("lepaChatAlertaUrg")?.checked ?? true) || tipoFx === "zumbido";
-        const participantesTodos = Array.from(new Set(["admin:main", ...destinatarios]));
-        const participantesNombres = destinatarios.map(nombreCortoAdmin).join(", ");
-
-        try {
-            const db = window.appPython.database();
-            const msgId = db.ref(`conversaciones_unidad/${uKey}/mensajes`).push().key;
-
-            const updates = {};
-            updates[`conversaciones_unidad/${uKey}/meta`] = {
-                unidadKey: uKey,
-                folio: u.folio,
-                cliente: u.cliente,
-                vehiculo: u.vehiculo,
-                vehiculoCompleto: u.vehiculoCompleto,
-                placas: u.placas,
-                asesorId: u.asesorId,
-                asesorNombre: u.asesorNombre,
-                tecnicoId: u.tecnicoId,
-                tecnicoNombre: u.tecnicoNombre,
-                servicio: u.servicio,
-                participantes: participantesTodos,
-                ultimoTexto: textoLimpio,
-                ultimoDe: "admin:main",
-                ultimoDeNombre: "Erick · Gerencia KPI",
-                ultimoTs: ahora,
-                ultimaHora: hora
-            };
-
-            const msgObj = {
-                id: msgId,
-                de: "admin:main",
-                deNombre: "Erick · Gerencia KPI",
-                rol: "admin",
-                texto: textoLimpio,
-                ts: ahora,
-                hora,
-                esAlerta,
-                destinatarios,
-                leidoPor: {
-                    "admin:main": { nombre: "Erick · KPI (Escritorio)", hora, ts: ahora }
-                }
-            };
-            if (tipoFx) msgObj.tipoFx = tipoFx;
-            if (fxId) msgObj.fxId = fxId;
-            updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = msgObj;
-
-            destinatarios.forEach(destId => {
-                const lepaKey = db.ref("mensajes_lepa").push().key;
-                const lepaPayload = {
-                    id: lepaKey,
-                    de: "admin:main",
-                    deNombre: "Erick · Gerencia KPI",
-                    para: destId,
-                    paraNombre: nombreCompletoAdmin(destId),
-                    folio: u.folio,
-                    vehiculo: u.vehiculoCompleto || u.vehiculo,
-                    placas: u.placas,
-                    cliente: u.cliente,
-                    texto: textoLimpio,
-                    esRespuestaDe: "",
-                    unidadKey: uKey,
-                    conversacionMsgId: msgId,
-                    esGrupoUnidad: true,
-                    alertaUrgente: esAlerta,
-                    tipoAlerta: tipoFx === "zumbido" ? "zumbido_messenger" : "aviso_unidad_simultaneo",
-                    participantes: participantesTodos,
-                    participantesNombres,
-                    estado: "pendiente",
-                    ts: ahora,
-                    hora,
-                    atendidoTs: null,
-                    respuestaTexto: ""
-                };
-                if (tipoFx) lepaPayload.tipoFx = tipoFx;
-                if (fxId) lepaPayload.fxId = fxId;
-                updates[`mensajes_lepa/${lepaKey}`] = lepaPayload;
-            });
-
-            await db.ref().update(updates);
-            const pref = tipoFx === "zumbido" ? "⚡ Zumbido enviado" : (tipoFx === "guino" ? "🎬 Guiño enviado" : (tipoFx === "sticker" ? "✨ Sticker enviado" : "Mensaje enviado"));
-            window.mostrarToast?.(`${pref} a: ${participantesNombres}`);
-            return true;
-        } catch (err) {
-            console.error("Error enviando mensaje desde KPI escritorio:", err);
-            window.mostrarToast?.("Error al enviar mensaje. Verifica tu conexión.");
-            return false;
-        } finally {
-            if (btn) btn.disabled = false;
-        }
+    // Guardas estrictas de solo lectura para Gerencia KPI (admin:main)
+    async function enviarPayloadChatAdmin() {
+        window.mostrarToast?.("Modo solo lectura · Gerencia KPI no puede comentar ni modificar unidades.");
+        return false;
     }
 
     async function enviarMensajeChatAdmin(e) {
         if (e) e.preventDefault();
-        detenerVozChatAdmin();
-        const inp = document.getElementById("lepaChatInput");
-        const texto = (inp?.value || "").trim();
-        if (!texto) {
-            window.mostrarToast?.("Escribe o dicta tu pregunta antes de enviar.");
-            inp?.focus();
-            return;
-        }
-        const ok = await enviarPayloadChatAdmin({ texto });
-        if (ok && inp) inp.value = "";
+        return enviarPayloadChatAdmin();
     }
 
     window.abrirBandejaLepaAdmin = function () {
@@ -907,6 +702,21 @@
         const modal = document.getElementById("lepaAdminModal");
         if (modal) modal.style.display = "flex";
     };
+
+    function recalcularColaPendientes() {
+        const limite = Date.now() - 72 * 3600 * 1000;
+        colaPendientes = mensajesCache
+            .filter(m => esMensajeLepaPermitidoAdmin(m) && m.estado === "pendiente" && (m.ts || Date.now()) >= limite)
+            .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+
+        actualizarBadgeDock();
+        mostrarSiguienteAlerta(false);
+
+        const modal = document.getElementById("lepaAdminModal");
+        if (modal && modal.style.display === "flex") {
+            renderizarBandejaAdmin();
+        }
+    }
 
     let listenerIniciado = false;
     function iniciarListenerLepaAdmin(intento = 0) {
@@ -943,24 +753,13 @@
                 .map(([k, v]) => (v ? { ...v, id: v.id || k } : null))
                 .filter(Boolean);
 
-            const limite = Date.now() - 72 * 3600 * 1000;
-            colaPendientes = mensajesCache
-                .filter(m => m.para === "admin:main" && m.estado === "pendiente" && (m.ts || Date.now()) >= limite)
-                .sort((a, b) => (a.ts || 0) - (b.ts || 0));
-
-            actualizarBadgeDock();
-            mostrarSiguienteAlerta(false);
+            recalcularColaPendientes();
             window.__lepaAdminInitDone = true;
-
-            const modal = document.getElementById("lepaAdminModal");
-            if (modal && modal.style.display === "flex") {
-                renderizarBandejaAdmin();
-            }
         }, (err) => {
             console.error("Error escuchando mensajes_lepa en main:", err);
         });
 
-        db.ref("conversaciones_unidad").limitToLast(50).on("value", (snap) => {
+        db.ref("conversaciones_unidad").orderByChild("meta/ultimoTs").limitToLast(50).on("value", (snap) => {
             const prev = conversacionesCache || {};
             const next = snap.val() || {};
             conversacionesCache = next;
@@ -969,10 +768,20 @@
                 Object.entries(next).forEach(([uKey, conv]) => {
                     const prevMsgs = prev[uKey]?.mensajes || {};
                     Object.entries(conv?.mensajes || {}).forEach(([mId, msg]) => {
-                        if (!msg || prevMsgs[mId] || msg.de === "admin:main") return;
-                        if (msg.tipoFx && !sonidoTocado.has(`fx:${mId}`)) {
-                            sonidoTocado.add(`fx:${mId}`);
-                            window.LepaMessengerFX?.triggerIncomingFx(msg);
+                        if (!msg || prevMsgs[mId]) return;
+                        if (!debeNotificarConversacion(conv, msg, USER_ID)) return;
+
+                        const notifKey = `conv:${mId}`;
+                        if (!sonidoTocado.has(notifKey)) {
+                            sonidoTocado.add(notifKey);
+                            const chatModal = document.getElementById("lepaChatUnidadModal");
+                            const abiertoEsta = Boolean(chatModal && chatModal.style.display === "flex" && chatAdminState.unidadKeyActiva === uKey);
+                            if (!abiertoEsta) {
+                                reproducirChimeLepa();
+                                const meta = conv.meta || {};
+                                const unidadTxt = [meta.vehiculo, meta.placas].filter(Boolean).join(" · ") || uKey;
+                                window.mostrarToast?.(`${msg.deNombre || "Equipo"} (${unidadTxt}): ${msg.texto || ""}`);
+                            }
                         }
                     });
                 });
@@ -980,8 +789,11 @@
                 window.__lepaAdminConvInit = true;
             }
 
+            recalcularColaPendientes();
+
             const chatModal = document.getElementById("lepaChatUnidadModal");
             if (chatModal && chatModal.style.display === "flex" && chatAdminState.unidadKeyActiva) {
+                renderSituacionChatAdmin();
                 renderHiloChatAdmin();
                 marcarLeidoChatAdmin(chatAdminState.unidadKeyActiva);
             }
@@ -993,6 +805,23 @@
             console.error("Error escuchando conversaciones_unidad en main:", err);
         });
     }
+
+    window.__TEST_HOOKS__ = window.__TEST_HOOKS__ || {};
+    window.__TEST_HOOKS__.lepaAdmin = {
+        esSoloLectura,
+        puedeEditarEstadoUnidad,
+        puedeComentarHilo,
+        usuarioParticipaOAsignado,
+        debeNotificarConversacion,
+        resolverEstadoUnidad,
+        esMensajeLepaPermitidoAdmin,
+        enviarPayloadChatAdmin,
+        enviarMensajeChatAdmin,
+        construirUnidadKeyAdmin,
+        iniciarListenerLepaAdmin,
+        obtenerColaPendientes: () => colaPendientes.slice(),
+        obtenerConversacionesCache: () => conversacionesCache
+    };
 
     document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("btnLepaAdminDock")?.addEventListener("click", () => {

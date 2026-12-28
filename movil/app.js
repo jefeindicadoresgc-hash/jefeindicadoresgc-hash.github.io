@@ -133,6 +133,7 @@
         ordenesFactRaw: {},
         kpiTallerRaw: {},
         mensajesLepa: [],
+        conversaciones: {},
         ordenesExcel: [],
         ordenesFecha: '',
         notasOrdenes: {},
@@ -1264,10 +1265,29 @@
         }
     }
 
+    function usuarioParticipaOAsignadoFallback(conv, msg, userId = 'admin:main') {
+        if (!userId || !conv) return false;
+        const meta = conv.meta || {};
+        const participantes = Array.isArray(meta.participantes) ? meta.participantes : [];
+        const destinatarios = Array.isArray(msg?.destinatarios) ? msg.destinatarios : [];
+        const responsableActual = String(meta.responsableActualId || '').trim();
+        return participantes.includes(userId)
+            || destinatarios.includes(userId)
+            || (responsableActual !== '' && responsableActual === userId);
+    }
+
     function obtenerLepaAdmin() {
         const limite = Date.now() - 72 * 3600 * 1000;
-        const mios = (state.mensajesLepa || []).filter(m => m && m.para === 'admin:main')
-            .sort((a, b) => ((a.estado === 'pendiente' ? 0 : 1) - (b.estado === 'pendiente' ? 0 : 1)) || ((b.ts || 0) - (a.ts || 0)));
+        const convMap = window.MKPI?.conversacionesCache || state.conversaciones || {};
+        const participaFn = window.MKPI?.usuarioParticipaOAsignado || usuarioParticipaOAsignadoFallback;
+        const mios = (state.mensajesLepa || []).filter(m => {
+            if (!m || m.para !== 'admin:main') return false;
+            const esGrupo = Boolean(m.esGrupoUnidad || m.unidadKey);
+            if (!esGrupo) return true; // Alertas operativas no grupales (rechazo/confirmación prepiking)
+            const conv = m.unidadKey ? convMap[m.unidadKey] : null;
+            if (!conv) return false;
+            return participaFn(conv, m, 'admin:main');
+        }).sort((a, b) => ((a.estado === 'pendiente' ? 0 : 1) - (b.estado === 'pendiente' ? 0 : 1)) || ((b.ts || 0) - (a.ts || 0)));
         const pendientes = mios.filter(m => m.estado === 'pendiente' && (m.ts || Date.now()) >= limite);
         return { mios, pendientes };
     }
@@ -1281,6 +1301,11 @@
         esSinCita, esNoShow, esRecibidoCita, esReagendada,
         clasificarServicioCita, construirSemanasMes, openSheet, closeSheet, renderChart,
         calcularRentabilidad, obtenerLepaAdmin, renderInicio, cambiarVista
+    };
+    window.__TEST_HOOKS__ = window.__TEST_HOOKS__ || {};
+    window.__TEST_HOOKS__.movilApp = {
+        obtenerLepaAdmin,
+        state
     };
     // #endregion
 

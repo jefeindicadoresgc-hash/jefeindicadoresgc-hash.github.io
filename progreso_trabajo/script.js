@@ -4,7 +4,7 @@ import { getDatabase, ref, onValue, update, set } from "https://www.gstatic.com/
 import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
 import { iniciarLepaTaller, actualizarLepaTaller, destruirLepaTaller } from "./lepa_taller.js";
 import { iniciarModuloJuegos, detenerJuego, destruirModuloJuegos } from "./juegos_lepa.js";
-import { iniciarMensajeriaLepa, detenerMensajeriaLepa, abrirModalMensajeLepa, abrirBandejaMensajesLepa, abrirGuiaFasePrueba } from "./mensajeria_lepa.js";
+import { iniciarMensajeriaLepa, detenerMensajeriaLepa, abrirModalMensajeLepa, abrirBandejaMensajesLepa, abrirGuiaFasePrueba, actualizarEstadoUnidadTaller } from "./mensajeria_lepa.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyA-x8ZZvJXAOK7Q18PVWPybmfPZ7xDBNHo",
@@ -1800,6 +1800,17 @@ async function ejecutarAccionUnidad(action, key, triggerBtn) {
             };
             if (rutaEstadoAdic) multi[rutaEstadoAdic] = "confirmado";
             await update(ref(db), multi);
+            if (state.userRole !== "jefe" && !state.isSuperAdmin) {
+                const techId = String(cita.tecnico || state.userRole).trim().toLowerCase();
+                await actualizarEstadoUnidadTaller({
+                    cita: { ...cita, Folio: folio },
+                    responsableId: `taller:${techId}`,
+                    responsableNombre: `${nombreTecnico(techId)} · Técnico`,
+                    responsableRol: "tecnico",
+                    estadoActual: "Trabajando en Bahía",
+                    ultimoReporte: "Unidad aceptada en bahía"
+                }).catch(() => {});
+            }
             mostrarToast("Trabajo aceptado. ¡Éxito en bahía!", "ok");
         } catch (err) {
             console.error(err);
@@ -1843,6 +1854,17 @@ async function ejecutarAccionUnidad(action, key, triggerBtn) {
             };
             if (rutaEstadoAdic) multi[rutaEstadoAdic] = "confirmado";
             await update(ref(db), multi);
+            if (state.userRole !== "jefe" && !state.isSuperAdmin) {
+                const techId = String(cita.tecnico || state.userRole).trim().toLowerCase();
+                await actualizarEstadoUnidadTaller({
+                    cita: { ...cita, Folio: folio },
+                    responsableId: `taller:${techId}`,
+                    responsableNombre: `${nombreTecnico(techId)} · Técnico`,
+                    responsableRol: "tecnico",
+                    estadoActual: "Trabajando en Bahía",
+                    ultimoReporte: "Trabajo reanudado en bahía"
+                }).catch(() => {});
+            }
             mostrarToast("Trabajo reanudado. Reloj activo nuevamente.", "ok");
         } catch (err) {
             console.error(err);
@@ -1876,6 +1898,16 @@ async function ejecutarAccionUnidad(action, key, triggerBtn) {
             };
             if (rutaEstadoAdic) multi[rutaEstadoAdic] = "espera";
             await update(ref(db), multi);
+            if (state.userRole !== "jefe" && !state.isSuperAdmin) {
+                await actualizarEstadoUnidadTaller({
+                    cita: { ...cita, Folio: folio },
+                    responsableId: "taller:jefe",
+                    responsableNombre: "Jefe de Taller",
+                    responsableRol: "jefe",
+                    estadoActual: "En Espera de Bahía",
+                    ultimoReporte: "Devuelto por técnico a Recepción"
+                }).catch(() => {});
+            }
             mostrarToast("Unidad devuelta a Recepción.", "");
         } catch (err) {
             console.error(err);
@@ -2421,6 +2453,21 @@ async function guardarNotaTecnico(e) {
             };
             if (rutaEstadoAdic) multi[rutaEstadoAdic] = "pausado";
             await update(ref(db), multi);
+            if (state.userRole !== "jefe" && !state.isSuperAdmin) {
+                const techId = String(cita.tecnico || state.userRole).trim().toLowerCase();
+                const motivo = notaTecState.motivo || "";
+                const estadoPause = /refacci/i.test(motivo)
+                    ? "Esperando Refacción"
+                    : (`Pausado${motivo ? `: ${motivo}` : ""}`);
+                await actualizarEstadoUnidadTaller({
+                    cita: { ...cita, Folio: folio },
+                    responsableId: `taller:${techId}`,
+                    responsableNombre: `${nombreTecnico(techId)} · Técnico`,
+                    responsableRol: "tecnico",
+                    estadoActual: estadoPause,
+                    ultimoReporte: comentario || (`Pausado: ${motivo}`)
+                }).catch(() => {});
+            }
             cerrarModalNotaTecnico();
             mostrarToast(`Trabajo pausado (${notaTecState.motivo}). Reloj detenido en ${minsAcum} min.`, "ok");
         } else {
@@ -2452,6 +2499,26 @@ async function guardarNotaTecnico(e) {
             };
             if (rutaEstadoAdic) multi[rutaEstadoAdic] = "terminado";
             await update(ref(db), multi);
+            if (state.userRole !== "jefe" && !state.isSuperAdmin) {
+                const asesorRaw = String(cita.Asesor || cita.asesor || "").toUpperCase();
+                let asesorId = "";
+                let asesorNombre = "";
+                if (asesorRaw.includes("JARED")) {
+                    asesorId = "asesor:jared";
+                    asesorNombre = "Luis Jared · Asesor";
+                } else if (asesorRaw.includes("EUGENIA")) {
+                    asesorId = "asesor:eugenia";
+                    asesorNombre = "Eugenia Narcia · Asesora";
+                }
+                await actualizarEstadoUnidadTaller({
+                    cita: { ...cita, Folio: folio },
+                    responsableId: asesorId || "citas:control",
+                    responsableNombre: asesorId ? asesorNombre : "Control de Citas",
+                    responsableRol: asesorId ? "asesor" : "citas",
+                    estadoActual: "Listo para Entrega",
+                    ultimoReporte: comentario || "Trabajo finalizado en bahía"
+                }).catch(() => {});
+            }
             cerrarModalNotaTecnico();
             mostrarToast("Trabajo finalizado y registrado con reporte técnico.", "ok");
         }

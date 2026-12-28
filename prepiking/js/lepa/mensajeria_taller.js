@@ -4,7 +4,7 @@
 // Nodo compartido RTDB `mensajes_lepa` con limitToLast(60) para mínimo consumo Firebase.
 // Soporta aviso flotante no bloqueante con sonido + dictado por voz (es-MX).
 // ============================================================================
-import { ref, onValue, push, set, update, query, limitToLast, onDisconnect } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
+import { ref, onValue, push, set, update, query, orderByChild, limitToLast, onDisconnect } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
 import { generarSvgTortugaMini, normalizarPaletaTortuga } from "./lepa-avatar.js";
 
 const DESTINATARIOS = [
@@ -134,27 +134,108 @@ let conversacionesCache = {};
 let colaPendientes = [];
 let mensajeActivo = null;
 let sonidoTocado = new Set();
-let cargaInicialMensajesDone = false;
 let contextoEnvio = null;
+let unidadKeyModalActiva = "";
 let domMontado = false;
 let reconocimientoActivo = null;
 let badgeCallback = null;
 let unsubscribeMensajes = null;
 let unsubscribeConversaciones = null;
 
-function ensureLepaFxLoaded(cb) {
-    if (window.LepaMessengerFX) { cb?.(window.LepaMessengerFX); return; }
-    const existing = document.querySelector('script[data-lepa-fx-loader="1"]');
-    if (existing) {
-        if (cb) existing.addEventListener("load", () => cb(window.LepaMessengerFX), { once: true });
-        return;
-    }
-    const sc = document.createElement("script");
-    sc.dataset.lepaFxLoader = "1";
-    sc.src = new URL("../../../JS/lepa_messenger_fx.js", import.meta.url).href;
-    sc.async = true;
-    if (cb) sc.addEventListener("load", () => cb(window.LepaMessengerFX), { once: true });
-    document.head.appendChild(sc);
+const RESPONSABLES_UNIDAD_AREA = [
+    { id: "asesor:jared",     nombre: "Luis Jared · Asesor",         rol: "asesor" },
+    { id: "asesor:eugenia",   nombre: "Eugenia Narcia · Asesora",    rol: "asesor" },
+    { id: "taller:jefe",      nombre: "Jefe de Taller",              rol: "jefe" },
+    { id: "taller:daniel",    nombre: "Daniel · Técnico",            rol: "tecnico" },
+    { id: "taller:jorge",     nombre: "Jorge · Técnico",             rol: "tecnico" },
+    { id: "taller:luis",      nombre: "Luis · Técnico",              rol: "tecnico" },
+    { id: "refacciones:area", nombre: "Refacciones",                 rol: "refacciones" },
+    { id: "citas:control",    nombre: "Control de Citas · Entrega",  rol: "citas" }
+];
+
+const ESTADOS_UNIDAD_AREA = [
+    "En Recepción",
+    "En Espera de Bahía",
+    "En Diagnóstico",
+    "Trabajando en Bahía",
+    "Pausado",
+    "Esperando Refacción",
+    "Esperando Autorización",
+    "Listo para Entrega",
+    "Entregado"
+];
+
+export function puedeEditarEstadoUnidad(rol, canalId = miId) {
+    if (!canalId || canalId === "admin:main") return false;
+    return rol === "asesor" || rol === "tecnico";
+}
+
+export function puedeComentarHilo(rol, canalId = miId) {
+    if (!canalId || canalId === "admin:main") return false;
+    return Boolean(rol);
+}
+
+export function esSoloLectura(rol, canalId = miId) {
+    return canalId === "admin:main";
+}
+
+export function usuarioParticipaOAsignado(conv, msg, userId) {
+    if (!userId || !conv) return false;
+    const meta = conv.meta || {};
+    const participantes = Array.isArray(meta.participantes) ? meta.participantes : [];
+    const destinatarios = Array.isArray(msg?.destinatarios) ? msg.destinatarios : [];
+    const responsableActual = String(meta.responsableActualId || "").trim();
+    return participantes.includes(userId)
+        || destinatarios.includes(userId)
+        || (responsableActual !== "" && responsableActual === userId);
+}
+
+function inferirRolPorCanal(id) {
+    const s = String(id || "").trim().toLowerCase();
+    if (s === "taller:jefe") return "jefe";
+    if (s.startsWith("taller:")) return "tecnico";
+    if (s.startsWith("asesor:")) return "asesor";
+    if (s.startsWith("refacciones:")) return "refacciones";
+    if (s.startsWith("citas:")) return "citas";
+    return "otro";
+}
+
+export function resolverEstadoUnidad(meta = {}, cita = null) {
+    const m = meta || {};
+    const tecCita = cita?.tecnico ? `taller:${String(cita.tecnico).trim().toLowerCase()}` : "";
+    const aseRaw = String(cita?.Asesor || cita?.asesor || "").toUpperCase();
+    const aseCita = aseRaw.includes("EUGENIA") ? "asesor:eugenia" : (aseRaw.includes("JARED") ? "asesor:jared" : "");
+
+    const responsableId = String(m.responsableActualId || m.tecnicoId || tecCita || m.asesorId || aseCita || "").trim();
+    const matchResp = RESPONSABLES_UNIDAD_AREA.find(r => r.id === responsableId);
+    const responsableNombre = String(
+        m.responsableActualNombre
+        || m.tecnicoNombre
+        || (tecCita ? nombreCorto(tecCita) : "")
+        || m.asesorNombre
+        || (aseCita ? nombreCorto(aseCita) : "")
+        || matchResp?.nombre
+        || (responsableId ? nombreDestino(responsableId) : "")
+        || "Sin responsable asignado"
+    ).trim();
+    const responsableRol = String(m.responsableActualRol || matchResp?.rol || inferirRolPorCanal(responsableId)).trim();
+    const estadoActual = String(
+        m.estadoActual
+        || ((m.tecnicoId || tecCita) ? "Asignado a Taller" : "En seguimiento")
+    ).trim();
+    const ultimoReporte = String(m.ultimoReporte || m.ultimoTexto || "Sin reporte registrado").trim();
+    const actualizadoPorNombre = String(m.actualizadoPorNombre || m.ultimoDeNombre || "").trim();
+    const actualizadoHora = String(m.actualizadoHora || m.ultimaHora || "").trim();
+
+    return {
+        responsableId,
+        responsableNombre,
+        responsableRol,
+        estadoActual,
+        ultimoReporte,
+        actualizadoPorNombre,
+        actualizadoHora
+    };
 }
 
 function esc(str) {
@@ -179,7 +260,7 @@ function nombreCorto(id) {
     return nombreDestino(id).split("·")[0].trim();
 }
 
-function sanitizarUnidadKey(cita) {
+export function sanitizarUnidadKey(cita) {
     const fol = String(cita?.Folio || cita?.folio || cita?.orden || "").trim();
     const base = fol ? `U_${fol}` : `P_${String(cita?.Placas || cita?.placas || cita?.vin || Date.now()).trim()}`;
     return base.toUpperCase().replace(/[^A-Z0-9_-]/g, "_").replace(/_+/g, "_").slice(0, 64);
@@ -324,6 +405,16 @@ function inyectarEstilosBase() {
         .lp-hilo-row { padding:6px 9px; border-radius:9px; background:#fff; border-left:3px solid #231f1c; font-size:12px; line-height:1.35; }
         .lp-hilo-row.propio { border-left-color:#256d47; background:#f3faf5; }
         .lp-hilo-head { display:flex; justify-content:space-between; font-size:10.5px; color:#6e655c; margin-bottom:2px; }
+        .lp-sit-banner { padding:9px 11px; border-radius:11px; background:#eef4fc; border:1px solid #c7daf5; font-size:12px; }
+        .lp-sit-grid { display:grid; grid-template-columns:1fr 1fr; gap:7px 10px; }
+        .lp-sit-full { grid-column:1 / -1; }
+        .lp-sit-lbl { display:block; font-size:10px; font-weight:700; text-transform:uppercase; color:#465a73; margin-bottom:1px; }
+        .lp-sit-rol { display:inline-block; margin-left:4px; padding:1px 6px; border-radius:999px; background:#fff; border:1px solid #c7daf5; font-size:10px; font-weight:700; text-transform:uppercase; color:#002c5f; }
+        .lp-unidad-panel { display:flex; flex-direction:column; gap:8px; margin-bottom:12px; }
+        .lp-estado-ctrl { padding:10px 11px; border-radius:11px; background:#f2efe8; border:1px solid rgba(84,74,63,0.18); }
+        .lp-estado-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+        .lp-readonly-pill { padding:7px 10px; border-radius:10px; background:#f2efe8; border:1px solid rgba(84,74,63,0.2); font-size:11.5px; font-weight:700; color:#6e655c; text-align:center; }
+        .oculto { display:none !important; }
         @keyframes lpFloatIn { 0% { opacity:0; transform:translateY(18px) scale(0.96); } 100% { opacity:1; transform:translateY(0) scale(1); } }
     `;
     document.head.appendChild(st);
@@ -356,6 +447,12 @@ function montarDom() {
                     <button type="button" id="lpCerrarEnv" style="background:none; border:none; font-size:1rem; cursor:pointer;">✕</button>
                 </div>
 
+                <div id="lpEnvUnidadPanel" class="lp-unidad-panel oculto">
+                    <div id="lpEnvSituacion" class="lp-sit-banner"></div>
+                    <div id="lpEnvEstadoControls" class="lp-estado-ctrl oculto"></div>
+                    <div id="lpEnvHilo" class="lp-hilo-box oculto"></div>
+                </div>
+
                 <form id="lpFormEnviar" autocomplete="off">
                     <label class="lp-label" for="lpEnvDestino">Enviar a</label>
                     <select id="lpEnvDestino" class="lp-select"></select>
@@ -370,7 +467,6 @@ function montarDom() {
                         <button type="button" class="lp-btn-voz" id="lpBtnVozEnv">🎤 <span class="voz-lbl">Dictar por voz</span></button>
                     </div>
                     <textarea id="lpEnvTexto" class="lp-textarea" rows="3" placeholder="Escribe o dicta tu mensaje con el micrófono..."></textarea>
-                    <div id="lpEnvFxToolbar" style="margin-top:8px;"></div>
                     <div id="lpEnvEstado" class="lp-voz-est"></div>
 
                     <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
@@ -396,11 +492,12 @@ function montarDom() {
             </div>
 
             <div id="lpFloatVeh" class="lp-float-veh oculto"></div>
+            <div id="lpFloatSituacion" class="lp-sit-banner oculto"></div>
             <div id="lpFloatEquipo" class="lp-equipo-bar oculto"></div>
             <div id="lpFloatHilo" class="lp-hilo-box oculto"></div>
             <div id="lpFloatTexto" class="lp-float-texto"></div>
 
-            <div>
+            <div id="lpFloatRespWrap">
                 <div class="lp-voz-row" style="margin-top:2px;">
                     <span class="lp-label" style="margin:0;">Responder (opcional)</span>
                     <button type="button" class="lp-btn-voz" id="lpBtnVozFloat">🎤 <span class="voz-lbl">Dictar por voz</span></button>
@@ -411,6 +508,7 @@ function montarDom() {
                 <textarea id="lpFloatResp" class="lp-textarea" rows="2" placeholder="Escribe o dicta tu respuesta rápida..."></textarea>
                 <div id="lpFloatEst" class="lp-voz-est"></div>
             </div>
+            <div id="lpFloatReadonlyNote" class="lp-readonly-pill oculto">🔒 Solo lectura · Gerencia KPI</div>
 
             <div class="lp-float-actions">
                 <button type="button" class="lp-btn-light" id="lpBtnFloatEnterado">✓ Enterado</button>
@@ -431,11 +529,12 @@ function montarDom() {
                 </div>
 
                 <div id="lpBloqVehiculo" class="lp-bloq-veh oculto"></div>
+                <div id="lpBloqSituacion" class="lp-sit-banner oculto"></div>
                 <div id="lpBloqEquipo" class="lp-equipo-bar oculto"></div>
                 <div id="lpBloqHilo" class="lp-hilo-box oculto"></div>
                 <div id="lpBloqTexto" class="lp-bloq-texto"></div>
 
-                <div>
+                <div id="lpBloqRespWrap">
                     <div class="lp-voz-row">
                         <span class="lp-label" style="margin:0;">Responder (opcional)</span>
                         <button type="button" class="lp-btn-voz" id="lpBtnVozResp">🎤 <span class="voz-lbl">Dictar por voz</span></button>
@@ -446,6 +545,7 @@ function montarDom() {
                     <textarea id="lpBloqResp" class="lp-textarea" rows="2" placeholder="Escribe o dicta una respuesta..."></textarea>
                     <div id="lpBloqEst" class="lp-voz-est"></div>
                 </div>
+                <div id="lpBloqReadonlyNote" class="lp-readonly-pill oculto">🔒 Solo lectura · Gerencia KPI</div>
 
                 <div class="lp-bloq-actions">
                     <button type="button" class="lp-btn-light" id="lpBtnEnterado" style="height:42px; width:100%;">✓ Enterado / Atendido</button>
@@ -477,9 +577,40 @@ function montarDom() {
     `;
     document.body.appendChild(root);
 
-    const cerrarEnv = () => { detenerDictado(); document.getElementById("modalLepaAsesorEnviar").classList.remove("abierto"); };
+    const cerrarEnv = () => { detenerDictado(); unidadKeyModalActiva = ""; document.getElementById("modalLepaAsesorEnviar").classList.remove("abierto"); };
     document.getElementById("lpCerrarEnv").addEventListener("click", cerrarEnv);
     document.getElementById("lpCancelEnv").addEventListener("click", cerrarEnv);
+
+    document.getElementById("lpEnvEstadoControls").addEventListener("click", async (e) => {
+        const btn = e.target.closest("#lpBtnGuardarEstadoUnidad");
+        if (!btn || !unidadKeyModalActiva) return;
+        const respId = document.getElementById("lpEstadoResp")?.value || "";
+        const estAct = document.getElementById("lpEstadoSelect")?.value || "";
+        const repTxt = document.getElementById("lpEstadoReporte")?.value.trim() || "";
+        const fb = document.getElementById("lpEstadoFb");
+
+        btn.disabled = true;
+        try {
+            const ok = await actualizarEstadoUnidadArea({
+                uKey: unidadKeyModalActiva,
+                cita: contextoEnvio,
+                responsableId: respId,
+                estadoActual: estAct,
+                ultimoReporte: repTxt
+            });
+            if (!ok) {
+                if (fb) fb.textContent = "Solo Asesor o Técnico puede actualizar el estado de la unidad.";
+                return;
+            }
+            if (fb) fb.textContent = "Situación actualizada.";
+            renderSituacionModalEnviar(unidadKeyModalActiva, contextoEnvio);
+        } catch (err) {
+            console.error(err);
+            if (fb) fb.textContent = "Error al guardar situación.";
+        } finally {
+            btn.disabled = false;
+        }
+    });
 
     document.getElementById("lpEnvChips").addEventListener("click", (e) => {
         const b = e.target.closest("[data-lp-env]");
@@ -548,42 +679,139 @@ function montarDom() {
 }
 
 function construirEquipoUnidadArea(cita) {
-    const set = new Set(["admin:main", "taller:jefe"]);
+    const set = new Set(["taller:jefe"]);
     const tec = String(cita?.tecnico || "").trim().toLowerCase();
     if (tec && DESTINATARIOS.some(d => d.id === `taller:${tec}`)) set.add(`taller:${tec}`);
     const ase = String(cita?.Asesor || cita?.asesor || "").toUpperCase();
     if (ase.includes("JARED")) set.add("asesor:jared");
     else if (ase.includes("EUGENIA")) set.add("asesor:eugenia");
-    if (miId) set.add(miId);
+    if (miId && miId !== "admin:main") set.add(miId);
     return Array.from(set);
 }
 
-async function enviarMensajeGrupoUnidadArea({ participantes, texto, cita = null, unidadKeyForzada = "", esRespuestaDe = "", tipoFx = "", fxId = "" }) {
+function buildHtmlSituacionArea(sit) {
+    const actTxt = [sit.actualizadoPorNombre, sit.actualizadoHora].filter(Boolean).join(" · ");
+    return `
+        <div class="lp-sit-grid">
+            <div>
+                <span class="lp-sit-lbl">En manos de</span>
+                <strong>${esc(sit.responsableNombre)}</strong>
+                ${sit.responsableRol ? `<span class="lp-sit-rol">${esc(sit.responsableRol)}</span>` : ""}
+            </div>
+            <div>
+                <span class="lp-sit-lbl">Estado actual</span>
+                <strong>${esc(sit.estadoActual)}</strong>
+            </div>
+            <div class="lp-sit-full">
+                <span class="lp-sit-lbl">Último reporte${actTxt ? ` (${esc(actTxt)})` : ""}</span>
+                <div>${esc(sit.ultimoReporte)}</div>
+            </div>
+        </div>
+    `;
+}
+
+export async function actualizarEstadoUnidadArea({ uKey = "", cita = null, responsableId = "", responsableNombre = "", responsableRol = "", estadoActual = "", ultimoReporte = "" } = {}) {
+    if (!dbRef || !miId) return false;
+    if (!puedeEditarEstadoUnidad(miRol, miId)) return false;
+
+    const key = uKey || sanitizarUnidadKey(cita);
+    if (!key) return false;
+
+    const prevMeta = conversacionesCache[key]?.meta || {};
+    const ahora = Date.now();
+    const hora = horaAhora();
+    const matchResp = RESPONSABLES_UNIDAD_AREA.find(r => r.id === responsableId);
+    const finalRespId = String(responsableId || prevMeta.responsableActualId || miId).trim();
+    const finalRespNombre = String(responsableNombre || matchResp?.nombre || nombreDestino(finalRespId) || miNombre).trim();
+    const finalRespRol = String(responsableRol || matchResp?.rol || inferirRolPorCanal(finalRespId)).trim();
+    const finalEstado = String(estadoActual || prevMeta.estadoActual || "En seguimiento").trim();
+    const finalReporte = String(ultimoReporte || prevMeta.ultimoReporte || "Situación actualizada").trim();
+
+    const updates = {
+        [`conversaciones_unidad/${key}/meta/unidadKey`]: key,
+        [`conversaciones_unidad/${key}/meta/responsableActualId`]: finalRespId,
+        [`conversaciones_unidad/${key}/meta/responsableActualNombre`]: finalRespNombre,
+        [`conversaciones_unidad/${key}/meta/responsableActualRol`]: finalRespRol,
+        [`conversaciones_unidad/${key}/meta/estadoActual`]: finalEstado,
+        [`conversaciones_unidad/${key}/meta/ultimoReporte`]: finalReporte,
+        [`conversaciones_unidad/${key}/meta/actualizadoPorId`]: miId,
+        [`conversaciones_unidad/${key}/meta/actualizadoPorNombre`]: miNombre,
+        [`conversaciones_unidad/${key}/meta/actualizadoTs`]: ahora,
+        [`conversaciones_unidad/${key}/meta/actualizadoHora`]: hora
+    };
+
+    const folio = String(cita?.Folio || cita?.folio || cita?.orden || prevMeta.folio || "").trim();
+    const cliente = String(cita?.Cliente || cita?.cliente || prevMeta.cliente || "").trim();
+    const vehiculo = String(cita?.Vehiculo || cita?.vehiculo || cita?.auto || prevMeta.vehiculo || "").trim();
+    const placas = String(cita?.Placas || cita?.placas || cita?.vin || prevMeta.placas || "").trim();
+    if (folio) updates[`conversaciones_unidad/${key}/meta/folio`] = folio;
+    if (cliente) updates[`conversaciones_unidad/${key}/meta/cliente`] = cliente;
+    if (vehiculo) updates[`conversaciones_unidad/${key}/meta/vehiculo`] = vehiculo;
+    if (placas) updates[`conversaciones_unidad/${key}/meta/placas`] = placas;
+
+    const baseParts = Array.isArray(prevMeta.participantes) ? prevMeta.participantes : [];
+    const equipo = construirEquipoUnidadArea(cita);
+    const mergedParts = Array.from(new Set([...baseParts, ...equipo].filter(id => id && id !== "admin:main")));
+    if (mergedParts.length) updates[`conversaciones_unidad/${key}/meta/participantes`] = mergedParts;
+
+    conversacionesCache[key] = {
+        ...(conversacionesCache[key] || {}),
+        meta: {
+            ...prevMeta,
+            unidadKey: key,
+            folio: folio || prevMeta.folio || "",
+            cliente: cliente || prevMeta.cliente || "",
+            vehiculo: vehiculo || prevMeta.vehiculo || "",
+            placas: placas || prevMeta.placas || "",
+            responsableActualId: finalRespId,
+            responsableActualNombre: finalRespNombre,
+            responsableActualRol: finalRespRol,
+            estadoActual: finalEstado,
+            ultimoReporte: finalReporte,
+            actualizadoPorId: miId,
+            actualizadoPorNombre: miNombre,
+            actualizadoTs: ahora,
+            actualizadoHora: hora,
+            participantes: mergedParts
+        }
+    };
+
+    await update(ref(dbRef), updates);
+    return true;
+}
+
+export async function enviarMensajeGrupoUnidadArea({ participantes, texto, cita = null, unidadKeyForzada = "", esRespuestaDe = "" }) {
+    if (!dbRef || !miId) return false;
+    if (!puedeComentarHilo(miRol, miId)) return false;
+
     const uKey = unidadKeyForzada || sanitizarUnidadKey(cita);
     const ahora = Date.now();
     const hora = horaAhora();
-    const todos = Array.from(new Set([...(participantes || []), miId].filter(Boolean)));
+    const prevMeta = conversacionesCache[uKey]?.meta || {};
+    const prevParts = Array.isArray(prevMeta.participantes) ? prevMeta.participantes : [];
+    const todos = Array.from(new Set([...prevParts, ...(participantes || []), miId].filter(id => id && id !== "admin:main")));
     const destinos = todos.filter(p => p !== miId);
 
     const msgRef = push(ref(dbRef, `conversaciones_unidad/${uKey}/mensajes`));
     const msgId = msgRef.key;
-    const prevMeta = conversacionesCache[uKey]?.meta || {};
+
+    const folio = String(cita?.Folio || cita?.folio || cita?.orden || prevMeta.folio || "").trim();
+    const cliente = String(cita?.Cliente || cita?.cliente || prevMeta.cliente || "").trim();
+    const vehiculo = String(cita?.Vehiculo || cita?.vehiculo || cita?.auto || prevMeta.vehiculo || "").trim();
+    const placas = String(cita?.Placas || cita?.placas || cita?.vin || prevMeta.placas || "").trim();
 
     const updates = {};
-    updates[`conversaciones_unidad/${uKey}/meta`] = {
-        ...prevMeta,
-        unidadKey: uKey,
-        folio: String(cita?.Folio || cita?.folio || cita?.orden || prevMeta.folio || ""),
-        cliente: String(cita?.Cliente || cita?.cliente || prevMeta.cliente || ""),
-        vehiculo: String(cita?.Vehiculo || cita?.vehiculo || cita?.auto || prevMeta.vehiculo || ""),
-        placas: String(cita?.Placas || cita?.placas || cita?.vin || prevMeta.placas || ""),
-        participantes: todos,
-        ultimoTexto: texto,
-        ultimoDe: miId,
-        ultimoDeNombre: miNombre,
-        ultimoTs: ahora,
-        ultimaHora: hora
-    };
+    updates[`conversaciones_unidad/${uKey}/meta/unidadKey`] = uKey;
+    if (folio) updates[`conversaciones_unidad/${uKey}/meta/folio`] = folio;
+    if (cliente) updates[`conversaciones_unidad/${uKey}/meta/cliente`] = cliente;
+    if (vehiculo) updates[`conversaciones_unidad/${uKey}/meta/vehiculo`] = vehiculo;
+    if (placas) updates[`conversaciones_unidad/${uKey}/meta/placas`] = placas;
+    updates[`conversaciones_unidad/${uKey}/meta/participantes`] = todos;
+    updates[`conversaciones_unidad/${uKey}/meta/ultimoTexto`] = texto;
+    updates[`conversaciones_unidad/${uKey}/meta/ultimoDe`] = miId;
+    updates[`conversaciones_unidad/${uKey}/meta/ultimoDeNombre`] = miNombre;
+    updates[`conversaciones_unidad/${uKey}/meta/ultimoTs`] = ahora;
+    updates[`conversaciones_unidad/${uKey}/meta/ultimaHora`] = hora;
 
     const msgObj = {
         id: msgId,
@@ -599,8 +827,6 @@ async function enviarMensajeGrupoUnidadArea({ participantes, texto, cita = null,
             [miId]: { nombre: miNombre, hora, ts: ahora }
         }
     };
-    if (tipoFx) msgObj.tipoFx = tipoFx;
-    if (fxId) msgObj.fxId = fxId;
     updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = msgObj;
 
     const nombresDest = destinos.map(nombreCorto).join(", ");
@@ -612,17 +838,17 @@ async function enviarMensajeGrupoUnidadArea({ participantes, texto, cita = null,
             deNombre: miNombre,
             para: destId,
             paraNombre: nombreDestino(destId),
-            folio: String(cita?.Folio || cita?.folio || cita?.orden || prevMeta.folio || ""),
-            vehiculo: String(cita?.Vehiculo || cita?.vehiculo || cita?.auto || prevMeta.vehiculo || ""),
-            placas: String(cita?.Placas || cita?.placas || cita?.vin || prevMeta.placas || ""),
-            cliente: String(cita?.Cliente || cita?.cliente || prevMeta.cliente || ""),
+            folio,
+            vehiculo,
+            placas,
+            cliente,
             texto,
             esRespuestaDe,
             unidadKey: uKey,
             conversacionMsgId: msgId,
             esGrupoUnidad: true,
             alertaUrgente: true,
-            tipoAlerta: tipoFx === "zumbido" ? "zumbido_messenger" : "aviso_unidad_simultaneo",
+            tipoAlerta: "aviso_unidad_simultaneo",
             participantes: todos,
             participantesNombres: nombresDest,
             estado: "pendiente",
@@ -631,18 +857,19 @@ async function enviarMensajeGrupoUnidadArea({ participantes, texto, cita = null,
             atendidoTs: null,
             respuestaTexto: ""
         };
-        if (tipoFx) payload.tipoFx = tipoFx;
-        if (fxId) payload.fxId = fxId;
         updates[`mensajes_lepa/${lRef.key}`] = payload;
     });
 
     await update(ref(dbRef), updates);
+    return msgId;
 }
 
-async function enviarMensaje({ para, texto, cita = null, esRespuestaDe = "", tipoFx = "", fxId = "" }) {
+export async function enviarMensaje({ para, texto, cita = null, esRespuestaDe = "" }) {
+    if (!dbRef || !miId) return false;
+    if (!puedeComentarHilo(miRol, miId)) return false;
     if (para === "equipo:unidad") {
         const equipo = construirEquipoUnidadArea(cita);
-        return enviarMensajeGrupoUnidadArea({ participantes: equipo, texto, cita, esRespuestaDe, tipoFx, fxId });
+        return enviarMensajeGrupoUnidadArea({ participantes: equipo, texto, cita, esRespuestaDe });
     }
     const newRef = push(ref(dbRef, "mensajes_lepa"));
     const payload = {
@@ -663,24 +890,131 @@ async function enviarMensaje({ para, texto, cita = null, esRespuestaDe = "", tip
         atendidoTs: null,
         respuestaTexto: ""
     };
-    if (tipoFx) payload.tipoFx = tipoFx;
-    if (fxId) payload.fxId = fxId;
     await set(newRef, payload);
+    return newRef.key;
 }
 
-function renderHiloArea(msg, eqId, hiloId) {
+function renderSituacionModalEnviar(uKey, cita) {
+    const sitEl = document.getElementById("lpEnvSituacion");
+    const hiloEl = document.getElementById("lpEnvHilo");
+    if (!sitEl || !hiloEl || !uKey) return;
+
+    const conv = conversacionesCache[uKey] || null;
+    const sit = resolverEstadoUnidad(conv?.meta, cita);
+    sitEl.innerHTML = buildHtmlSituacionArea(sit);
+
+    const msgs = conv?.mensajes
+        ? Object.values(conv.mensajes).filter(Boolean).sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(-10)
+        : [];
+    if (msgs.length > 0) {
+        hiloEl.classList.remove("oculto");
+        hiloEl.innerHTML = msgs.map(m => {
+            const propio = m.de === miId;
+            return `<div class="lp-hilo-row ${propio ? "propio" : ""}">
+                <div class="lp-hilo-head"><strong>${esc(m.deNombre || nombreCorto(m.de))}</strong><span>${esc(m.hora || "")}</span></div>
+                <div>${esc(m.texto || "")}</div>
+            </div>`;
+        }).join("");
+        hiloEl.scrollTop = hiloEl.scrollHeight;
+    } else {
+        hiloEl.classList.add("oculto");
+    }
+}
+
+function renderControlesEstadoArea(uKey, cita) {
+    const ctrlEl = document.getElementById("lpEnvEstadoControls");
+    if (!ctrlEl) return;
+
+    if (!puedeEditarEstadoUnidad(miRol, miId)) {
+        ctrlEl.classList.add("oculto");
+        ctrlEl.innerHTML = "";
+        return;
+    }
+
+    const conv = conversacionesCache[uKey] || null;
+    const sit = resolverEstadoUnidad(conv?.meta, cita);
+    const respOpts = [...RESPONSABLES_UNIDAD_AREA];
+    if (sit.responsableId && !respOpts.some(r => r.id === sit.responsableId)) {
+        respOpts.unshift({ id: sit.responsableId, nombre: sit.responsableNombre, rol: sit.responsableRol });
+    }
+    const estOpts = [...ESTADOS_UNIDAD_AREA];
+    if (sit.estadoActual && !estOpts.includes(sit.estadoActual)) {
+        estOpts.unshift(sit.estadoActual);
+    }
+
+    ctrlEl.classList.remove("oculto");
+    ctrlEl.innerHTML = `
+        <div class="lp-estado-grid">
+            <div>
+                <label class="lp-label" for="lpEstadoResp" style="margin-top:0;">En manos de</label>
+                <select id="lpEstadoResp" class="lp-select">
+                    ${respOpts.map(r => `<option value="${esc(r.id)}" ${r.id === sit.responsableId ? "selected" : ""}>${esc(r.nombre)}</option>`).join("")}
+                </select>
+            </div>
+            <div>
+                <label class="lp-label" for="lpEstadoSelect" style="margin-top:0;">Estado actual</label>
+                <select id="lpEstadoSelect" class="lp-select">
+                    ${estOpts.map(e => `<option value="${esc(e)}" ${e === sit.estadoActual ? "selected" : ""}>${esc(e)}</option>`).join("")}
+                </select>
+            </div>
+        </div>
+        <label class="lp-label" for="lpEstadoReporte">Último reporte</label>
+        <div style="display:flex; gap:8px; align-items:center;">
+            <input type="text" id="lpEstadoReporte" class="lp-select" value="${esc(sit.ultimoReporte === "Sin reporte registrado" ? "" : sit.ultimoReporte)}" placeholder="Ej. Unidad en recepción, autorizada...">
+            <button type="button" class="lp-btn-dark" id="lpBtnGuardarEstadoUnidad">Actualizar</button>
+        </div>
+        <div id="lpEstadoFb" class="lp-voz-est"></div>
+    `;
+}
+
+function aplicarModoLecturaArea() {
+    if (!domMontado) return;
+    const soloLectura = esSoloLectura(miRol, miId);
+    const hideOrShow = (id, hide) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.toggle("oculto", hide);
+        el.style.display = hide ? "none" : "";
+        if ("disabled" in el) el.disabled = hide;
+    };
+
+    hideOrShow("lpNuevoDesdeBandeja", soloLectura);
+    hideOrShow("lpFloatRespWrap", soloLectura);
+    hideOrShow("lpFloatResp", soloLectura);
+    hideOrShow("lpFloatChips", soloLectura);
+    hideOrShow("lpBtnVozFloat", soloLectura);
+    hideOrShow("lpBtnFloatResponder", soloLectura);
+    hideOrShow("lpFloatReadonlyNote", !soloLectura);
+
+    hideOrShow("lpBloqRespWrap", soloLectura);
+    hideOrShow("lpBloqResp", soloLectura);
+    hideOrShow("lpBloqChips", soloLectura);
+    hideOrShow("lpBtnVozResp", soloLectura);
+    hideOrShow("lpBtnResponder", soloLectura);
+    hideOrShow("lpBloqReadonlyNote", !soloLectura);
+}
+
+function renderHiloArea(msg, eqId, hiloId, sitId = "") {
     const eqEl = document.getElementById(eqId);
     const hiloEl = document.getElementById(hiloId);
+    const sitEl = sitId ? document.getElementById(sitId) : null;
     if (!eqEl || !hiloEl) return;
 
     const esGrupo = Boolean(msg?.esGrupoUnidad || msg?.unidadKey);
     if (!esGrupo) {
+        if (sitEl) sitEl.classList.add("oculto");
         eqEl.classList.add("oculto");
         hiloEl.classList.add("oculto");
         return;
     }
 
     const conv = msg.unidadKey ? conversacionesCache[msg.unidadKey] : null;
+    if (sitEl) {
+        const sit = resolverEstadoUnidad(conv?.meta, msg);
+        sitEl.innerHTML = buildHtmlSituacionArea(sit);
+        sitEl.classList.remove("oculto");
+    }
+
     const parts = Array.isArray(conv?.meta?.participantes) && conv.meta.participantes.length
         ? conv.meta.participantes
         : (Array.isArray(msg.participantes) ? msg.participantes : []);
@@ -700,10 +1034,9 @@ function renderHiloArea(msg, eqId, hiloId) {
         hiloEl.classList.remove("oculto");
         hiloEl.innerHTML = msgs.map(m => {
             const propio = m.de === miId;
-            const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
             return `<div class="lp-hilo-row ${propio ? "propio" : ""}">
                 <div class="lp-hilo-head"><strong>${esc(m.deNombre || nombreCorto(m.de))}</strong><span>${esc(m.hora || "")}</span></div>
-                <div>${fxHtml || esc(m.texto || "")}</div>
+                <div>${esc(m.texto || "")}</div>
             </div>`;
         }).join("");
         hiloEl.scrollTop = hiloEl.scrollHeight;
@@ -716,6 +1049,7 @@ function mostrarSiguientePendiente(forzarMostrar = false) {
     const ovBloq = document.getElementById("modalLepaAsesorBloqueo");
     const cardFloat = document.getElementById("lpFloatAviso");
     if (!ovBloq || !cardFloat) return;
+    aplicarModoLecturaArea();
 
     if (colaPendientes.length === 0) {
         mensajeActivo = null;
@@ -729,7 +1063,6 @@ function mostrarSiguientePendiente(forzarMostrar = false) {
     const esNuevo = !sonidoTocado.has(msg.id);
     mensajeActivo = msg;
     const esGrupo = Boolean(msg.esGrupoUnidad || msg.unidadKey);
-    const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(msg);
 
     const usarBloqueante = !modoFlotante && (String(msg.de || "").startsWith("taller:") || (esGrupo && msg.alertaUrgente !== false));
 
@@ -761,11 +1094,10 @@ function mostrarSiguientePendiente(forzarMostrar = false) {
         veh.classList.toggle("oculto", !infoVeh);
         if (infoVeh) veh.innerHTML = infoVeh;
 
-        renderHiloArea(msg, "lpBloqEquipo", "lpBloqHilo");
+        renderHiloArea(msg, "lpBloqEquipo", "lpBloqHilo", "lpBloqSituacion");
 
         const blqTxt = document.getElementById("lpBloqTexto");
-        if (fxHtml) blqTxt.innerHTML = fxHtml;
-        else blqTxt.textContent = msg.texto || "";
+        blqTxt.textContent = msg.texto || "";
         document.getElementById("lpBloqResp").value = "";
         document.getElementById("lpBloqEst").textContent = "";
         const btnR = document.getElementById("lpBtnResponder");
@@ -798,13 +1130,12 @@ function mostrarSiguientePendiente(forzarMostrar = false) {
         veh.classList.toggle("oculto", !infoVeh);
         if (infoVeh) veh.innerHTML = infoVeh;
 
-        renderHiloArea(msg, "lpFloatEquipo", "lpFloatHilo");
+        renderHiloArea(msg, "lpFloatEquipo", "lpFloatHilo", "lpFloatSituacion");
 
         const txtBox = document.getElementById("lpFloatTexto");
         txtBox.style.background = esRechazoPre ? "#fff2f1" : (esConfirmPre ? "#e4f2e8" : (esGrupo ? "#eef4fc" : "#fff9eb"));
         txtBox.style.borderColor = esRechazoPre ? "#f3c4be" : (esConfirmPre ? "#b7dfc4" : (esGrupo ? "#bfd4f2" : "#e6c675"));
-        if (fxHtml) txtBox.innerHTML = fxHtml;
-        else txtBox.textContent = msg.texto || "";
+        txtBox.textContent = msg.texto || "";
         document.getElementById("lpFloatResp").value = "";
         document.getElementById("lpFloatEst").textContent = "";
         const btnRF = document.getElementById("lpBtnFloatResponder");
@@ -814,18 +1145,13 @@ function mostrarSiguientePendiente(forzarMostrar = false) {
 
     if (esNuevo) {
         sonidoTocado.add(msg.id);
-        const fxKey = msg.conversacionMsgId || msg.id;
-        if (msg.tipoFx && cargaInicialMensajesDone && !sonidoTocado.has(`fx:${fxKey}`)) {
-            sonidoTocado.add(`fx:${fxKey}`);
-            ensureLepaFxLoaded((fx) => fx?.triggerIncomingFx(msg));
-        } else {
-            reproducirChime();
-        }
+        reproducirChime();
     }
 }
 
 async function atenderActivo(conRespuesta, desdeFlotante) {
     if (!mensajeActivo || !dbRef) return;
+    if (conRespuesta && !puedeComentarHilo(miRol, miId)) return false;
     detenerDictado();
     const msg = mensajeActivo;
     const taId = desdeFlotante ? "lpFloatResp" : "lpBloqResp";
@@ -839,7 +1165,7 @@ async function atenderActivo(conRespuesta, desdeFlotante) {
         return;
     }
 
-    b1.disabled = true; b2.disabled = true;
+    b1.disabled = true; if (b2) b2.disabled = true;
     try {
         const ahora = Date.now();
         const hora = horaAhora();
@@ -864,7 +1190,9 @@ async function atenderActivo(conRespuesta, desdeFlotante) {
                 const convParts = conversacionesCache[msg.unidadKey]?.meta?.participantes;
                 const participantes = Array.isArray(convParts) && convParts.length
                     ? convParts
-                    : (Array.isArray(msg.participantes) && msg.participantes.length ? msg.participantes : [msg.de, "admin:main", "taller:jefe"]);
+                    : (Array.isArray(msg.participantes) && msg.participantes.length
+                        ? msg.participantes
+                        : [msg.de, "taller:jefe"].filter(id => id && id !== "admin:main"));
                 await enviarMensajeGrupoUnidadArea({
                     participantes,
                     texto: resp,
@@ -887,7 +1215,7 @@ async function atenderActivo(conRespuesta, desdeFlotante) {
         console.error(err);
         document.getElementById(estId).textContent = "Error al guardar. Reintenta.";
     } finally {
-        b1.disabled = false; b2.disabled = false;
+        b1.disabled = false; if (b2 && !esSoloLectura(miRol, miId)) b2.disabled = false;
     }
 }
 
@@ -895,6 +1223,7 @@ function renderBandeja() {
     const cont = document.getElementById("lpBandejaLista");
     const btnPend = document.getElementById("lpVerPendientesBtn");
     if (!cont) return;
+    aplicarModoLecturaArea();
 
     if (btnPend) {
         btnPend.style.display = colaPendientes.length > 0 ? "inline-block" : "none";
@@ -902,7 +1231,14 @@ function renderBandeja() {
     }
 
     const mios = mensajesCache
-        .filter(m => m.de === miId || m.para === miId)
+        .filter(m => {
+            if (m.de !== miId && m.para !== miId) return false;
+            if (miId === "admin:main" && (m.esGrupoUnidad || m.unidadKey)) {
+                const conv = m.unidadKey ? conversacionesCache[m.unidadKey] : null;
+                return Boolean(conv && usuarioParticipaOAsignado(conv, m, "admin:main"));
+            }
+            return true;
+        })
         .sort((a, b) => (b.ts || 0) - (a.ts || 0))
         .slice(0, 40);
 
@@ -917,7 +1253,6 @@ function renderBandeja() {
             ? `✓ Atendido ${m.atendidoHora || ""}${m.respuestaTexto ? ` · "${m.respuestaTexto}"` : ""}`
             : "⏳ Pendiente de atender";
         const tagGrupo = m.esGrupoUnidad ? ` <span style="background:#e8f0fe; color:#002c5f; padding:1px 6px; border-radius:999px; font-size:0.66rem; font-weight:800;">📡 Equipo</span>` : "";
-        const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
         return `
             <div class="lp-bandeja-it ${propio ? "propio" : "recibido"}">
                 <div style="display:flex; justify-content:space-between; font-size:0.78rem;">
@@ -925,7 +1260,7 @@ function renderBandeja() {
                     <span style="color:#6e655c;">${esc(m.hora || "")}</span>
                 </div>
                 ${(m.vehiculo || m.placas || m.cliente) ? `<div style="font-size:0.74rem; color:#6e655c;">${esc([m.cliente, m.vehiculo, m.placas].filter(Boolean).join(" · "))}</div>` : ""}
-                <div style="font-size:0.84rem; font-weight:600; margin-top:4px;">${fxHtml || esc(m.texto)}</div>
+                <div style="font-size:0.84rem; font-weight:600; margin-top:4px;">${esc(m.texto || "")}</div>
                 <div style="font-size:0.72rem; margin-top:4px; color:${m.estado === "atendido" ? "#365235" : "#9a6309"}; font-weight:700;">${esc(est)}</div>
             </div>
         `;
@@ -933,15 +1268,17 @@ function renderBandeja() {
 }
 
 export function abrirModalMensajeAsesor(cita = null, destinoSugerido = "") {
+    if (!puedeComentarHilo(miRol, miId)) return false;
     montarDom();
     contextoEnvio = cita;
+    unidadKeyModalActiva = cita ? sanitizarUnidadKey(cita) : "";
     const av = document.getElementById("lpEnvAvatar");
     if (av) av.innerHTML = avatarLepaMsg(false);
 
     const sel = document.getElementById("lpEnvDestino");
     const opts = DESTINATARIOS.filter(d => d.id !== miId);
     const optEquipo = cita
-        ? `<option value="equipo:unidad">📡 Todo el equipo de esta unidad (Gerencia · Jefe · Técnico · Asesor)</option>`
+        ? `<option value="equipo:unidad">📡 Todo el equipo de esta unidad (Jefe · Técnico · Asesor)</option>`
         : "";
     sel.innerHTML = optEquipo + opts.map(d => `<option value="${d.id}">${esc(d.nombre)}</option>`).join("");
 
@@ -992,44 +1329,34 @@ export function abrirModalMensajeAsesor(cita = null, destinoSugerido = "") {
         sel.value = opts.some(o => o.id === def) ? def : (opts[0]?.id || "");
     }
 
+    const unidadPanel = document.getElementById("lpEnvUnidadPanel");
+    if (cita) {
+        if (unidadPanel) unidadPanel.classList.remove("oculto");
+        renderSituacionModalEnviar(unidadKeyModalActiva, cita);
+        renderControlesEstadoArea(unidadKeyModalActiva, cita);
+    } else {
+        if (unidadPanel) unidadPanel.classList.add("oculto");
+        const ctrlEl = document.getElementById("lpEnvEstadoControls");
+        if (ctrlEl) { ctrlEl.classList.add("oculto"); ctrlEl.innerHTML = ""; }
+    }
+
     const ctxEl = document.getElementById("lpAsesorEnvCtx");
     if (cita) {
         const partes = [cita.Cliente || cita.cliente, cita.Vehiculo || cita.auto, cita.Placas || cita.vin, cita.Folio || cita.orden].filter(Boolean);
         ctxEl.textContent = partes.join(" · ");
     } else {
-        ctxEl.textContent = "Mensajes, zumbidos ⚡ y guiños 🎬 · Dictado por voz disponible.";
+        ctxEl.textContent = "Aviso flotante con sonido · Dictado por voz disponible.";
     }
-
-    const fxHost = document.getElementById("lpEnvFxToolbar");
-    ensureLepaFxLoaded((fx) => {
-        if (!fx || !fxHost) return;
-        fx.mountFxToolbar(fxHost, {
-            theme: "light",
-            onSendNudge: async () => {
-                const para = document.getElementById("lpEnvDestino").value;
-                if (!para) return false;
-                await enviarMensaje({ para, texto: "⚡ Zumbido", cita: contextoEnvio, tipoFx: "zumbido", fxId: "zumbido" });
-                fx.playNudge({ deNombre: "Tú", vibrar: true, sonido: true, targetEl: document.querySelector("#modalLepaAsesorEnviar .lp-msg-card") });
-                document.getElementById("modalLepaAsesorEnviar").classList.remove("abierto");
-                return true;
-            },
-            onSendWink: async ({ fxId, tipoFx, texto }) => {
-                const para = document.getElementById("lpEnvDestino").value;
-                if (!para) return;
-                await enviarMensaje({ para, texto, cita: contextoEnvio, tipoFx, fxId });
-                document.getElementById("modalLepaAsesorEnviar").classList.remove("abierto");
-                if (tipoFx === "guino") fx.playWink(fxId, { deNombre: miNombre || "Tú", sonido: true });
-            }
-        });
-    });
 
     document.getElementById("lpEnvTexto").value = "";
     document.getElementById("lpEnvEstado").textContent = "";
     document.getElementById("modalLepaAsesorEnviar").classList.add("abierto");
+    return true;
 }
 
 export function abrirBandejaAsesor() {
     montarDom();
+    aplicarModoLecturaArea();
     const av = document.getElementById("lpBandAvatar");
     if (av) av.innerHTML = avatarLepaMsg(false);
     renderBandeja();
@@ -1037,6 +1364,24 @@ export function abrirBandejaAsesor() {
 }
 
 export function abrirGuiaAsesor() { /* guía silenciosa para no interrumpir */ }
+
+function recomputarColaPendientesArea() {
+    const limite = Date.now() - 48 * 3600 * 1000;
+    colaPendientes = mensajesCache
+        .filter(m => {
+            if (!m || m.para !== miId || m.estado !== "pendiente") return false;
+            if ((m.ts || Date.now()) < limite) return false;
+            if (miId === "admin:main" && (m.esGrupoUnidad || m.unidadKey)) {
+                const conv = m.unidadKey ? conversacionesCache[m.unidadKey] : null;
+                return Boolean(conv && usuarioParticipaOAsignado(conv, m, "admin:main"));
+            }
+            return true;
+        })
+        .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+
+    if (badgeCallback) badgeCallback(colaPendientes.length);
+    mostrarSiguientePendiente(false);
+}
 
 // API unificada para Citas, CRM, Refacciones, Garantías y Asesores
 export function iniciarMensajeriaArea({ db, canalId, nombreVisible, rol = "citas", flotante = true, onBadgeChange = null }) {
@@ -1046,8 +1391,6 @@ export function iniciarMensajeriaArea({ db, canalId, nombreVisible, rol = "citas
     miRol = rol;
     modoFlotante = Boolean(flotante);
     badgeCallback = typeof onBadgeChange === "function" ? onBadgeChange : null;
-    cargaInicialMensajesDone = false;
-    ensureLepaFxLoaded();
 
     // Si ya estaba montado con otro rol, refrescar chips
     if (domMontado) {
@@ -1061,6 +1404,7 @@ export function iniciarMensajeriaArea({ db, canalId, nombreVisible, rol = "citas
     } else {
         montarDom();
     }
+    aplicarModoLecturaArea();
 
     if (typeof unsubscribeMensajes === "function") {
         try { unsubscribeMensajes(); } catch { /* noop */ }
@@ -1091,11 +1435,17 @@ export function iniciarMensajeriaArea({ db, canalId, nombreVisible, rol = "citas
         }, 60000);
     }
 
-    unsubscribeConversaciones = onValue(query(ref(dbRef, "conversaciones_unidad"), limitToLast(40)), (snap) => {
+    unsubscribeConversaciones = onValue(query(ref(dbRef, "conversaciones_unidad"), orderByChild("meta/ultimoTs"), limitToLast(40)), (snap) => {
         conversacionesCache = snap.val() || {};
+        if (miId === "admin:main") {
+            recomputarColaPendientesArea();
+        }
         if (mensajeActivo && mensajeActivo.unidadKey) {
-            renderHiloArea(mensajeActivo, "lpBloqEquipo", "lpBloqHilo");
-            renderHiloArea(mensajeActivo, "lpFloatEquipo", "lpFloatHilo");
+            renderHiloArea(mensajeActivo, "lpBloqEquipo", "lpBloqHilo", "lpBloqSituacion");
+            renderHiloArea(mensajeActivo, "lpFloatEquipo", "lpFloatHilo", "lpFloatSituacion");
+        }
+        if (unidadKeyModalActiva && document.getElementById("modalLepaAsesorEnviar")?.classList.contains("abierto")) {
+            renderSituacionModalEnviar(unidadKeyModalActiva, contextoEnvio);
         }
     }, (err) => console.error("Error escuchando conversaciones_unidad:", err));
 
@@ -1107,14 +1457,7 @@ export function iniciarMensajeriaArea({ db, canalId, nombreVisible, rol = "citas
             .map(([k, v]) => (v ? { ...v, id: v.id || k } : null))
             .filter(Boolean);
 
-        const limite = Date.now() - 48 * 3600 * 1000;
-        colaPendientes = mensajesCache
-            .filter(m => m.para === miId && m.estado === "pendiente" && (m.ts || Date.now()) >= limite)
-            .sort((a, b) => (a.ts || 0) - (b.ts || 0));
-
-        if (badgeCallback) badgeCallback(colaPendientes.length);
-        mostrarSiguientePendiente(false);
-        cargaInicialMensajesDone = true;
+        recomputarColaPendientesArea();
 
         if (document.getElementById("modalLepaAsesorBandeja")?.classList.contains("abierto")) {
             renderBandeja();

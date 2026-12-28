@@ -1,41 +1,37 @@
 (() => {
     'use strict';
 
+    const USER_ID = 'admin:main';
     const getM = () => window.MKPI;
 
     const PARTICIPANTES_CATALOGO = {
         'admin:main':       { id: 'admin:main',       nombre: 'Erick · KPI',           corto: 'Erick',       rol: 'admin',       badge: 'Gerencia' },
-        'taller:jefe':      { id: 'taller:jefe',      nombre: 'Jefe de Taller',        corto: 'Jefe Taller', rol: 'jefe',        badge: 'Alerta' },
-        'taller:daniel':    { id: 'taller:daniel',    nombre: 'Daniel · Técnico',      corto: 'Daniel',      rol: 'tecnico',     badge: 'Alerta Bahía' },
-        'taller:jorge':     { id: 'taller:jorge',     nombre: 'Jorge · Técnico',       corto: 'Jorge',       rol: 'tecnico',     badge: 'Alerta Bahía' },
-        'taller:luis':      { id: 'taller:luis',      nombre: 'Luis · Técnico',        corto: 'Luis',        rol: 'tecnico',     badge: 'Alerta Bahía' },
+        'taller:jefe':      { id: 'taller:jefe',      nombre: 'Jefe de Taller',        corto: 'Jefe Taller', rol: 'jefe',        badge: 'Jefe' },
+        'taller:daniel':    { id: 'taller:daniel',    nombre: 'Daniel · Técnico',      corto: 'Daniel',      rol: 'tecnico',     badge: 'Técnico' },
+        'taller:jorge':     { id: 'taller:jorge',     nombre: 'Jorge · Técnico',       corto: 'Jorge',       rol: 'tecnico',     badge: 'Técnico' },
+        'taller:luis':      { id: 'taller:luis',      nombre: 'Luis · Técnico',        corto: 'Luis',        rol: 'tecnico',     badge: 'Técnico' },
         'asesor:jared':     { id: 'asesor:jared',     nombre: 'Luis Jared · Asesor',   corto: 'Luis Jared',  rol: 'asesor',      badge: 'Asesor' },
         'asesor:eugenia':   { id: 'asesor:eugenia',   nombre: 'Eugenia · Asesora',     corto: 'Eugenia',     rol: 'asesor',      badge: 'Asesora' },
         'citas:control':    { id: 'citas:control',    nombre: 'Control de Citas',      corto: 'Citas',       rol: 'citas',       badge: 'Citas' },
         'refacciones:area': { id: 'refacciones:area', nombre: 'Refacciones',           corto: 'Refacciones', rol: 'refacciones', badge: 'Almacén' }
     };
 
-    const CHIPS_GERENCIA = [
-        '¿Cómo vamos con esta unidad? Confirmen avance.',
-        'Cliente pregunta hora de entrega, dar prioridad.',
-        'Confirmar si falta refacción o autorización.',
-        'Favor de avisar al cliente el estatus real.',
-        'Revisemos esta unidad juntos en bahía.'
-    ];
-
-    const TECNICOS_IDS = ['taller:daniel', 'taller:jorge', 'taller:luis'];
+    const ROL_LABELS = {
+        asesor: 'Asesor',
+        tecnico: 'Técnico',
+        jefe: 'Jefe de Taller',
+        refacciones: 'Refacciones',
+        citas: 'Control de Citas',
+        admin: 'Gerencia KPI',
+        otro: 'Equipo'
+    };
 
     const chatState = {
         conversaciones: {},
         unidadActiva: null,
         unidadKeyActiva: '',
-        participantesSel: new Set(),
-        alertaPrioritaria: true,
         mensajesVistosIds: new Set(),
-        fxDisparadosIds: new Set(),
-        fxToolbarCtrl: null,
         cargaInicialLista: false,
-        reconocimientoVoz: null,
         hubTab: 'activos'
     };
 
@@ -64,6 +60,78 @@
             });
         } catch {}
     }
+
+    // #region REGLAS DE ROL, SITUACIÓN DE UNIDAD Y FILTRO DE NOTIFICACIONES
+    function esSoloLectura(rol, canalId) {
+        return canalId === USER_ID || rol === 'admin';
+    }
+
+    function puedeEditarEstadoUnidad(rol, canalId) {
+        if (canalId === USER_ID) return false;
+        return rol === 'asesor' || rol === 'tecnico';
+    }
+
+    function puedeComentarHilo(rol, canalId) {
+        if (canalId === USER_ID || rol === 'admin') return false;
+        return Boolean(rol);
+    }
+
+    function usuarioParticipaOAsignado(conv, msg, userId = USER_ID) {
+        if (!userId || !conv) return false;
+        const meta = conv.meta || {};
+        const participantes = Array.isArray(meta.participantes) ? meta.participantes : [];
+        const destinatarios = Array.isArray(msg?.destinatarios) ? msg.destinatarios : [];
+        const responsableActual = String(meta.responsableActualId || '').trim();
+        return participantes.includes(userId)
+            || destinatarios.includes(userId)
+            || (responsableActual !== '' && responsableActual === userId);
+    }
+
+    function debeNotificarConversacion(conv, msg, userId = USER_ID) {
+        if (!msg || !userId) return false;
+        if (msg.de === userId) return false;
+        return usuarioParticipaOAsignado(conv, msg, userId);
+    }
+
+    function resolverEstadoUnidad(meta = {}, fallback = {}) {
+        const m = meta || {};
+        const f = fallback || {};
+        const responsableId = String(
+            m.responsableActualId || m.tecnicoId || f.tecnicoId || m.asesorId || f.asesorId || ''
+        ).trim();
+        const responsableNombre = String(
+            m.responsableActualNombre
+            || (responsableId && PARTICIPANTES_CATALOGO[responsableId]?.nombre)
+            || m.tecnicoNombre
+            || f.tecnicoNombre
+            || m.asesorNombre
+            || f.asesorNombre
+            || 'Sin responsable asignado'
+        ).trim();
+        let responsableRol = String(m.responsableActualRol || '').trim();
+        if (!responsableRol && responsableId) {
+            responsableRol = PARTICIPANTES_CATALOGO[responsableId]?.rol
+                || (responsableId.startsWith('asesor:') ? 'asesor'
+                    : (responsableId === 'taller:jefe' ? 'jefe'
+                        : (responsableId.startsWith('taller:') ? 'tecnico' : 'otro')));
+        }
+        const estadoActual = String(
+            m.estadoActual || ((m.tecnicoId || f.tecnicoId) ? 'Asignado a Taller' : 'En seguimiento')
+        ).trim();
+        const ultimoReporte = String(
+            m.ultimoReporte || m.ultimoTexto || 'Sin reporte registrado'
+        ).trim();
+        return {
+            responsableId,
+            responsableNombre,
+            responsableRol: responsableRol || 'otro',
+            estadoActual,
+            ultimoReporte,
+            actualizadoPorNombre: String(m.actualizadoPorNombre || m.ultimoDeNombre || '').trim(),
+            actualizadoHora: String(m.actualizadoHora || m.ultimaHora || '').trim()
+        };
+    }
+    // #endregion
 
     function sanitizarKey(raw) {
         return String(raw || '')
@@ -143,7 +211,11 @@
         const conv = chatState.conversaciones[unidadKey];
         if (!conv || !conv.mensajes) return { total: 0, noLeidos: 0, ultimoTs: 0 };
         const msgs = Object.values(conv.mensajes).filter(Boolean);
-        const noLeidos = msgs.filter(m => m.de !== 'admin:main' && !(m.leidoPor && m.leidoPor['admin:main'])).length;
+        const noLeidos = msgs.filter(m =>
+            m.de !== USER_ID
+            && !(m.leidoPor && m.leidoPor[USER_ID])
+            && usuarioParticipaOAsignado(conv, m, USER_ID)
+        ).length;
         const ultimoTs = conv.meta?.ultimoTs || (msgs.length ? Math.max(...msgs.map(m => m.ts || 0)) : 0);
         return { total: msgs.length, noLeidos, ultimoTs };
     }
@@ -165,8 +237,8 @@
         });
         const activosCnt = obtenerUnidadesActivasParaChat().length;
         M.setTxt('homeChatResumen', noLeidos > 0
-            ? `${noLeidos} respuesta(s) nueva(s) · ${activosCnt} unidades en taller`
-            : `${activosCnt} unidades en taller · Jefe, Técnico y Asesor`);
+            ? `${noLeidos} mensaje(s) asignado(s) · ${activosCnt} unidades en taller`
+            : `${activosCnt} unidades en taller · Estado e hilos`);
     }
 
     // #region 1. BANNER DE NOTIFICACIÓN PUSH IN-APP
@@ -209,12 +281,14 @@
             if (document.visibilityState !== 'hidden') publicarPresMob();
         }, 60000);
 
-        M.fb.dbPython.ref('conversaciones_unidad').limitToLast(50).on('value', (snap) => {
+        M.fb.dbPython.ref('conversaciones_unidad').orderByChild('meta/ultimoTs').limitToLast(50).on('value', (snap) => {
             const prev = chatState.conversaciones || {};
             const next = snap.val() || {};
             chatState.conversaciones = next;
+            M.conversacionesCache = next;
+            if (M.state) M.state.conversaciones = next;
 
-            // Detectar nuevos mensajes entrantes de otros roles para lanzar notificación tipo app nativa
+            // Notificar ÚNICAMENTE hilos donde admin:main participa o tiene asignada la unidad actualmente
             if (chatState.cargaInicialLista) {
                 Object.entries(next).forEach(([uKey, conv]) => {
                     if (!conv || !conv.mensajes) return;
@@ -222,24 +296,19 @@
                     Object.entries(conv.mensajes).forEach(([mId, msg]) => {
                         if (!msg || prevMsgs[mId] || chatState.mensajesVistosIds.has(mId)) return;
                         chatState.mensajesVistosIds.add(mId);
-                        if (msg.de && msg.de !== 'admin:main') {
-                            if (msg.tipoFx && !chatState.fxDisparadosIds.has(mId)) {
-                                chatState.fxDisparadosIds.add(mId);
-                                window.LepaMessengerFX?.triggerIncomingFx(msg);
-                            }
-                            const abiertaEsta = chatState.unidadKeyActiva === uKey && !M.$('chatSheetBackdrop')?.classList.contains('oculto');
-                            if (abiertaEsta) {
-                                marcarMensajesLeidosPorAdmin(uKey);
-                            } else if (msg.tipoFx !== 'zumbido') {
-                                const meta = conv.meta || {};
-                                mostrarPushBanner({
-                                    titulo: `${msg.deNombre || 'Equipo'} respondió`,
-                                    sub: [meta.vehiculo, meta.placas, meta.cliente].filter(Boolean).join(' · ') || 'Conversación de unidad',
-                                    texto: msg.texto || '',
-                                    unidadKey: uKey
-                                });
-                            }
-                            window.LepaMessengerFX?.notifySystem(`LEPA · ${msg.deNombre || 'Equipo'}`, msg.texto || 'Nuevo mensaje');
+                        if (!debeNotificarConversacion(conv, msg, USER_ID)) return;
+
+                        const abiertaEsta = chatState.unidadKeyActiva === uKey && !M.$('chatSheetBackdrop')?.classList.contains('oculto');
+                        if (abiertaEsta) {
+                            marcarMensajesLeidosPorAdmin(uKey);
+                        } else {
+                            const meta = conv.meta || {};
+                            mostrarPushBanner({
+                                titulo: `${msg.deNombre || 'Equipo'} actualizó unidad`,
+                                sub: [meta.vehiculo, meta.placas, meta.cliente].filter(Boolean).join(' · ') || 'Conversación de unidad',
+                                texto: msg.texto || '',
+                                unidadKey: uKey
+                            });
                         }
                     });
                 });
@@ -247,7 +316,6 @@
                 Object.values(next).forEach(conv => {
                     Object.keys(conv?.mensajes || {}).forEach(mId => {
                         chatState.mensajesVistosIds.add(mId);
-                        chatState.fxDisparadosIds.add(mId);
                     });
                 });
                 chatState.cargaInicialLista = true;
@@ -256,17 +324,21 @@
             actualizarBadgesComunicacion();
 
             if (!M.$('chatSheetBackdrop')?.classList.contains('oculto') && chatState.unidadKeyActiva) {
+                renderSituacionBannerMovil();
                 renderMensajesChatActivo();
             }
             if (!M.$('hubChatBackdrop')?.classList.contains('oculto')) {
                 renderHubConversaciones();
             }
-            // Refrescar badges en tarjetas visibles
+            // Refrescar badges y vistas visibles
             if (M.state.vista === 'inicio') M.renderInicio?.();
             else if (M.state.vista === 'taller') M.renderTaller?.();
             else if (M.state.vista === 'citas') {
                 if (M.state.subVista.citas === 'prepiking') M.renderPrepiking?.();
                 else if (M.state.subVista.citas === 'citas') M.renderCitas?.();
+            } else if (M.state.vista === 'gestion' && M.state.subVista.gestion === 'lepa') {
+                M.renderInicio?.();
+                M.renderCalidad?.();
             }
         });
     }
@@ -280,21 +352,20 @@
         const now = Date.now();
         const hora = M.horaAhora();
         Object.entries(conv.mensajes).forEach(([mId, msg]) => {
-            if (msg && (!msg.leidoPor || !msg.leidoPor['admin:main'])) {
-                updates[`conversaciones_unidad/${unidadKey}/mensajes/${mId}/leidoPor/admin:main`] = {
+            if (msg && (!msg.leidoPor || !msg.leidoPor[USER_ID])) {
+                updates[`conversaciones_unidad/${unidadKey}/mensajes/${mId}/leidoPor/${USER_ID}`] = {
                     nombre: 'Erick · KPI',
                     hora,
                     ts: now
                 };
             }
         });
-        // También marcar mensajes_lepa pendientes dirigidos a admin:main de esta unidad
         (M.state.mensajesLepa || []).forEach(lm => {
-            if (lm && lm.para === 'admin:main' && lm.estado === 'pendiente' && lm.unidadKey === unidadKey) {
+            if (lm && lm.para === USER_ID && lm.estado === 'pendiente' && lm.unidadKey === unidadKey) {
                 updates[`mensajes_lepa/${lm.id}/estado`] = 'atendido';
                 updates[`mensajes_lepa/${lm.id}/atendidoTs`] = now;
                 updates[`mensajes_lepa/${lm.id}/atendidoHora`] = hora;
-                updates[`mensajes_lepa/${lm.id}/respuestaTexto`] = 'Visto en Chat Unidad (Móvil)';
+                updates[`mensajes_lepa/${lm.id}/respuestaTexto`] = 'Visto en Visor de Unidad (Móvil)';
             }
         });
         if (Object.keys(updates).length) {
@@ -350,7 +421,37 @@
     }
     // #endregion
 
-    // #region 4. ABRIR CHAT / AVISO SIMULTÁNEO DE UNA UNIDAD
+    // #region 4. VISOR DE SITUACIÓN E HILO POR UNIDAD (GERENCIA · SOLO LECTURA)
+    function renderSituacionBannerMovil() {
+        const M = getM();
+        const cont = M?.$('chatSituacionBanner');
+        if (!cont) return;
+        const conv = chatState.conversaciones[chatState.unidadKeyActiva];
+        const sit = resolverEstadoUnidad(conv?.meta, chatState.unidadActiva);
+        const rolLabel = ROL_LABELS[sit.responsableRol] || 'Equipo';
+        const actMeta = [sit.actualizadoPorNombre, sit.actualizadoHora].filter(Boolean).join(' · ');
+
+        cont.innerHTML = `
+            <div class="chat-sit-grid">
+                <div class="chat-sit-cell">
+                    <span class="chat-sit-lbl">En manos de</span>
+                    <div class="chat-sit-val-row">
+                        <strong>${M.esc(sit.responsableNombre)}</strong>
+                        <span class="chat-sit-rol-pill rol-${M.esc(sit.responsableRol)}">${M.esc(rolLabel)}</span>
+                    </div>
+                </div>
+                <div class="chat-sit-cell">
+                    <span class="chat-sit-lbl">Estado actual</span>
+                    <strong>${M.esc(sit.estadoActual)}</strong>
+                </div>
+            </div>
+            <div class="chat-sit-reporte">
+                <span class="chat-sit-lbl">Último reporte</span>
+                <div class="chat-sit-rep-txt">${M.esc(sit.ultimoReporte)}</div>
+                ${actMeta ? `<div class="chat-sit-rep-meta">Actualizado por ${M.esc(actMeta)}</div>` : ''}
+            </div>`;
+    }
+
     function abrirChatUnidad(unidadInput) {
         const M = getM();
         if (!M) return;
@@ -359,55 +460,12 @@
         const u = normalizarUnidad(unidadInput);
         chatState.unidadActiva = u;
         chatState.unidadKeyActiva = u.unidadKey;
-        chatState.alertaPrioritaria = true;
-
-        // Preseleccionar simultáneamente: Jefe de Taller + Técnico que trabaja la unidad + Asesor
-        const prevPart = chatState.conversaciones[u.unidadKey]?.meta?.participantes;
-        const setP = new Set(['taller:jefe']);
-        if (u.tecnicoId) setP.add(u.tecnicoId);
-        if (u.asesorId) setP.add(u.asesorId);
-        if (Array.isArray(prevPart)) {
-            prevPart.forEach(p => { if (p && p !== 'admin:main') setP.add(p); });
-        }
-        // Si no se detectó asesor por nombre, ofrecer ambos en los chips pero no forzar si ya existe
-        chatState.participantesSel = setP;
 
         M.setTxt('chatSheetTitle', `${u.vehiculo} · ${u.placas}`);
         M.setTxt('chatSheetSub', `${u.cliente}${u.folio ? ` · Folio ${u.folio}` : ''} · ${u.asesorNombre}`);
 
-        renderParticipantesSelector();
-        renderChipsGerencia();
+        renderSituacionBannerMovil();
         renderMensajesChatActivo();
-
-        const fxHost = M.$('chatFxToolbarMovil');
-        if (fxHost && window.LepaMessengerFX) {
-            chatState.fxToolbarCtrl = window.LepaMessengerFX.mountFxToolbar(fxHost, {
-                theme: 'dark',
-                onSendNudge: async () => {
-                    const ok = await enviarPayloadUnidad({ texto: '⚡ Zumbido', tipoFx: 'zumbido', fxId: 'zumbido' });
-                    if (ok) {
-                        window.LepaMessengerFX.playNudge({
-                            deNombre: 'Tú',
-                            vibrar: true,
-                            sonido: true,
-                            targetEl: document.querySelector('#chatSheetBackdrop .sheet-panel')
-                        });
-                    }
-                    return ok;
-                },
-                onSendWink: async ({ fxId, tipoFx, texto }) => {
-                    const ok = await enviarPayloadUnidad({ texto, tipoFx, fxId });
-                    if (ok && tipoFx === 'guino') {
-                        window.LepaMessengerFX.playWink(fxId, { deNombre: 'Erick · KPI', sonido: true });
-                    }
-                }
-            });
-        }
-
-        const inp = M.$('chatMsgInput');
-        if (inp) inp.value = '';
-        const chkAl = M.$('chatAlertaToggle');
-        if (chkAl) chkAl.checked = true;
 
         M.closeSheet?.();
         M.$('hubChatBackdrop')?.classList.add('oculto');
@@ -416,75 +474,7 @@
     }
 
     function cerrarChatUnidad() {
-        detenerVozChat();
-        chatState.fxToolbarCtrl?.closePicker?.();
         getM()?.$('chatSheetBackdrop')?.classList.add('oculto');
-    }
-
-    function renderParticipantesSelector() {
-        const M = getM();
-        const cont = M?.$('chatDestChips');
-        const u = chatState.unidadActiva;
-        if (!cont || !u) return;
-
-        // Orden inteligente: primero los 3 principales de la unidad (Jefe + Técnico asignado + Asesor asignado), luego el resto opcional
-        const listaIds = ['taller:jefe'];
-        if (u.tecnicoId) listaIds.push(u.tecnicoId);
-        if (u.asesorId) listaIds.push(u.asesorId);
-        TECNICOS_IDS.forEach(t => { if (!listaIds.includes(t)) listaIds.push(t); });
-        ['asesor:jared', 'asesor:eugenia', 'citas:control', 'refacciones:area'].forEach(id => {
-            if (!listaIds.includes(id)) listaIds.push(id);
-        });
-
-        cont.innerHTML = listaIds.map(id => {
-            const info = PARTICIPANTES_CATALOGO[id];
-            const activo = chatState.participantesSel.has(id);
-            const esTecUnidad = id === u.tecnicoId;
-            const esAseUnidad = id === u.asesorId;
-            const esJefe = id === 'taller:jefe';
-            const tag = esTecUnidad ? 'Técnico' : (esJefe ? 'Jefe' : (esAseUnidad ? 'Asesor' : ''));
-            return `<button type="button" class="dest-chip ${activo ? 'activo' : ''} ${info.rol}" data-dest-id="${id}">
-                <span class="dest-check">${activo ? '•' : '+'}</span>
-                <span>${M.esc(info.corto)}</span>
-                ${tag ? `<small>${tag}</small>` : ''}
-            </button>`;
-        }).join('');
-
-        cont.querySelectorAll('[data-dest-id]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                haptic(8);
-                const id = btn.dataset.destId;
-                if (chatState.participantesSel.has(id)) chatState.participantesSel.delete(id);
-                else chatState.participantesSel.add(id);
-                renderParticipantesSelector();
-            });
-        });
-
-        const nSel = chatState.participantesSel.size;
-        const resumen = nSel > 0
-            ? `Aviso simultáneo para ${nSel}: ${Array.from(chatState.participantesSel).map(nombreCortoParticipante).join(', ')}`
-            : 'Selecciona al menos 1 destinatario (Jefe, Técnico o Asesor)';
-        M.setTxt('chatDestResumen', resumen);
-    }
-
-    function renderChipsGerencia() {
-        const M = getM();
-        const cont = M?.$('chatQuickChips');
-        if (!cont || cont.dataset.ready) return;
-        cont.dataset.ready = '1';
-        cont.innerHTML = CHIPS_GERENCIA.map(txt =>
-            `<button type="button" class="chat-quick-chip" data-qmsg="${M.esc(txt)}">${M.esc(txt)}</button>`
-        ).join('');
-        cont.addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-qmsg]');
-            if (!btn) return;
-            haptic(8);
-            const inp = M.$('chatMsgInput');
-            if (inp) {
-                inp.value = inp.value.trim() ? `${inp.value.trim()} ${btn.dataset.qmsg}` : btn.dataset.qmsg;
-                inp.focus();
-            }
-        });
     }
 
     function renderMensajesChatActivo() {
@@ -502,8 +492,8 @@
                     <div class="chat-empty-ico" aria-hidden="true">
                         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>
                     </div>
-                    <strong>Aviso simultáneo por unidad</strong>
-                    <p>Escribe, dicta o manda un zumbido/guiño: le llegará <b>al mismo tiempo</b> al Jefe de Taller, al Técnico y al Asesor.</p>
+                    <strong>Sin mensajes todavía en esta unidad</strong>
+                    <p>Aquí podrás validar en vivo quién tiene el carro, su estado actual y los comentarios de Asesor, Técnico y Jefe de Taller.</p>
                 </div>`;
             return;
         }
@@ -511,7 +501,7 @@
         const participantesBase = Array.isArray(conv?.meta?.participantes) ? conv.meta.participantes : [];
 
         cont.innerHTML = msgs.map(m => {
-            const propio = m.de === 'admin:main';
+            const propio = m.de === USER_ID;
             const rolCls = m.rol || (String(m.de || '').startsWith('taller:jefe') ? 'jefe' : (String(m.de || '').startsWith('taller:') ? 'tecnico' : (String(m.de || '').startsWith('asesor:') ? 'asesor' : 'admin')));
             const leidoPor = m.leidoPor || {};
             const targets = (Array.isArray(m.destinatarios) && m.destinatarios.length ? m.destinatarios : participantesBase)
@@ -522,11 +512,6 @@
                 return `<span class="rcpt-pill ${visto ? 'visto' : ''}">${visto ? 'Visto' : 'Pend.'} · ${M.esc(nombreCortoParticipante(pid))}${visto?.hora ? ` ${M.esc(visto.hora)}` : ''}</span>`;
             }).join('')}</div>` : '';
 
-            const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
-            const cuerpoHtml = fxHtml
-                ? `<div class="chat-bubble-txt">${fxHtml}</div>`
-                : `<div class="chat-bubble-txt">${M.esc(m.texto || '')}</div>`;
-
             return `
                 <div class="chat-bubble-row ${propio ? 'propio' : 'externo'}">
                     <div class="chat-bubble rol-${M.esc(rolCls)}">
@@ -534,7 +519,7 @@
                             <strong>${M.esc(m.deNombre || nombreParticipante(m.de))}</strong>
                             <span>${m.esAlerta ? 'Alerta · ' : ''}${M.esc(m.hora || '')}</span>
                         </div>
-                        ${cuerpoHtml}
+                        <div class="chat-bubble-txt">${M.esc(m.texto || '')}</div>
                         ${receiptsHtml}
                     </div>
                 </div>`;
@@ -543,131 +528,15 @@
         requestAnimationFrame(() => { cont.scrollTop = cont.scrollHeight; });
     }
 
-    async function enviarPayloadUnidad({ texto, tipoFx = '', fxId = '' }) {
-        const M = getM();
-        if (!M?.fb?.dbPython || !chatState.unidadActiva) return false;
-        const destinatarios = Array.from(chatState.participantesSel);
-        if (!destinatarios.length) {
-            M.showToast('Selecciona al menos un destinatario');
-            haptic([25, 30, 25]);
-            return false;
-        }
-        const textoLimpio = String(texto || '').trim();
-        if (!textoLimpio) return false;
-
-        const btn = M.$('btnEnviarChatUnidad');
-        if (btn) { btn.disabled = true; btn.classList.add('loading'); }
-
-        const u = chatState.unidadActiva;
-        const uKey = chatState.unidadKeyActiva;
-        const ahora = Date.now();
-        const hora = M.horaAhora();
-        const esAlerta = Boolean(M.$('chatAlertaToggle')?.checked ?? true) || tipoFx === 'zumbido';
-        const participantesTodos = Array.from(new Set(['admin:main', ...destinatarios]));
-        const participantesNombres = destinatarios.map(nombreCortoParticipante).join(', ');
-
-        try {
-            const msgRef = M.fb.dbPython.ref(`conversaciones_unidad/${uKey}/mensajes`).push();
-            const msgId = msgRef.key;
-
-            const updates = {};
-            updates[`conversaciones_unidad/${uKey}/meta`] = {
-                unidadKey: uKey,
-                folio: u.folio,
-                cliente: u.cliente,
-                vehiculo: u.vehiculo,
-                vehiculoCompleto: u.vehiculoCompleto,
-                placas: u.placas,
-                asesorId: u.asesorId,
-                asesorNombre: u.asesorNombre,
-                tecnicoId: u.tecnicoId,
-                tecnicoNombre: u.tecnicoNombre,
-                servicio: u.servicio,
-                participantes: participantesTodos,
-                ultimoTexto: textoLimpio,
-                ultimoDe: 'admin:main',
-                ultimoDeNombre: 'Erick · KPI',
-                ultimoTs: ahora,
-                ultimaHora: hora
-            };
-
-            const msgObj = {
-                id: msgId,
-                de: 'admin:main',
-                deNombre: 'Erick · KPI',
-                rol: 'admin',
-                texto: textoLimpio,
-                ts: ahora,
-                hora,
-                esAlerta,
-                destinatarios,
-                leidoPor: {
-                    'admin:main': { nombre: 'Erick · KPI', hora, ts: ahora }
-                }
-            };
-            if (tipoFx) msgObj.tipoFx = tipoFx;
-            if (fxId) msgObj.fxId = fxId;
-            updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = msgObj;
-
-            destinatarios.forEach(destId => {
-                const lepaRef = M.fb.dbPython.ref('mensajes_lepa').push();
-                const lepaPayload = {
-                    id: lepaRef.key,
-                    de: 'admin:main',
-                    deNombre: 'Erick · Gerencia KPI',
-                    para: destId,
-                    paraNombre: nombreParticipante(destId),
-                    folio: u.folio,
-                    vehiculo: u.vehiculoCompleto || u.vehiculo,
-                    placas: u.placas,
-                    cliente: u.cliente,
-                    texto: textoLimpio,
-                    esRespuestaDe: '',
-                    unidadKey: uKey,
-                    conversacionMsgId: msgId,
-                    esGrupoUnidad: true,
-                    alertaUrgente: esAlerta,
-                    tipoAlerta: tipoFx === 'zumbido' ? 'zumbido_messenger' : 'aviso_unidad_simultaneo',
-                    participantes: participantesTodos,
-                    participantesNombres,
-                    estado: 'pendiente',
-                    ts: ahora,
-                    hora,
-                    atendidoTs: null,
-                    respuestaTexto: ''
-                };
-                if (tipoFx) lepaPayload.tipoFx = tipoFx;
-                if (fxId) lepaPayload.fxId = fxId;
-                updates[`mensajes_lepa/${lepaRef.key}`] = lepaPayload;
-            });
-
-            await M.fb.dbPython.ref().update(updates);
-            haptic([12, 30, 15]);
-            const pref = tipoFx === 'zumbido' ? '⚡ Zumbido enviado' : (tipoFx === 'guino' ? '🎬 Guiño enviado' : (tipoFx === 'sticker' ? '✨ Sticker enviado' : `Aviso enviado a ${destinatarios.length}`));
-            M.showToast(`${pref}: ${participantesNombres}`);
-            return true;
-        } catch (err) {
-            console.error('Error enviando aviso simultáneo:', err);
-            M.showToast('Error al enviar aviso. Revisa tu conexión.');
-            return false;
-        } finally {
-            if (btn) { btn.disabled = false; btn.classList.remove('loading'); }
-        }
+    // Guardas estrictas de solo lectura para Gerencia KPI (admin:main)
+    async function enviarPayloadUnidad() {
+        getM()?.showToast?.('Modo solo lectura · Gerencia KPI no puede comentar ni modificar unidades');
+        return false;
     }
 
     async function enviarAvisoSimultaneoUnidad(e) {
         if (e) e.preventDefault();
-        const M = getM();
-        detenerVozChat();
-        const inp = M?.$('chatMsgInput');
-        const texto = (inp?.value || '').trim();
-        if (!texto) {
-            M?.showToast('Escribe o dicta un mensaje');
-            inp?.focus();
-            return;
-        }
-        const ok = await enviarPayloadUnidad({ texto });
-        if (ok && inp) inp.value = '';
+        return enviarPayloadUnidad();
     }
     // #endregion
 
@@ -695,26 +564,29 @@
         if (chatState.hubTab === 'hilos') {
             const hilos = Object.entries(chatState.conversaciones || {})
                 .map(([uKey, conv]) => ({ uKey, meta: conv?.meta || {}, stats: obtenerConteoConversacion(uKey) }))
-                .filter(h => h.stats.total > 0)
-                .filter(h => !q || `${h.meta.cliente || ''} ${h.meta.vehiculo || ''} ${h.meta.placas || ''} ${h.meta.folio || ''} ${h.meta.ultimoTexto || ''}`.toLowerCase().includes(q))
+                .filter(h => h.stats.total > 0 || Boolean(h.meta.responsableActualNombre || h.meta.estadoActual))
+                .filter(h => !q || `${h.meta.cliente || ''} ${h.meta.vehiculo || ''} ${h.meta.placas || ''} ${h.meta.folio || ''} ${h.meta.ultimoTexto || ''} ${h.meta.responsableActualNombre || ''} ${h.meta.estadoActual || ''}`.toLowerCase().includes(q))
                 .sort((a, b) => (b.stats.noLeidos - a.stats.noLeidos) || (b.stats.ultimoTs - a.stats.ultimoTs));
 
             if (!hilos.length) {
-                cont.innerHTML = `<div class="empty-state">Aún no hay conversaciones activas. Selecciona un carro en "En Taller" para iniciar un aviso simultáneo.</div>`;
+                cont.innerHTML = `<div class="empty-state">Aún no hay hilos registrados. Selecciona un carro en "En Taller" para ver su situación actual.</div>`;
                 return;
             }
 
             cont.innerHTML = hilos.map((h, idx) => {
                 const m = h.meta;
+                const sit = resolverEstadoUnidad(m);
                 const sev = h.stats.noLeidos > 0 ? 'err' : 'info';
-                const parts = (m.participantes || []).filter(p => p !== 'admin:main').map(nombreCortoParticipante).join(' · ');
+                const tagTxt = h.stats.noLeidos > 0
+                    ? `${h.stats.noLeidos} nuevo(s)`
+                    : (h.stats.total > 0 ? `${h.stats.total} msg · ${M.esc(m.ultimaHora || '')}` : M.esc(sit.estadoActual));
                 return `<button type="button" class="unit-card ${sev} hub-unit-btn" data-hub-hilo="${idx}">
                     <div class="unit-top">
                         <span class="unit-title">${M.esc(m.vehiculo || 'Unidad')} · ${M.esc(m.placas || 'S/P')}</span>
-                        <span class="unit-tag ${sev}">${h.stats.noLeidos > 0 ? `${h.stats.noLeidos} nuevo(s)` : `${h.stats.total} msg · ${M.esc(m.ultimaHora || '')}`}</span>
+                        <span class="unit-tag ${sev}">${tagTxt}</span>
                     </div>
-                    <div class="unit-sub">${M.esc(m.cliente || 'Cliente')} · ${M.esc(parts || 'Equipo')}</div>
-                    <div class="unit-desc"><b>${M.esc(m.ultimoDeNombre || '')}:</b> ${M.esc(m.ultimoTexto || '')}</div>
+                    <div class="unit-sub">${M.esc(m.cliente || 'Cliente')} · En manos de: ${M.esc(sit.responsableNombre)} · ${M.esc(sit.estadoActual)}</div>
+                    <div class="unit-desc"><b>${M.esc(m.ultimoDeNombre || 'Reporte')}:</b> ${M.esc(sit.ultimoReporte)}</div>
                 </button>`;
             }).join('');
 
@@ -727,7 +599,6 @@
             return;
         }
 
-        // Tab "activos": carros actualmente en taller/bahía/espera
         const unidades = obtenerUnidadesActivasParaChat()
             .filter(u => !q || `${u.cliente} ${u.vehiculo} ${u.placas} ${u.folio} ${u.tecnicoNombre} ${u.asesorNombre}`.toLowerCase().includes(q));
 
@@ -738,16 +609,18 @@
 
         cont.innerHTML = unidades.slice(0, 40).map((u, idx) => {
             const st = obtenerConteoConversacion(u.unidadKey);
+            const conv = chatState.conversaciones[u.unidadKey];
+            const sit = resolverEstadoUnidad(conv?.meta, u);
             const badgeChat = st.noLeidos > 0
                 ? `<span class="chat-mini-badge unread">${st.noLeidos} nuevo</span>`
-                : (st.total > 0 ? `<span class="chat-mini-badge">${st.total} msg</span>` : `<span class="chat-mini-badge nuevo">Avisar</span>`);
+                : (st.total > 0 ? `<span class="chat-mini-badge">${st.total} msg</span>` : `<span class="chat-mini-badge nuevo">Ver hilo</span>`);
             return `<button type="button" class="unit-card ${u._sev} hub-unit-btn" data-hub-u="${idx}">
                 <div class="unit-top">
                     <span class="unit-title">${M.esc(u.vehiculo)} · ${M.esc(u.placas)}</span>
                     ${badgeChat}
                 </div>
-                <div class="unit-sub">${M.esc(u.cliente)} · ${M.esc(u._tag)} · ${M.esc(u.asesorNombre)}</div>
-                <div class="unit-desc">${M.esc(u.servicio || 'Unidad en proceso')}</div>
+                <div class="unit-sub">${M.esc(u.cliente)} · ${M.esc(sit.responsableNombre)} · ${M.esc(sit.estadoActual)}</div>
+                <div class="unit-desc">${M.esc(sit.ultimoReporte !== 'Sin reporte registrado' ? sit.ultimoReporte : (u.servicio || 'Unidad en proceso'))}</div>
             </button>`;
         }).join('');
 
@@ -760,60 +633,17 @@
     }
     // #endregion
 
-    // #region 6. DICTADO POR VOZ EN MÓVIL (es-MX)
-    function detenerVozChat() {
-        if (chatState.reconocimientoVoz) {
-            try { chatState.reconocimientoVoz.stop(); } catch {}
-            chatState.reconocimientoVoz = null;
-        }
-        getM()?.$('btnVozChatUnidad')?.classList.remove('recording');
-    }
-
-    function toggleVozChat() {
-        const M = getM();
-        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRec) {
-            M.showToast('Dictado no disponible en este navegador');
-            return;
-        }
-        if (chatState.reconocimientoVoz) {
-            detenerVozChat();
-            return;
-        }
-        const inp = M.$('chatMsgInput');
-        const btn = M.$('btnVozChatUnidad');
-        const rec = new SpeechRec();
-        rec.lang = 'es-MX';
-        rec.continuous = false;
-        rec.interimResults = true;
-        const base = (inp?.value || '').trim();
-        chatState.reconocimientoVoz = rec;
-        btn?.classList.add('recording');
-        haptic(15);
-        M.showToast('Escuchando… habla ahora');
-
-        rec.onresult = (e) => {
-            let trans = '';
-            for (let i = 0; i < e.results.length; i++) trans += e.results[i][0].transcript;
-            if (inp) inp.value = base ? `${base} ${trans.trim()}` : trans.trim();
-        };
-        rec.onerror = () => detenerVozChat();
-        rec.onend = () => detenerVozChat();
-        try { rec.start(); } catch { detenerVozChat(); }
-    }
-    // #endregion
-
-    // #region 7. HELPER PARA BOTÓN DE CHAT EN TARJETAS DE UNIDADES
+    // #region 6. HELPER PARA BOTÓN DE ESTADO E HILO EN TARJETAS DE UNIDADES
     function badgeHtmlParaUnidad(u) {
         const uKey = construirUnidadKey(u);
         const st = obtenerConteoConversacion(uKey);
-        if (st.noLeidos > 0) return `Equipo (${st.noLeidos} nuevo)`;
-        if (st.total > 0) return `Chat (${st.total})`;
-        return 'Aviso Equipo';
+        if (st.noLeidos > 0) return `Estado (${st.noLeidos} nuevo)`;
+        if (st.total > 0) return `Estado e Hilo (${st.total})`;
+        return 'Ver Estado e Hilo';
     }
     // #endregion
 
-    // #region 8. REGISTRO EN MKPI Y EVENTOS DOM
+    // #region 7. REGISTRO EN MKPI Y EVENTOS DOM
     function registrarEnMKPI() {
         const M = getM();
         if (!M) return;
@@ -827,8 +657,26 @@
         M.badgeHtmlParaUnidad = badgeHtmlParaUnidad;
         M.actualizarBadgesComunicacion = actualizarBadgesComunicacion;
         M.haptic = haptic;
+        M.usuarioParticipaOAsignado = usuarioParticipaOAsignado;
+        M.debeNotificarConversacion = debeNotificarConversacion;
+        M.resolverEstadoUnidad = resolverEstadoUnidad;
+        M.conversacionesCache = chatState.conversaciones;
     }
     registrarEnMKPI();
+
+    window.__TEST_HOOKS__ = window.__TEST_HOOKS__ || {};
+    window.__TEST_HOOKS__.movilComunicacion = {
+        esSoloLectura,
+        puedeEditarEstadoUnidad,
+        puedeComentarHilo,
+        usuarioParticipaOAsignado,
+        debeNotificarConversacion,
+        resolverEstadoUnidad,
+        obtenerConteoConversacion,
+        enviarPayloadUnidad,
+        enviarAvisoSimultaneoUnidad,
+        chatState
+    };
 
     document.addEventListener('DOMContentLoaded', () => {
         registrarEnMKPI();
@@ -839,8 +687,6 @@
         M.$('btnFabChat')?.addEventListener('click', () => abrirHubComunicacion(obtenerTotalNoLeidosGlobal() > 0 ? 'hilos' : 'activos'));
         M.$('btnCloseChatSheet')?.addEventListener('click', cerrarChatUnidad);
         M.$('chatSheetBackdrop')?.addEventListener('click', (e) => { if (e.target === M.$('chatSheetBackdrop')) cerrarChatUnidad(); });
-        M.$('formChatUnidad')?.addEventListener('submit', enviarAvisoSimultaneoUnidad);
-        M.$('btnVozChatUnidad')?.addEventListener('click', toggleVozChat);
 
         M.$('btnCloseHubChat')?.addEventListener('click', cerrarHubComunicacion);
         M.$('hubChatBackdrop')?.addEventListener('click', (e) => { if (e.target === M.$('hubChatBackdrop')) cerrarHubComunicacion(); });

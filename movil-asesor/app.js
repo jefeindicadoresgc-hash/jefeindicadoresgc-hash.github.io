@@ -28,7 +28,7 @@
         N: 'Normal',
         G: 'Garantía',
         A: 'Siniestro',
-        S: 'Servicio',
+        S: 'Seminuevos',
         V: 'Ventas',
         I: 'Interna'
     };
@@ -63,7 +63,15 @@
     };
 
     const SESSION_KEY = 'asesor_hyundai_movil_session_v1';
-    const INSTALL_DISMISS_KEY = 'asesor_install_banner_oculto_v1';
+
+    const ESTADOS_UNIDAD_ASESOR = [
+        'En Recepción',
+        'En Taller',
+        'Esperando Refacción',
+        'Esperando Autorización',
+        'Listo para Entrega',
+        'Entregado'
+    ];
 
     // Solo nombres limpios (sin descripciones largas) para Alertas de Trabajo
     const DESTINATARIOS = [
@@ -120,8 +128,6 @@
         vozOrdenRec: null,
         cargaInicialChatLista: false,
         vistosIds: new Set(),
-        fxDisparadosIds: new Set(),
-        fxToolbarCtrl: null,
         fbIniciado: false,
         deferredInstallPrompt: null,
         precioModeloSel: '',
@@ -137,6 +143,13 @@
     const $ = (id) => document.getElementById(id);
     const setTxt = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
     const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const normalizarTexto = (str) => String(str || '')
+        .toUpperCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const esSeguimientoCancelar = (comentario) => normalizarTexto(comentario).includes('CANCELAR');
     const parseNum = (v) => {
         if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
         if (v === null || v === undefined) return 0;
@@ -267,10 +280,99 @@
     }
 
     function obtenerEstadoRef(c) {
-        const e = String(c?.estado_refacciones || c?.estatus_refacciones || c?.refacciones_estado || '').toUpperCase().trim();
+        const e = String(
+            c?.refacciones_prepiking?.estatus
+            || c?.estado_refacciones
+            || c?.estatus_refacciones
+            || c?.refacciones_estado
+            || ''
+        ).toUpperCase().trim();
         if (e.includes('RECHAZ') || e.includes('SIN STOCK') || e.includes('FALT')) return 'rechazada';
         if (e.includes('LIST') || e.includes('OK') || e.includes('COMPLET') || e.includes('CONFIRM') || e.includes('SURTID')) return 'ok';
         return 'pendiente';
+    }
+
+    function obtenerFaltanteRef(c) {
+        return String(
+            c?.refacciones_prepiking?.faltante
+            || c?.refacciones_prepiking?.motivo
+            || c?.refacciones_prepiking?.comentario
+            || ''
+        ).trim();
+    }
+
+    function puedeEditarEstadoUnidad(rol, canalId) {
+        const id = String(canalId || '').trim();
+        if (id === 'admin:main') return false;
+        return rol === 'asesor' || rol === 'tecnico';
+    }
+
+    function puedeComentarHilo(rol, canalId) {
+        const id = String(canalId || '').trim();
+        if (id === 'admin:main' || rol === 'admin') return false;
+        return true;
+    }
+
+    function inferirRolPorId(id) {
+        const s = String(id || '').trim();
+        if (s.startsWith('asesor:')) return 'asesor';
+        if (s === 'taller:jefe') return 'jefe';
+        if (s.startsWith('taller:')) return 'tecnico';
+        if (s.startsWith('refacciones:')) return 'refacciones';
+        if (s.startsWith('citas:')) return 'citas';
+        return 'otro';
+    }
+
+    function resolverEstadoUnidad(meta) {
+        const m = meta || {};
+        const responsableId = m.responsableActualId || m.tecnicoId || m.asesorId || '';
+        const responsableNombre = m.responsableActualNombre || m.tecnicoNombre || m.asesorNombre || 'Sin responsable asignado';
+        const responsableRol = m.responsableActualRol || (m.tecnicoId ? 'tecnico' : (m.asesorId ? 'asesor' : ''));
+        const estadoActual = m.estadoActual || (m.tecnicoId ? 'Asignado a Taller' : 'En seguimiento');
+        const ultimoReporte = m.ultimoReporte || m.ultimoTexto || 'Sin reporte registrado';
+        const actualizadoPorNombre = m.actualizadoPorNombre || m.ultimoDeNombre || '';
+        const actualizadoHora = m.actualizadoHora || m.ultimaHora || '';
+        return {
+            responsableId,
+            responsableNombre,
+            responsableRol,
+            estadoActual,
+            ultimoReporte,
+            actualizadoPorNombre,
+            actualizadoHora
+        };
+    }
+
+    function esContextoUnidad(ctx) {
+        if (!ctx) return false;
+        const uKey = String(ctx.unidadKey || '');
+        if (!uKey || uKey.startsWith('DIR_')) return false;
+        return Boolean(ctx.folio || ctx.placas || ctx.esUnidad);
+    }
+
+    function obtenerOpcionesResponsableUnidad(ctx, meta) {
+        const opts = [];
+        const add = (id, nombre, rol) => {
+            if (!id || id === 'admin:main' || opts.some(o => o.id === id)) return;
+            opts.push({ id, nombre, rol: rol || inferirRolPorId(id) });
+        };
+        if (state.perfil) {
+            add(state.perfil.lepaId, state.perfil.nombreLepa, 'asesor');
+        }
+        add('taller:jefe', 'Jefe de Taller', 'jefe');
+        const tecId = meta?.tecnicoId || ctx?.tecnicoId || '';
+        const tecNom = meta?.tecnicoNombre || ctx?.tecnicoNombre || '';
+        if (tecId) add(tecId, tecNom || nombreCompletoPorId(tecId), 'tecnico');
+        add('taller:daniel', 'Daniel · Técnico', 'tecnico');
+        add('taller:jorge', 'Jorge · Técnico', 'tecnico');
+        add('taller:luis', 'Luis · Técnico', 'tecnico');
+        add('refacciones:area', 'Refacciones', 'refacciones');
+        add('citas:control', 'Control de Citas', 'citas');
+        const actualId = meta?.responsableActualId || '';
+        if (actualId && actualId !== 'admin:main') {
+            add(actualId, meta?.responsableActualNombre || nombreCompletoPorId(actualId), meta?.responsableActualRol || inferirRolPorId(actualId));
+        }
+        return opts;
     }
 
     function sanitizarKey(raw) {
@@ -403,13 +505,6 @@
         return window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
     }
 
-    function actualizarBannerInstalacion() {
-        const banner = $('installBanner');
-        if (!banner) return;
-        const ocultoPorUsuario = sessionStorage.getItem(INSTALL_DISMISS_KEY) === '1';
-        banner.classList.toggle('oculto', esAppInstalada() || ocultoPorUsuario);
-    }
-
     function abrirGuiaInstalacion() {
         haptic(8);
         $('perfilSheetBackdrop')?.classList.add('oculto');
@@ -436,7 +531,6 @@
         setTxt('perfilSheetNombre', perfil.nombreCorto);
         const hoyStr = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
         setTxt('perfilSheetFechaHoy', `Información al día · ${hoyStr}`);
-        actualizarBannerInstalacion();
         iniciarFirebase();
         activarPresenciaAsesor();
         inicializarCatalogoPrecios();
@@ -509,8 +603,12 @@
             renderAvance();
             renderCitas();
             if (state.citaDetalleKey && !$('detailSheetBackdrop')?.classList.contains('oculto')) {
-                const cAct = state.citasRaw[state.citaDetalleKey];
-                if (cAct) abrirDetalleCita({ key: state.citaDetalleKey, ...cAct }, true);
+                const inpPl = $('detailPlacasInput');
+                const editandoPlacas = Boolean(inpPl && (document.activeElement === inpPl || inpPl.dataset.dirty === '1'));
+                if (!editandoPlacas) {
+                    const cAct = state.citasRaw[state.citaDetalleKey];
+                    if (cAct) abrirDetalleCita({ key: state.citaDetalleKey, ...cAct }, true);
+                }
             }
         }, (err) => console.error('Error citas_diarias:', err));
 
@@ -521,7 +619,7 @@
             if (!$('chatSheetBackdrop')?.classList.contains('oculto')) renderDestChipsChat();
         }, (err) => console.error('Error presencia_usuarios:', err));
 
-        // 4. Mensajes LEPA (silencioso hasta que llegue un mensaje o efecto real)
+        // 4. Mensajes LEPA (silencioso hasta que llegue un mensaje real)
         rtdb.ref('mensajes_lepa').limitToLast(60).on('value', (snap) => {
             const raw = snap.val() || {};
             const lista = Object.entries(raw).map(([k, v]) => (v ? { ...v, id: v.id || k } : null)).filter(Boolean);
@@ -532,21 +630,12 @@
                 lista.forEach(m => {
                     if (m.para === state.perfil.lepaId && m.estado === 'pendiente' && !prevIds.has(m.id) && !state.vistosIds.has(m.id)) {
                         state.vistosIds.add(m.id);
-                        const fxKey = m.conversacionMsgId || m.id;
-                        if (m.tipoFx && !state.fxDisparadosIds.has(fxKey)) {
-                            state.fxDisparadosIds.add(fxKey);
-                            window.LepaMessengerFX?.triggerIncomingFx(m);
-                        }
-                        if (m.tipoFx !== 'zumbido') {
-                            mostrarPushBanner({
-                                titulo: `Mensaje de ${m.deNombre || 'Equipo'}`,
-                                sub: [m.vehiculo, m.placas, m.cliente].filter(Boolean).join(' · ') || 'LEPA Mensajes',
-                                texto: m.texto || '',
-                                unidadKey: m.unidadKey || '',
-                                omitirSonido: Boolean(m.tipoFx)
-                            });
-                        }
-                        window.LepaMessengerFX?.notifySystem(`LEPA · ${m.deNombre || 'Equipo'}`, m.texto || 'Nuevo mensaje');
+                        mostrarPushBanner({
+                            titulo: `Mensaje de ${m.deNombre || 'Equipo'}`,
+                            sub: [m.vehiculo, m.placas, m.cliente].filter(Boolean).join(' · ') || 'LEPA Mensajes',
+                            texto: m.texto || '',
+                            unidadKey: m.unidadKey || ''
+                        });
                     }
                 });
             }
@@ -554,39 +643,37 @@
             if (!$('lepaSheetBackdrop')?.classList.contains('oculto')) renderPanelLepa();
         }, (err) => console.error('Error mensajes_lepa:', err));
 
-        // 5. Hilos de conversaciones
-        rtdb.ref('conversaciones_unidad').limitToLast(50).on('value', (snap) => {
+        // 5. Hilos de conversaciones (ordenados por meta/ultimoTs antes de limitToLast)
+        rtdb.ref('conversaciones_unidad').orderByChild('meta/ultimoTs').limitToLast(50).on('value', (snap) => {
             const prev = state.conversaciones || {};
             const next = snap.val() || {};
             state.conversaciones = next;
 
             if (state.perfil && state.cargaInicialChatLista) {
+                const miId = state.perfil.lepaId;
                 Object.entries(next).forEach(([uKey, conv]) => {
                     const meta = conv?.meta || {};
-                    const participa = Array.isArray(meta.participantes) && meta.participantes.includes(state.perfil.lepaId);
-                    if (!participa || !conv?.mensajes) return;
+                    if (!conv?.mensajes) return;
                     const prevMsgs = prev[uKey]?.mensajes || {};
                     Object.entries(conv.mensajes).forEach(([mId, msg]) => {
                         if (!msg || prevMsgs[mId] || state.vistosIds.has(mId)) return;
                         state.vistosIds.add(mId);
-                        if (msg.de && msg.de !== state.perfil.lepaId) {
-                            if (msg.tipoFx && !state.fxDisparadosIds.has(mId)) {
-                                state.fxDisparadosIds.add(mId);
-                                window.LepaMessengerFX?.triggerIncomingFx(msg);
-                            }
+                        const participa = (Array.isArray(meta.participantes) && meta.participantes.includes(miId))
+                            || meta.responsableActualId === miId
+                            || (Array.isArray(msg.destinatarios) && msg.destinatarios.includes(miId));
+                        if (!participa) return;
+                        if (msg.de && msg.de !== miId) {
                             const abiertoEste = state.chatContext?.unidadKey === uKey && !$('chatSheetBackdrop')?.classList.contains('oculto');
                             if (abiertoEste) {
                                 marcarLeidoHilo(uKey);
-                            } else if (msg.tipoFx !== 'zumbido') {
+                            } else {
                                 mostrarPushBanner({
                                     titulo: `${msg.deNombre || 'Equipo'} escribió`,
                                     sub: [meta.vehiculo, meta.placas, meta.cliente].filter(Boolean).join(' · ') || 'LEPA Mensajes',
                                     texto: msg.texto || '',
-                                    unidadKey: uKey,
-                                    omitirSonido: Boolean(msg.tipoFx)
+                                    unidadKey: uKey
                                 });
                             }
-                            window.LepaMessengerFX?.notifySystem(`LEPA · ${msg.deNombre || 'Equipo'}`, msg.texto || 'Nuevo mensaje');
                         }
                     });
                 });
@@ -594,7 +681,6 @@
                 Object.values(next).forEach(conv => {
                     Object.keys(conv?.mensajes || {}).forEach(mId => {
                         state.vistosIds.add(mId);
-                        state.fxDisparadosIds.add(mId);
                     });
                 });
                 state.cargaInicialChatLista = true;
@@ -602,6 +688,7 @@
 
             actualizarEstadoLepa();
             if (!$('chatSheetBackdrop')?.classList.contains('oculto') && state.chatContext?.unidadKey) {
+                renderUnidadSituacionChat();
                 renderHiloChatActivo();
             }
             if (!$('lepaSheetBackdrop')?.classList.contains('oculto')) {
@@ -653,7 +740,10 @@
                 renderOrdenes();
                 if (state.ordenDetalleId && !$('detailSheetBackdrop')?.classList.contains('oculto')) {
                     const ta = $('ordObsTextarea');
-                    if (!ta || document.activeElement !== ta) {
+                    const editandoObs = Boolean(state.vozOrdenRec)
+                        || (ta && document.activeElement === ta)
+                        || (ta && ta.value.trim() !== state.ordenObsInicial);
+                    if (!editandoObs) {
                         const ordObj = obtenerOrdenPorId(state.ordenDetalleId);
                         if (ordObj) abrirDetalleOrden(ordObj, true);
                     }
@@ -793,6 +883,7 @@
                 ...c,
                 _fInt: dateToInt(d),
                 _ref: obtenerEstadoRef(c),
+                _faltante: obtenerFaltanteRef(c),
                 _rec: esRecibidoCita(c),
                 _ns: esNoShow(c)
             };
@@ -827,8 +918,13 @@
                     : `<span class="mini-tag info">${esc(c.Hora || 'Por llegar')}</span>`);
             const estRef = c._ref === 'ok'
                 ? `<span class="mini-tag ok">Ref. OK</span>`
-                : (c._ref === 'rechazada' ? `<span class="mini-tag err">Ref. Rechazada</span>` : `<span class="mini-tag warn">Ref. Pend.</span>`);
+                : (c._ref === 'rechazada'
+                    ? `<span class="mini-tag err">Ref. Rechazada${c._faltante ? `: ${esc(c._faltante)}` : ''}</span>`
+                    : `<span class="mini-tag warn">Ref. Pend.</span>`);
             const placaTag = `<span class="mini-tag">${esc(c.Placas || 'Sin placas')}</span>`;
+            const faltanteLine = (c._ref === 'rechazada' && c._faltante)
+                ? `<div class="cita-sub txt-err">Faltante: ${esc(c._faltante)}</div>`
+                : '';
 
             return `<div class="cita-row ${sev}" data-cita-idx="${idx}">
                 <div class="cita-main">
@@ -836,6 +932,7 @@
                         <span class="cita-cli">${esc(c.Cliente || 'Cliente')}</span>
                     </div>
                     <div class="cita-sub">${esc(modeloCorto(c.Vehiculo))} · ${esc(c.Servicio || 'Servicio')}</div>
+                    ${faltanteLine}
                     <div class="cita-badges">${estAsist}${placaTag}${estRef}</div>
                 </div>
                 <span class="cita-arrow">›</span>
@@ -851,17 +948,33 @@
     }
 
     function abrirDetalleCita(c, silencioso = false) {
-        if (!silencioso) haptic(8);
-        detenerVozOrden();
+        if (!silencioso) {
+            haptic(8);
+            detenerVozOrden();
+        }
         state.ordenDetalleId = '';
         state.citaDetalleKey = c.key;
 
         const recibido = esRecibidoCita(c);
         const refEstado = obtenerEstadoRef(c);
-        const refTxt = refEstado === 'ok' ? 'Confirmadas / Listas' : (refEstado === 'rechazada' ? 'Rechazadas / Faltante' : 'Pendiente');
+        const faltante = obtenerFaltanteRef(c);
+        const refTxt = refEstado === 'ok'
+            ? 'Confirmadas / Listas'
+            : (refEstado === 'rechazada'
+                ? `Rechazadas${faltante ? ` (${faltante})` : ' / Faltante'}`
+                : 'Pendiente');
         const tallerTxt = c.tecnico
             ? `${c.tecnico}${c.estado_taller ? ` (${c.estado_taller})` : ''}`
             : (recibido ? 'Recibido · En espera de técnico' : 'Por llegar');
+
+        const uKey = construirUnidadKey(c);
+        const convMeta = state.conversaciones?.[uKey]?.meta || null;
+        const sit = resolverEstadoUnidad(convMeta || {
+            tecnicoId: detectarTecnicoId(c.tecnico),
+            tecnicoNombre: c.tecnico || '',
+            asesorId: state.perfil?.lepaId || '',
+            asesorNombre: state.perfil?.nombreCorto || ''
+        });
 
         setTxt('detailTitle', c.Cliente || 'Cliente');
         setTxt('detailSub', `${c.Fecha || ''} ${c.Hora || ''} · Folio #${c.Folio || c.key}`);
@@ -890,12 +1003,30 @@
                     ${bloqueLlegada}
                 </div>
 
+                <div class="unit-detail-situacion">
+                    <div class="unit-status-summary">
+                        <div class="unit-status-top">
+                            <span class="unit-holder-pill">En manos de: ${esc(sit.responsableNombre)}</span>
+                            <span class="unit-state-pill">${esc(sit.estadoActual)}</span>
+                        </div>
+                        <div class="unit-report-txt">Último reporte: ${esc(sit.ultimoReporte)}</div>
+                    </div>
+                    <button type="button" class="btn-primary" id="btnDetalleUnidadHilo" style="width:100%; height:42px;">
+                        Estado e Hilo de Unidad
+                    </button>
+                </div>
+
                 <div class="detail-grid">
                     <div class="detail-cell"><span>Vehículo</span><strong>${esc(c.Vehiculo || '—')}</strong></div>
                     <div class="detail-cell"><span>VIN / Serie</span><strong>${esc(c.VIN || c.Serie || '—')}</strong></div>
                     <div class="detail-cell"><span>Refacciones</span><strong>${esc(refTxt)}</strong></div>
                     <div class="detail-cell"><span>Taller</span><strong>${esc(tallerTxt)}</strong></div>
                 </div>
+                ${faltante ? `
+                <div class="detail-block">
+                    <span>Faltante / Motivo Refacciones</span>
+                    <p>${esc(faltante)}</p>
+                </div>` : ''}
                 <div class="detail-block">
                     <span>Servicio Solicitado</span>
                     <p>${esc(c.Servicio || 'Sin descripción registrada.')}</p>
@@ -908,13 +1039,21 @@
             `;
 
             const inpPl = $('detailPlacasInput');
-            inpPl?.addEventListener('input', () => { inpPl.value = inpPl.value.toUpperCase(); });
+            if (inpPl) inpPl.dataset.dirty = '';
+            inpPl?.addEventListener('input', () => {
+                inpPl.value = inpPl.value.toUpperCase();
+                inpPl.dataset.dirty = '1';
+            });
 
             $('btnGuardarPlacas')?.addEventListener('click', () => {
                 if (!rtdb || !c.key) return;
                 const nuevaPlaca = (inpPl?.value || '').trim().toUpperCase() || 'S/P';
                 rtdb.ref(`citas_diarias/${c.key}`).update({ Placas: nuevaPlaca })
-                    .then(() => { haptic(10); showToast(`Placas actualizadas: ${nuevaPlaca}`); })
+                    .then(() => {
+                        if (inpPl) inpPl.dataset.dirty = '';
+                        haptic(10);
+                        showToast(`Placas actualizadas: ${nuevaPlaca}`);
+                    })
                     .catch(() => showToast('Error al guardar placas'));
             });
 
@@ -930,6 +1069,7 @@
                 if (nuevaPlaca) payload.Placas = nuevaPlaca;
                 rtdb.ref(`citas_diarias/${c.key}`).update(payload)
                     .then(() => {
+                        if (inpPl) inpPl.dataset.dirty = '';
                         haptic([12, 30, 12]);
                         showToast(`Llegada confirmada (${hora})`);
                     })
@@ -942,6 +1082,27 @@
                 rtdb.ref(`citas_diarias/${c.key}`).update({ asistio: '', timeAsis: '', fechaHoraNoShow: '' })
                     .then(() => { haptic(8); showToast('Llegada revertida a Por llegar'); })
                     .catch(() => showToast('Error al deshacer llegada'));
+            });
+
+            $('btnDetalleUnidadHilo')?.addEventListener('click', () => {
+                const tecId = detectarTecnicoId(c.tecnico);
+                const destDefault = tecId ? [tecId, 'taller:jefe'] : ['taller:jefe'];
+                $('detailSheetBackdrop')?.classList.add('oculto');
+                abrirChatContexto({
+                    unidadKey: uKey,
+                    esUnidad: true,
+                    titulo: `${modeloCorto(c.Vehiculo)} · ${c.Placas && c.Placas !== 'S/P' ? c.Placas : (c.Folio ? `#${c.Folio}` : 'Unidad')}`,
+                    sub: [c.Cliente, c.Folio ? `Folio #${c.Folio}` : ''].filter(Boolean).join(' · ') || 'Hilo de unidad',
+                    folio: c.Folio || '',
+                    cliente: c.Cliente || '',
+                    vehiculo: modeloCorto(c.Vehiculo),
+                    vehiculoCompleto: c.Vehiculo || '',
+                    placas: c.Placas || '',
+                    tecnicoId: tecId,
+                    tecnicoNombre: c.tecnico || '',
+                    servicio: c.Servicio || '',
+                    destDefault
+                });
             });
         }
 
@@ -962,19 +1123,18 @@
 
     function extraerImporteOrden(fila) {
         if (!fila || typeof fila !== 'object') return 0;
-        for (const k of Object.keys(fila)) {
-            if (/importe|total/i.test(k)) {
-                const n = parseNum(fila[k]);
-                if (n) return n;
-            }
-        }
-        return 0;
+        const raw = fila['Importe  S/iva ']
+            ?? fila['Importe S/iva ']
+            ?? fila['Importe S/iva']
+            ?? fila['Importe']
+            ?? '0';
+        return parseFloat(String(raw).replace(/[^0-9.-]+/g, '')) || 0;
     }
 
     function extraerCampoFlexible(fila, regex) {
         if (!fila || typeof fila !== 'object') return '';
         for (const k of Object.keys(fila)) {
-            if (regex.test(k)) {
+            if (regex.test(normalizarTexto(k))) {
                 const v = String(fila[k] ?? '').trim();
                 if (v) return v;
             }
@@ -998,6 +1158,8 @@
 
             const n = notasMap[orden] || {};
             const seg = String(n.comentario || '').trim();
+            if (esSeguimientoCancelar(seg)) return;
+
             const obs = String(n.observaciones || '').trim();
             const dias = Math.round(parseNum(fila['Dias']));
             const semaforo = seg.toUpperCase() === 'BO'
@@ -1014,8 +1176,8 @@
                 seccionNombre: TITULOS_SECCION[letra] || letra,
                 nombre: String(fila['Nombre'] || 'Sin Nombre').trim(),
                 vehiculo,
-                vin: extraerCampoFlexible(fila, /^(serie|vin)$/i).toUpperCase(),
-                placas: extraerCampoFlexible(fila, /^placas?$/i).toUpperCase(),
+                vin: extraerCampoFlexible(fila, /\b(VIN|NIV|SERIE|NO\.?\s*SERIE|CHASIS)\b/).toUpperCase(),
+                placas: extraerCampoFlexible(fila, /\bPLACAS?\b/).toUpperCase(),
                 ingreso: String(fila['Ingreso'] || '').trim(),
                 dias,
                 importe: extraerImporteOrden(fila),
@@ -1219,7 +1381,11 @@
     }
 
     async function actualizarEstatusPedidoOrden(o, marcarEnPedido) {
-        if (!rtdbOrdenes || !state.perfil || !o) return;
+        if (!o || o.letra !== 'N') {
+            showToast('Solo órdenes Normales (N) pueden marcarse En Pedido');
+            return false;
+        }
+        if (!rtdbOrdenes || !state.perfil) return false;
         const nuevoEstatus = marcarEnPedido ? 'En Pedido' : '';
         const ahoraStr = fechaModOrdenStr();
 
@@ -1257,15 +1423,19 @@
             if (actualizado && state.ordenDetalleId === o.orden) {
                 abrirDetalleOrden(actualizado, true);
             }
+            return true;
         } catch (err) {
             console.error('Error actualizando estatus En Pedido:', err);
             showToast('Error al actualizar estatus');
+            return false;
         }
     }
 
     function abrirDetalleOrden(o, silencioso = false) {
-        if (!silencioso) haptic(8);
-        detenerVozOrden();
+        if (!silencioso) {
+            haptic(8);
+            detenerVozOrden();
+        }
         state.citaDetalleKey = '';
         state.ordenDetalleId = o.orden;
         state.ordenObsInicial = o.observaciones || '';
@@ -1281,17 +1451,26 @@
             `<button type="button" class="quick-chip" data-ord-chip="${i}">${esc(txt)}</button>`
         ).join('');
 
-        // Solo estatus "En Pedido" editable por el asesor; si Refacciones/Citas ya puso otro, mostrarlo solo lectura
+        // Solo estatus "En Pedido" editable por el asesor exclusivamente en órdenes Normales (N)
+        const esNormal = o.letra === 'N';
         const esEnPedido = o.estatusPieza === 'En Pedido';
         const estatusExterno = Boolean(o.estatusPieza && !esEnPedido);
+        let estatusBodyHtml = '';
+        if (!esNormal) {
+            estatusBodyHtml = o.estatusPieza
+                ? `<div class="ord-estatus-readonly">Estatus actual: <strong>${esc(o.estatusPieza)}</strong>${o.fechaCita ? ` · Cita ${esc(o.fechaCita)}` : ''}</div>`
+                : `<div class="ord-estatus-readonly">Solo Normales (N)</div>`;
+        } else if (estatusExterno) {
+            estatusBodyHtml = `<div class="ord-estatus-readonly">Estatus actual: <strong>${esc(o.estatusPieza)}</strong>${o.fechaCita ? ` · Cita ${esc(o.fechaCita)}` : ''}</div>`;
+        } else {
+            estatusBodyHtml = `<button type="button" id="btnToggleEnPedido" class="btn-pedido-toggle ${esEnPedido ? 'activo' : ''}">
+                <span>${esEnPedido ? '✓ En Pedido (toca para quitar)' : 'Marcar En Pedido'}</span>
+            </button>`;
+        }
         const bloqueEstatus = `
             <div class="ord-editor-box">
                 <span class="field-lbl" style="margin:0;">Estatus de refacción</span>
-                ${estatusExterno
-                    ? `<div class="ord-estatus-readonly">Estatus actual: <strong>${esc(o.estatusPieza)}</strong>${o.fechaCita ? ` · Cita ${esc(o.fechaCita)}` : ''}</div>`
-                    : `<button type="button" id="btnToggleEnPedido" class="btn-pedido-toggle ${esEnPedido ? 'activo' : ''}">
-                        <span>${esEnPedido ? '✓ En Pedido (toca para quitar)' : 'Marcar En Pedido'}</span>
-                      </button>`}
+                ${estatusBodyHtml}
             </div>
         `;
 
@@ -1480,25 +1659,38 @@
             b.classList.toggle('activa', parseInt(b.dataset.kmQuick, 10) === cot.kmMiles);
         });
 
-        // 4 paquetes en cuadrícula 2x2 uniforme: solo Nombre + Precio (Paquete Oro destacado en azul Hyundai)
+        // A4: Aviso 100% eléctrico en Ioniq 5 / 5N y reemplazo limpio de cuadrícula en modelos sin precio
         const pkgWrap = $('preciosPaquetesWrap');
         if (pkgWrap) {
-            pkgWrap.innerHTML = `
-                <div class="pkg-grid-2x2">
-                    ${cot.paquetes.map(p => {
-                        const esOro = p.key === 'oro';
-                        const tienePrecio = typeof p.precio === 'number' && p.precio > 0;
-                        const precioTxt = tienePrecio ? fmtMoney.format(p.precio) : 'Consultar';
-                        return `<div class="pkg-card-2x2 ${esOro ? 'pkg-card-oro' : ''}">
-                            <div class="pkg-card-head">
-                                <span class="pkg-card-name">${esc(p.nombre)}</span>
-                                ${esOro ? '<span class="pkg-oro-badge">Top</span>' : ''}
-                            </div>
-                            <strong class="pkg-card-price ${tienePrecio ? '' : 'consultar'}">${precioTxt}</strong>
-                        </div>`;
-                    }).join('')}
-                </div>
-            `;
+            const electricBanner = cot.esElectrico
+                ? `<div class="pkg-info-banner pkg-electric-banner">⚡ Vehículo 100% eléctrico — no requiere cambio de aceite de motor</div>`
+                : '';
+
+            if (!cot.tienePrecios) {
+                pkgWrap.innerHTML = `${electricBanner}
+                    <div class="pkg-info-banner pkg-pending-banner">
+                        <strong>Precios pendientes de publicación oficial</strong>
+                        <span>Consultar cotización vigente con Gerencia o Refacciones.</span>
+                    </div>`;
+            } else {
+                const paquetesVisibles = (cot.paquetes || []).filter(p => !(cot.esElectrico && p.key === 'aceite'));
+                pkgWrap.innerHTML = `${electricBanner}
+                    <div class="pkg-grid-2x2">
+                        ${paquetesVisibles.map(p => {
+                            const esOro = p.key === 'oro';
+                            const tienePrecio = typeof p.precio === 'number' && p.precio > 0;
+                            const precioTxt = tienePrecio ? fmtMoney.format(p.precio) : 'Consultar';
+                            return `<div class="pkg-card-2x2 ${esOro ? 'pkg-card-oro' : ''}">
+                                <div class="pkg-card-head">
+                                    <span class="pkg-card-name">${esc(p.nombre)}</span>
+                                    ${esOro ? '<span class="pkg-oro-badge">Top</span>' : ''}
+                                </div>
+                                <strong class="pkg-card-price ${tienePrecio ? '' : 'consultar'}">${precioTxt}</strong>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                `;
+            }
         }
 
         const esInsp = state.precioServTab === 'inspecciona';
@@ -1550,9 +1742,18 @@
         const miId = state.perfil.lepaId;
         const pendLepa = obtenerMisAlertasLepa().filter(m => m.estado === 'pendiente');
         const noLeidosHilos = Object.entries(state.conversaciones || {}).reduce((acc, [uKey, conv]) => {
-            const part = conv?.meta?.participantes || [];
-            if (!part.includes(miId)) return acc;
-            return acc + obtenerConteoHilo(uKey).noLeidos;
+            const meta = conv?.meta || {};
+            const part = Array.isArray(meta.participantes) ? meta.participantes : [];
+            const msgs = conv?.mensajes ? Object.values(conv.mensajes).filter(Boolean) : [];
+            const enConv = part.includes(miId) || meta.responsableActualId === miId;
+            if (enConv) return acc + obtenerConteoHilo(uKey).noLeidos;
+            const noLeidosDest = msgs.filter(m =>
+                m.de !== miId
+                && !(m.leidoPor && m.leidoPor[miId])
+                && Array.isArray(m.destinatarios)
+                && m.destinatarios.includes(miId)
+            ).length;
+            return acc + noLeidosDest;
         }, 0);
 
         const total = Math.max(pendLepa.length, noLeidosHilos);
@@ -1577,7 +1778,7 @@
         }
     }
 
-    function mostrarPushBanner({ titulo, sub, texto, unidadKey, omitirSonido = false }) {
+    function mostrarPushBanner({ titulo, sub, texto, unidadKey }) {
         const b = $('aPushBanner');
         if (!b) return;
         setTxt('aPushTitle', titulo);
@@ -1585,7 +1786,7 @@
         setTxt('aPushText', texto);
         b.dataset.unidadKey = unidadKey || '';
         b.classList.add('visible');
-        if (!omitirSonido) chimeSuave();
+        chimeSuave();
         haptic([16, 35, 16]);
         clearTimeout(b._t);
         b._t = setTimeout(() => b.classList.remove('visible'), 5200);
@@ -1593,7 +1794,6 @@
 
     function abrirPanelLepa() {
         haptic(10);
-        window.LepaMessengerFX?.requestNotifyPermission();
         renderPanelLepa();
         $('lepaSheetBackdrop')?.classList.remove('oculto');
     }
@@ -1608,7 +1808,6 @@
         if (pendWrap) {
             pendWrap.innerHTML = pend.length
                 ? `<div class="section-lbl" style="color:var(--err);">Mensajes recibidos (${pend.length})</div>` + pend.map(m => {
-                    const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
                     return `
                     <div class="lepa-inbox-item">
                         <div class="lepa-inbox-head">
@@ -1616,7 +1815,7 @@
                             <span class="status-pill err">${esc(m.hora || '')}</span>
                         </div>
                         <div class="lepa-inbox-sub">${esc([m.vehiculo, m.placas, m.cliente].filter(Boolean).join(' · '))}</div>
-                        <div class="lepa-inbox-txt">${fxHtml || esc(m.texto || '')}</div>
+                        <div class="lepa-inbox-txt">${esc(m.texto || '')}</div>
                         <div class="lepa-inbox-actions">
                             <button type="button" class="btn-secondary" data-resp-msg="${esc(m.id)}">Responder</button>
                             <button type="button" class="btn-primary" data-ok-msg="${esc(m.id)}">✓ Visto</button>
@@ -1636,6 +1835,7 @@
                     const uKey = m.unidadKey || `DIR_${state.perfil.key.toUpperCase()}_${sanitizarKey(m.de || 'EQUIPO')}`;
                     abrirChatContexto({
                         unidadKey: uKey,
+                        esUnidad: !uKey.startsWith('DIR_') && Boolean(m.folio || m.placas || m.unidadKey),
                         titulo: m.vehiculo ? `${modeloCorto(m.vehiculo)} · ${m.placas || 'S/P'}` : nombreCortoPorId(m.de),
                         sub: [m.cliente, m.folio ? `Folio #${m.folio}` : ''].filter(Boolean).join(' · ') || 'LEPA Mensajes',
                         folio: m.folio || '',
@@ -1671,6 +1871,7 @@
                     const uKey = `DIR_${state.perfil.key.toUpperCase()}_${sanitizarKey(areaId)}`;
                     abrirChatContexto({
                         unidadKey: uKey,
+                        esUnidad: false,
                         titulo: info.corto,
                         sub: obtenerPresencia(areaId).texto,
                         folio: '',
@@ -1688,15 +1889,20 @@
             .map(([uKey, conv]) => {
                 const msgs = conv?.mensajes ? Object.values(conv.mensajes).filter(Boolean).sort((a, b) => (a.ts || 0) - (b.ts || 0)) : [];
                 const ultimo = msgs[msgs.length - 1] || null;
-                return { uKey, meta: conv?.meta || {}, st: obtenerConteoHilo(uKey), ultimo };
+                return { uKey, meta: conv?.meta || {}, st: obtenerConteoHilo(uKey), ultimo, msgs };
             })
-            .filter(h => h.st.total > 0 && Array.isArray(h.meta.participantes) && h.meta.participantes.includes(miId))
+            .filter(h => {
+                const part = Array.isArray(h.meta.participantes) ? h.meta.participantes : [];
+                const enDest = h.msgs.some(m => Array.isArray(m.destinatarios) && m.destinatarios.includes(miId));
+                const involucrado = part.includes(miId) || h.meta.responsableActualId === miId || enDest;
+                return h.st.total > 0 && involucrado;
+            })
             .sort((a, b) => (b.st.noLeidos - a.st.noLeidos) || (b.st.ultimoTs - a.st.ultimoTs));
 
         const hCont = $('lepaHilosLista');
         if (!hCont) return;
         if (!hilos.length) {
-            hCont.innerHTML = `<div class="empty-state">Toca cualquier nombre arriba para mandar un mensaje, zumbido o guiño.</div>`;
+            hCont.innerHTML = `<div class="empty-state">Toca cualquier nombre arriba para mandar un mensaje al equipo.</div>`;
             return;
         }
 
@@ -1719,6 +1925,9 @@
 
             const algunoActivo = otros.some(id => obtenerPresencia(id).online);
             const presTag = algunoActivo ? `<span class="mini-tag ok">● Activo</span>` : `<span class="mini-tag">○ Inactivo</span>`;
+            const esUni = !h.uKey.startsWith('DIR_') && Boolean(m.folio || m.placas || m.responsableActualNombre || m.estadoActual);
+            const sit = esUni ? resolverEstadoUnidad(m) : null;
+            const sitTag = sit ? `<span class="mini-tag info">${esc(sit.responsableNombre)} · ${esc(sit.estadoActual)}</span>` : '';
 
             return `<div class="cita-row ${h.st.noLeidos > 0 ? 'sev-err' : ''}" data-hilo-idx="${idx}">
                 <div class="cita-main">
@@ -1727,7 +1936,7 @@
                         <span style="font-size:0.68rem; color:var(--ink-muted);">${esc(m.ultimaHora || '')}</span>
                     </div>
                     <div class="cita-sub" style="color:var(--ink); font-weight:500;">${esc(m.ultimoTexto || '')}</div>
-                    <div class="cita-badges">${vistoTag}${presTag}${otrosNom ? `<span class="mini-tag">${esc(otrosNom)}</span>` : ''}</div>
+                    <div class="cita-badges">${sitTag}${vistoTag}${presTag}${otrosNom ? `<span class="mini-tag">${esc(otrosNom)}</span>` : ''}</div>
                 </div>
             </div>`;
         }).join('');
@@ -1741,12 +1950,16 @@
                 const otros = (m.participantes || []).filter(p => p !== miId);
                 abrirChatContexto({
                     unidadKey: h.uKey,
+                    esUnidad: !h.uKey.startsWith('DIR_'),
                     titulo: `${m.vehiculo || 'Chat'}${m.placas ? ` · ${m.placas}` : ''}`,
                     sub: [m.cliente, otros.map(nombreCortoPorId).join(', ')].filter(Boolean).join(' · '),
                     folio: m.folio || '',
                     cliente: m.cliente || '',
                     vehiculo: m.vehiculo || '',
                     placas: m.placas || '',
+                    tecnicoId: m.tecnicoId || '',
+                    tecnicoNombre: m.tecnicoNombre || '',
+                    servicio: m.servicio || '',
                     destDefault: otros.length ? otros : ['taller:jefe']
                 });
             });
@@ -1774,53 +1987,210 @@
         rtdb.ref().update(updates).then(() => showToast('Marcado como visto')).catch(() => showToast('Error al confirmar'));
     }
 
+    function renderUnidadSituacionChat({ forzar = false } = {}) {
+        const card = $('chatUnitStatusCard');
+        const ctx = state.chatContext;
+        if (!card) return;
+        if (!esContextoUnidad(ctx)) {
+            card.classList.add('oculto');
+            card.innerHTML = '';
+            return;
+        }
+
+        const uKey = ctx.unidadKey;
+        const meta = state.conversaciones?.[uKey]?.meta || {
+            tecnicoId: ctx.tecnicoId || '',
+            tecnicoNombre: ctx.tecnicoNombre || '',
+            asesorId: state.perfil?.lepaId || '',
+            asesorNombre: state.perfil?.nombreCorto || ''
+        };
+        const sit = resolverEstadoUnidad(meta);
+        const metaAct = sit.actualizadoPorNombre
+            ? `Actualizado por ${sit.actualizadoPorNombre}${sit.actualizadoHora ? ` · ${sit.actualizadoHora}` : ''}`
+            : 'Sin actualización de estado aún';
+
+        const selResp = $('chatResponsableSel');
+        const selEst = $('chatEstadoSel');
+        const inpRep = $('chatReporteInput');
+        const editando = !forzar && (
+            document.activeElement === selResp
+            || document.activeElement === selEst
+            || document.activeElement === inpRep
+            || inpRep?.dataset.dirty === '1'
+        );
+
+        if (editando) {
+            setTxt('unitSummaryHolder', `En manos de: ${sit.responsableNombre}`);
+            setTxt('unitSummaryState', sit.estadoActual);
+            setTxt('unitSummaryReport', `Último reporte: ${sit.ultimoReporte}`);
+            setTxt('unitSummaryMeta', metaAct);
+            return;
+        }
+
+        const opcionesResp = obtenerOpcionesResponsableUnidad(ctx, meta);
+        const respActualSel = sit.responsableId || opcionesResp[0]?.id || '';
+        const estadosDisp = ESTADOS_UNIDAD_ASESOR.includes(sit.estadoActual)
+            ? ESTADOS_UNIDAD_ASESOR
+            : [sit.estadoActual, ...ESTADOS_UNIDAD_ASESOR];
+        const puedeEditar = puedeEditarEstadoUnidad('asesor', state.perfil?.lepaId);
+
+        card.classList.remove('oculto');
+        card.innerHTML = `
+            <div class="unit-status-summary">
+                <div class="unit-status-top">
+                    <span class="unit-holder-pill" id="unitSummaryHolder">En manos de: ${esc(sit.responsableNombre)}</span>
+                    <span class="unit-state-pill" id="unitSummaryState">${esc(sit.estadoActual)}</span>
+                </div>
+                <div class="unit-report-txt" id="unitSummaryReport">Último reporte: ${esc(sit.ultimoReporte)}</div>
+                <div class="unit-report-meta" id="unitSummaryMeta">${esc(metaAct)}</div>
+            </div>
+            ${puedeEditar ? `
+            <div class="unit-status-controls">
+                <div class="unit-status-row">
+                    <div>
+                        <label class="field-lbl" for="chatResponsableSel">Quién tiene el carro</label>
+                        <select id="chatResponsableSel" class="a-select" style="width:100%; height:40px; font-size:0.84rem;">
+                            ${opcionesResp.map(o => `<option value="${esc(o.id)}" ${o.id === respActualSel ? 'selected' : ''}>${esc(o.nombre)}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="field-lbl" for="chatEstadoSel">Estado actual</label>
+                        <select id="chatEstadoSel" class="a-select" style="width:100%; height:40px; font-size:0.84rem;">
+                            ${estadosDisp.map(e => `<option value="${esc(e)}" ${e === sit.estadoActual ? 'selected' : ''}>${esc(e)}</option>`).join('')}
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="field-lbl" for="chatReporteInput">Reporte / Nota de estado</label>
+                    <input type="text" id="chatReporteInput" class="unit-status-input" maxlength="160" value="${esc(meta.ultimoReporte || '')}" placeholder="Ej. Cliente enterado, esperando refacción…">
+                </div>
+                <button type="button" id="btnActualizarEstadoUnidad" class="btn-primary" style="width:100%; height:40px; font-size:0.84rem;">
+                    Actualizar estado
+                </button>
+            </div>` : ''}
+        `;
+
+        const inpReporte = $('chatReporteInput');
+        if (inpReporte) {
+            inpReporte.dataset.dirty = '';
+            inpReporte.addEventListener('input', () => { inpReporte.dataset.dirty = '1'; });
+        }
+
+        $('btnActualizarEstadoUnidad')?.addEventListener('click', () => {
+            const respId = $('chatResponsableSel')?.value || '';
+            const estVal = $('chatEstadoSel')?.value || '';
+            const repVal = $('chatReporteInput')?.value || '';
+            actualizarEstadoUnidadAsesor({
+                responsableId: respId,
+                estadoActual: estVal,
+                ultimoReporte: repVal
+            });
+        });
+    }
+
+    async function actualizarEstadoUnidadAsesor({ responsableId, estadoActual, ultimoReporte } = {}) {
+        if (!rtdb || !state.perfil || !state.chatContext) return false;
+        if (!puedeEditarEstadoUnidad('asesor', state.perfil.lepaId)) {
+            showToast('Sin permiso para actualizar situación de unidad');
+            return false;
+        }
+        const ctx = state.chatContext;
+        if (!esContextoUnidad(ctx)) return false;
+
+        const uKey = ctx.unidadKey;
+        const metaPrev = state.conversaciones?.[uKey]?.meta || {};
+        const opciones = obtenerOpcionesResponsableUnidad(ctx, metaPrev);
+        const respOpt = opciones.find(o => o.id === responsableId);
+        const respId = String(responsableId || metaPrev.responsableActualId || state.perfil.lepaId).trim();
+        const respNombre = respOpt?.nombre || nombreCompletoPorId(respId);
+        const respRol = respOpt?.rol || inferirRolPorId(respId);
+        const estadoLimpio = String(estadoActual || metaPrev.estadoActual || 'En seguimiento').trim();
+        const reporteLimpio = String(ultimoReporte ?? '').trim() || `Estado actualizado a ${estadoLimpio}`;
+
+        const ahora = Date.now();
+        const hora = horaAhora();
+        const metaBase = `conversaciones_unidad/${uKey}/meta`;
+        const updates = {};
+        updates[`${metaBase}/unidadKey`] = uKey;
+        if (ctx.folio && !metaPrev.folio) updates[`${metaBase}/folio`] = ctx.folio;
+        if (ctx.cliente && !metaPrev.cliente) updates[`${metaBase}/cliente`] = ctx.cliente;
+        if ((ctx.vehiculo || ctx.titulo) && !metaPrev.vehiculo) updates[`${metaBase}/vehiculo`] = ctx.vehiculo || ctx.titulo;
+        if ((ctx.vehiculoCompleto || ctx.vehiculo) && !metaPrev.vehiculoCompleto) {
+            updates[`${metaBase}/vehiculoCompleto`] = ctx.vehiculoCompleto || ctx.vehiculo;
+        }
+        if (ctx.placas && !metaPrev.placas) updates[`${metaBase}/placas`] = ctx.placas;
+        if (!metaPrev.asesorId) updates[`${metaBase}/asesorId`] = state.perfil.lepaId;
+        if (!metaPrev.asesorNombre) updates[`${metaBase}/asesorNombre`] = state.perfil.nombreCorto;
+        if (ctx.tecnicoId && !metaPrev.tecnicoId) updates[`${metaBase}/tecnicoId`] = ctx.tecnicoId;
+        if (ctx.tecnicoNombre && !metaPrev.tecnicoNombre) updates[`${metaBase}/tecnicoNombre`] = ctx.tecnicoNombre;
+
+        updates[`${metaBase}/responsableActualId`] = respId;
+        updates[`${metaBase}/responsableActualNombre`] = respNombre;
+        updates[`${metaBase}/responsableActualRol`] = respRol;
+        updates[`${metaBase}/estadoActual`] = estadoLimpio;
+        updates[`${metaBase}/ultimoReporte`] = reporteLimpio;
+        updates[`${metaBase}/actualizadoPorId`] = state.perfil.lepaId;
+        updates[`${metaBase}/actualizadoPorNombre`] = state.perfil.nombreLepa;
+        updates[`${metaBase}/actualizadoTs`] = ahora;
+        updates[`${metaBase}/actualizadoHora`] = hora;
+
+        // Asegurar participación del asesor y responsable (nunca auto-agregar admin:main)
+        const prevPart = Array.isArray(metaPrev.participantes) ? metaPrev.participantes : [];
+        const nextPart = Array.from(new Set([...prevPart, state.perfil.lepaId, ...(respId !== 'admin:main' ? [respId] : [])]))
+            .filter(Boolean);
+        updates[`${metaBase}/participantes`] = nextPart;
+
+        const btn = $('btnActualizarEstadoUnidad');
+        if (btn) btn.disabled = true;
+        try {
+            await rtdb.ref().update(updates);
+            if (!state.conversaciones[uKey]) state.conversaciones[uKey] = { meta: {}, mensajes: {} };
+            state.conversaciones[uKey].meta = {
+                ...metaPrev,
+                unidadKey: uKey,
+                responsableActualId: respId,
+                responsableActualNombre: respNombre,
+                responsableActualRol: respRol,
+                estadoActual: estadoLimpio,
+                ultimoReporte: reporteLimpio,
+                actualizadoPorId: state.perfil.lepaId,
+                actualizadoPorNombre: state.perfil.nombreLepa,
+                actualizadoTs: ahora,
+                actualizadoHora: hora,
+                participantes: nextPart
+            };
+            const inpRep = $('chatReporteInput');
+            if (inpRep) inpRep.dataset.dirty = '';
+            renderUnidadSituacionChat({ forzar: true });
+            haptic([10, 20, 10]);
+            showToast(`Situación actualizada: ${respNombre} · ${estadoLimpio}`);
+            return true;
+        } catch (err) {
+            console.error('Error actualizando estado de unidad:', err);
+            showToast('Error al actualizar estado de unidad');
+            return false;
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
     function abrirChatContexto(ctx) {
         haptic(10);
-        window.LepaMessengerFX?.requestNotifyPermission();
         state.chatContext = ctx;
         const prevPart = state.conversaciones[ctx.unidadKey]?.meta?.participantes;
         const sel = new Set(ctx.destDefault || ['taller:jefe']);
         if (Array.isArray(prevPart) && state.perfil) {
-            prevPart.forEach(p => { if (p && p !== state.perfil.lepaId) sel.add(p); });
+            prevPart.forEach(p => { if (p && p !== state.perfil.lepaId && p !== 'admin:main') sel.add(p); });
         }
         state.chatDestSel = sel;
 
         setTxt('chatTitle', ctx.titulo || 'Mensaje LEPA');
         setTxt('chatSub', ctx.sub || '');
 
+        renderUnidadSituacionChat({ forzar: true });
         renderDestChipsChat();
         renderQuickChipsChat();
         renderHiloChatActivo();
-
-        const fxHost = $('chatFxToolbar');
-        if (fxHost && window.LepaMessengerFX) {
-            state.fxToolbarCtrl = window.LepaMessengerFX.mountFxToolbar(fxHost, {
-                theme: 'light',
-                onSendNudge: async () => {
-                    const ok = await enviarPayloadChat({
-                        texto: '⚡ Zumbido',
-                        tipoFx: 'zumbido',
-                        fxId: 'zumbido'
-                    });
-                    if (ok) {
-                        window.LepaMessengerFX.playNudge({
-                            deNombre: 'Tú',
-                            texto: '',
-                            vibrar: true,
-                            sonido: true,
-                            targetEl: document.querySelector('#chatSheetBackdrop .sheet-panel')
-                        });
-                    }
-                    return ok;
-                },
-                onSendWink: async ({ fxId, tipoFx, texto }) => {
-                    const ok = await enviarPayloadChat({ texto, tipoFx, fxId });
-                    if (ok && tipoFx === 'guino') {
-                        window.LepaMessengerFX.playWink(fxId, { deNombre: state.perfil?.nombreCorto || 'Tú', sonido: true });
-                    }
-                }
-            });
-        }
 
         const inp = $('chatInput');
         if (inp) inp.value = '';
@@ -1830,7 +2200,6 @@
 
     function cerrarChat() {
         detenerVoz();
-        state.fxToolbarCtrl?.closePicker?.();
         $('chatSheetBackdrop')?.classList.add('oculto');
     }
 
@@ -1888,7 +2257,7 @@
             : [];
 
         if (!msgs.length) {
-            cont.innerHTML = `<div class="empty-state" style="border:none; background:transparent;">Envía un mensaje, un zumbido ⚡ o un guiño 🎬 al equipo.</div>`;
+            cont.innerHTML = `<div class="empty-state" style="border:none; background:transparent;">Envía un mensaje al equipo sobre esta unidad.</div>`;
             return;
         }
 
@@ -1908,10 +2277,7 @@
                 return `<span class="rcpt-pill ${v ? 'visto' : ''}">${esc(nombreCortoPorId(pid))}: ${estTxt}</span>`;
             }).join('')}</div>` : '';
 
-            const fxHtml = window.LepaMessengerFX?.renderMessageFxHtml(m);
-            const cuerpoHtml = fxHtml
-                ? `<div class="chat-b-txt">${fxHtml}</div>`
-                : `<div class="chat-b-txt">${esc(m.texto || '')}</div>`;
+            const cuerpoHtml = `<div class="chat-b-txt">${esc(m.texto || '')}</div>`;
 
             return `<div class="chat-bubble-row ${propio ? 'propio' : 'externo'}">
                 <div class="chat-bubble">
@@ -1958,9 +2324,13 @@
         if (Object.keys(updates).length) rtdb.ref().update(updates).catch(() => {});
     }
 
-    async function enviarPayloadChat({ texto, tipoFx = '', fxId = '' }) {
+    async function enviarPayloadChat({ texto }) {
         if (!rtdb || !state.perfil || !state.chatContext) return false;
-        const destinatarios = Array.from(state.chatDestSel);
+        if (!puedeComentarHilo('asesor', state.perfil.lepaId)) {
+            showToast('Solo lectura');
+            return false;
+        }
+        const destinatarios = Array.from(state.chatDestSel).filter(Boolean);
         if (!destinatarios.length) {
             showToast('Selecciona al menos un destinatario');
             return false;
@@ -1976,29 +2346,36 @@
         const ahora = Date.now();
         const hora = horaAhora();
         const miId = state.perfil.lepaId;
-        const participantesTodos = Array.from(new Set([miId, ...destinatarios]));
+        const prevMeta = state.conversaciones?.[uKey]?.meta || {};
+        const prevPart = Array.isArray(prevMeta.participantes) ? prevMeta.participantes : [];
+        const participantesTodos = Array.from(new Set([...prevPart, miId, ...destinatarios]))
+            .filter(id => id && (id !== 'admin:main' || destinatarios.includes('admin:main')));
         const participantesNombres = destinatarios.map(nombreCortoPorId).join(', ');
 
         try {
             const msgId = rtdb.ref(`conversaciones_unidad/${uKey}/mensajes`).push().key;
             const updates = {};
+            const metaBase = `conversaciones_unidad/${uKey}/meta`;
 
-            updates[`conversaciones_unidad/${uKey}/meta`] = {
-                unidadKey: uKey,
-                folio: ctx.folio || '',
-                cliente: ctx.cliente || '',
-                vehiculo: ctx.vehiculo || ctx.titulo || 'Chat',
-                vehiculoCompleto: ctx.vehiculoCompleto || ctx.vehiculo || '',
-                placas: ctx.placas || '',
-                asesorId: miId,
-                asesorNombre: state.perfil.nombreCorto,
-                participantes: participantesTodos,
-                ultimoTexto: textoLimpio,
-                ultimoDe: miId,
-                ultimoDeNombre: state.perfil.nombreLepa,
-                ultimoTs: ahora,
-                ultimaHora: hora
-            };
+            updates[`${metaBase}/unidadKey`] = uKey;
+            if (ctx.folio || !prevMeta.folio) updates[`${metaBase}/folio`] = ctx.folio || prevMeta.folio || '';
+            if (ctx.cliente || !prevMeta.cliente) updates[`${metaBase}/cliente`] = ctx.cliente || prevMeta.cliente || '';
+            updates[`${metaBase}/vehiculo`] = ctx.vehiculo || prevMeta.vehiculo || ctx.titulo || 'Chat';
+            if (ctx.vehiculoCompleto || ctx.vehiculo || !prevMeta.vehiculoCompleto) {
+                updates[`${metaBase}/vehiculoCompleto`] = ctx.vehiculoCompleto || ctx.vehiculo || prevMeta.vehiculoCompleto || '';
+            }
+            if (ctx.placas || !prevMeta.placas) updates[`${metaBase}/placas`] = ctx.placas || prevMeta.placas || '';
+            if (!prevMeta.asesorId) updates[`${metaBase}/asesorId`] = miId;
+            if (!prevMeta.asesorNombre) updates[`${metaBase}/asesorNombre`] = state.perfil.nombreCorto;
+            if (ctx.tecnicoId && !prevMeta.tecnicoId) updates[`${metaBase}/tecnicoId`] = ctx.tecnicoId;
+            if (ctx.tecnicoNombre && !prevMeta.tecnicoNombre) updates[`${metaBase}/tecnicoNombre`] = ctx.tecnicoNombre;
+            if (ctx.servicio && !prevMeta.servicio) updates[`${metaBase}/servicio`] = ctx.servicio;
+            updates[`${metaBase}/participantes`] = participantesTodos;
+            updates[`${metaBase}/ultimoTexto`] = textoLimpio;
+            updates[`${metaBase}/ultimoDe`] = miId;
+            updates[`${metaBase}/ultimoDeNombre`] = state.perfil.nombreLepa;
+            updates[`${metaBase}/ultimoTs`] = ahora;
+            updates[`${metaBase}/ultimaHora`] = hora;
 
             const msgObj = {
                 id: msgId,
@@ -2008,14 +2385,12 @@
                 texto: textoLimpio,
                 ts: ahora,
                 hora,
-                esAlerta: tipoFx === 'zumbido',
+                esAlerta: false,
                 destinatarios,
                 leidoPor: {
                     [miId]: { nombre: state.perfil.nombreLepa, hora, ts: ahora }
                 }
             };
-            if (tipoFx) msgObj.tipoFx = tipoFx;
-            if (fxId) msgObj.fxId = fxId;
             updates[`conversaciones_unidad/${uKey}/mensajes/${msgId}`] = msgObj;
 
             destinatarios.forEach(destId => {
@@ -2035,8 +2410,8 @@
                     unidadKey: uKey,
                     conversacionMsgId: msgId,
                     esGrupoUnidad: true,
-                    alertaUrgente: tipoFx === 'zumbido',
-                    tipoAlerta: tipoFx === 'zumbido' ? 'zumbido_messenger' : 'mensaje_lepa',
+                    alertaUrgente: false,
+                    tipoAlerta: 'mensaje_lepa',
                     participantes: participantesTodos,
                     participantesNombres,
                     estado: 'pendiente',
@@ -2045,15 +2420,12 @@
                     atendidoTs: null,
                     respuestaTexto: ''
                 };
-                if (tipoFx) lepaPayload.tipoFx = tipoFx;
-                if (fxId) lepaPayload.fxId = fxId;
                 updates[`mensajes_lepa/${lepaKey}`] = lepaPayload;
             });
 
             await rtdb.ref().update(updates);
             haptic([10, 25, 10]);
-            const prefijo = tipoFx === 'zumbido' ? '⚡ Zumbido enviado' : (tipoFx === 'guino' ? '🎬 Guiño enviado' : (tipoFx === 'sticker' ? '✨ Sticker enviado' : 'Mensaje enviado'));
-            showToast(`${prefijo} a: ${participantesNombres}`);
+            showToast(`Mensaje enviado a: ${participantesNombres}`);
             return true;
         } catch (err) {
             console.error('Error enviando mensaje:', err);
@@ -2167,12 +2539,7 @@
 
         // Guía de instalación Android / iOS
         $('btnInstallPin')?.addEventListener('click', abrirGuiaInstalacion);
-        $('btnInstallBannerOpen')?.addEventListener('click', abrirGuiaInstalacion);
         $('btnOpenInstallMenu')?.addEventListener('click', abrirGuiaInstalacion);
-        $('btnInstallBannerClose')?.addEventListener('click', () => {
-            sessionStorage.setItem(INSTALL_DISMISS_KEY, '1');
-            $('installBanner')?.classList.add('oculto');
-        });
         $('btnCloseInstallSheet')?.addEventListener('click', () => $('installSheetBackdrop')?.classList.add('oculto'));
         $('installSheetBackdrop')?.addEventListener('click', (e) => { if (e.target === $('installSheetBackdrop')) $('installSheetBackdrop').classList.add('oculto'); });
         document.querySelectorAll('#installOsTabs .seg-btn').forEach(b => {
@@ -2280,12 +2647,16 @@
                 const otros = (m.participantes || []).filter(p => p !== state.perfil.lepaId);
                 abrirChatContexto({
                     unidadKey: uKey,
+                    esUnidad: !uKey.startsWith('DIR_'),
                     titulo: `${m.vehiculo || 'Alerta'}${m.placas ? ` · ${m.placas}` : ''}`,
                     sub: [m.cliente, otros.map(nombreCortoPorId).join(', ')].filter(Boolean).join(' · '),
                     folio: m.folio || '',
                     cliente: m.cliente || '',
                     vehiculo: m.vehiculo || '',
                     placas: m.placas || '',
+                    tecnicoId: m.tecnicoId || '',
+                    tecnicoNombre: m.tecnicoNombre || '',
+                    servicio: m.servicio || '',
                     destDefault: otros.length ? otros : ['taller:jefe']
                 });
             } else {
@@ -2298,5 +2669,34 @@
             iniciarSesionAsesor(PERFILES[saved]);
         }
     });
+
+    window.__TEST_HOOKS__ = window.__TEST_HOOKS__ || {};
+    window.__TEST_HOOKS__.movilAsesor = {
+        state,
+        PERFILES,
+        TITULOS_SECCION,
+        ESTADOS_UNIDAD_ASESOR,
+        iniciarSesionAsesor,
+        obtenerEstadoRef,
+        obtenerFaltanteRef,
+        construirMisOrdenes,
+        extraerImporteOrden,
+        extraerCampoFlexible,
+        esSeguimientoCancelar,
+        actualizarEstatusPedidoOrden,
+        abrirDetalleOrden,
+        abrirDetalleCita,
+        abrirChatContexto,
+        actualizarEstadoUnidadAsesor,
+        enviarPayloadChat,
+        puedeEditarEstadoUnidad,
+        puedeComentarHilo,
+        resolverEstadoUnidad,
+        esContextoUnidad,
+        renderPreciosServicio,
+        renderCitas,
+        renderOrdenes,
+        renderPanelLepa
+    };
     // #endregion
 })();

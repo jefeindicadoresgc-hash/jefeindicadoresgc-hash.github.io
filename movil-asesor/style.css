@@ -292,8 +292,6 @@ input, textarea, select, .detail-block p, .chat-b-txt {
 }
 .a-chip-btn:active { transform: scale(0.95); }
 
-.install-banner { display: none !important; }
-
 /* ==================== 3. PUSH BANNER IN-APP ==================== */
 .a-push-banner {
     position: fixed;
@@ -788,6 +786,36 @@ input, textarea, select, .detail-block p, .chat-b-txt {
     font-size: 1.06rem;
     opacity: 0.78;
 }
+.pkg-info-banner {
+    border-radius: 16px;
+    padding: 13px 14px;
+    margin-bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.84rem;
+    line-height: 1.38;
+}
+.pkg-electric-banner {
+    background: var(--info-bg);
+    border: 1px solid rgba(0, 102, 204, 0.24);
+    color: var(--hyundai);
+    font-weight: 700;
+}
+.pkg-pending-banner {
+    background: var(--warn-bg);
+    border: 1px solid rgba(178, 107, 0, 0.25);
+    color: var(--ink);
+}
+.pkg-pending-banner strong {
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: var(--warn);
+}
+.pkg-pending-banner span {
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+}
 
 .serv-tabs {
     margin-bottom: 12px;
@@ -874,25 +902,6 @@ input, textarea, select, .detail-block p, .chat-b-txt {
     align-items: flex-end;
     gap: 6px;
     pointer-events: none;
-}
-
-.lepa-speech {
-    pointer-events: auto;
-    max-width: 235px;
-    background: rgba(29, 29, 31, 0.94);
-    color: #FFFFFF;
-    font-size: 0.78rem;
-    font-weight: 600;
-    line-height: 1.35;
-    padding: 9px 13px;
-    border-radius: 15px 15px 4px 15px;
-    box-shadow: var(--shadow-float);
-    animation: popSpeech 0.24s var(--spring);
-    cursor: pointer;
-}
-@keyframes popSpeech {
-    from { opacity: 0; transform: translateY(8px) scale(0.92); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .lepa-fab-btn {
@@ -1351,6 +1360,87 @@ input, textarea, select, .detail-block p, .chat-b-txt {
 .chat-input:focus { border-color: var(--hyundai); background: var(--surface); }
 .chat-mic-btn { width: 44px; height: 44px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
 .chat-mic-btn.recording { background: var(--err); border-color: var(--err); color: #FFFFFF; }
+
+.unit-status-card {
+    background: var(--surface-2);
+    border: 1px solid rgba(0, 44, 95, 0.14);
+    border-radius: 16px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+.unit-status-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.unit-status-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.unit-holder-pill {
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--hyundai-soft);
+    color: var(--hyundai);
+}
+.unit-state-pill {
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--info-bg);
+    color: var(--info);
+}
+.unit-report-txt {
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+    line-height: 1.35;
+}
+.unit-report-meta {
+    font-size: 0.68rem;
+    color: var(--ink-muted);
+}
+.unit-status-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+}
+.unit-status-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+}
+.unit-status-input {
+    width: 100%;
+    height: 40px;
+    padding: 0 11px;
+    border-radius: 11px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 0.86rem;
+    outline: none;
+}
+.unit-status-input:focus { border-color: var(--hyundai); }
+.unit-detail-situacion {
+    background: var(--surface-2);
+    border: 1px solid rgba(0, 44, 95, 0.14);
+    border-radius: 15px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
 
 .install-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .install-steps li { display: flex; align-items: flex-start; gap: 11px; background: var(--surface-2); border-radius: 14px; padding: 11px 12px; }

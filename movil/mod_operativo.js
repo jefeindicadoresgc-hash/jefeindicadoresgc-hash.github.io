@@ -463,7 +463,7 @@
                 ${presBadge}
                 <span class="cur-tag ${opts.sev}">${M.esc(opts.tag)}</span>
             </button>
-            <button type="button" class="cur-chat-btn ${stChat.noLeidos > 0 ? 'has-unread' : ''}" data-${opts.prefix}-chat="${opts.idx}" aria-label="Aviso Equipo">
+            <button type="button" class="cur-chat-btn ${stChat.noLeidos > 0 ? 'has-unread' : ''}" data-${opts.prefix}-chat="${opts.idx}" aria-label="Ver Estado e Hilo">
                 ${SVG_CHAT_ICO}${chatBadge}
             </button>
         </div>`;
@@ -525,7 +525,7 @@
                         { label: 'Comentarios Asesor / Seguimiento', value: u.comentarios || u.observaciones || u.comentario || '' }
                     ],
                     action: {
-                        label: 'Enviar Aviso Simultáneo (Jefe · Técnico · Asesor)',
+                        label: 'Ver Estado e Hilo de Unidad',
                         onClick: () => M.abrirChatUnidad?.(u)
                     }
                 });
@@ -761,7 +761,7 @@
                 { label: 'Motivo / Comentarios', value: c.motivo || c.comentarios || c.observaciones || '' }
             ],
             action: {
-                label: 'Enviar Aviso Simultáneo (Jefe · Técnico · Asesor)',
+                label: 'Ver Estado e Hilo de Unidad',
                 onClick: () => M.abrirChatUnidad?.(c)
             }
         });

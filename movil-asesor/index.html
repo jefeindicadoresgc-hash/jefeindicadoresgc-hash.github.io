@@ -385,7 +385,7 @@
         </div>
     </div>
 
-    <!-- PANEL DE LEPA: SOLO MENSAJES EN VIVO (CON ZUMBIDOS Y GUIÑOS) -->
+    <!-- PANEL DE LEPA: MENSAJES EN VIVO E HILOS POR UNIDAD -->
     <div id="lepaSheetBackdrop" class="sheet-backdrop oculto">
         <div class="sheet-panel" role="dialog" aria-modal="true">
             <div class="sheet-handle"></div>
@@ -394,7 +394,7 @@
                     <span id="lepaSheetAvatar" style="width:38px; height:34px; display:inline-flex;"></span>
                     <div>
                         <h3>LEPA · Mensajes</h3>
-                        <p>Chat en vivo, zumbidos y guiños</p>
+                        <p>Hilos por unidad y mensajes en vivo</p>
                     </div>
                 </div>
                 <button type="button" class="sheet-close" id="btnCloseLepaSheet">✕</button>
@@ -427,12 +427,12 @@
                 <button type="button" class="sheet-close" id="btnCloseChat">✕</button>
             </div>
             <div class="sheet-body">
+                <div id="chatUnitStatusCard" class="unit-status-card oculto"></div>
                 <div>
                     <div style="font-size:0.68rem; font-weight:700; text-transform:uppercase; color:var(--ink-muted);" id="chatDestLabel">Destinatarios</div>
                     <div class="dest-chips" id="chatDestChips"></div>
                 </div>
                 <div class="chat-thread" id="chatThread"></div>
-                <div id="chatFxToolbar"></div>
                 <div class="quick-chips" id="chatQuickChips"></div>
                 <form id="chatForm" class="chat-form" autocomplete="off">
                     <textarea id="chatInput" class="chat-input" rows="1" placeholder="Escribe o dicta un mensaje…"></textarea>
@@ -527,7 +527,6 @@
     <!-- #endregion -->
 
     <script src="./catalogo_servicios.js" defer></script>
-    <script src="../JS/lepa_messenger_fx.js" defer></script>
     <script src="./app.js" defer></script>
 </body>
 </html>

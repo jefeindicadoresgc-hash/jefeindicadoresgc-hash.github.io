@@ -222,7 +222,7 @@
                 const tag = it.tipo === 'adicional' ? 'ADICIONAL' : (it.tipo === 'pausado' ? 'PAUSADO' : (it.tipo === 'bahia' ? 'EN BAHÍA' : 'ESPERA'));
                 const uKey = M.construirUnidadKey ? M.construirUnidadKey(it.raw || it) : '';
                 const stChat = M.obtenerConteoConversacion ? M.obtenerConteoConversacion(uKey) : { total: 0, noLeidos: 0 };
-                const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(it.raw || it) : 'Aviso Equipo';
+                const chatLbl = M.badgeHtmlParaUnidad ? M.badgeHtmlParaUnidad(it.raw || it) : 'Ver Estado e Hilo';
                 return `<div class="unit-card unit-card-wrap ${sev}">
                     <button type="button" class="unit-card-main" data-tv-idx="${idx}">
                         <div class="unit-top"><span class="unit-title">${M.esc(it.titulo)}</span><span class="unit-tag ${sev}">${tag}</span></div>
@@ -256,7 +256,7 @@
                         cells: [{ label: 'Técnico', value: it.tecnico }, { label: 'Asesor', value: it.asesor }, { label: 'Hora', value: it.hora }, { label: 'Estatus', value: it.tipo.toUpperCase() }],
                         blocks: [{ label: 'Servicio / Trabajo', value: it.servicio }, { label: 'Bitácora Técnica', value: bitTxt }],
                         action: {
-                            label: 'Enviar Aviso Simultáneo (Jefe · Técnico · Asesor)',
+                            label: 'Ver Estado e Hilo de Unidad',
                             onClick: () => M.abrirChatUnidad?.(it.raw || it)
                         }
                     });
@@ -561,7 +561,7 @@
                     <div class="unit-sub">${M.esc([m.cliente, M.modeloCorto(m.vehiculo), m.placas, m.hora].filter(Boolean).join(' · '))}</div>
                     <div class="unit-desc" style="-webkit-line-clamp:4;">${M.esc(m.texto || '')}</div>
                     <div class="unit-actions">
-                        ${esGrupo ? `<button type="button" class="btn-soft-sm" data-chat-lepa-idx="${idx}">Abrir Chat</button>` : ''}
+                        ${esGrupo ? `<button type="button" class="btn-soft-sm" data-chat-lepa-idx="${idx}">Ver Estado e Hilo</button>` : ''}
                         ${pend ? `<button type="button" class="btn-dark-sm" data-ent-id="${M.esc(m.id)}">Marcar Enterado</button>` : ''}
                     </div>
                 </div>`;
