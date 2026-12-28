@@ -66,20 +66,22 @@
     const MESES_CORTOS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
     const SUBTABS_CONFIG = {
-        inicio: { titulo: 'Inicio', tabs: [] },
+        inicio: { titulo: 'Postventa', tabs: [] },
+        resumen: { titulo: 'Resumen del Día', tabs: [] },
         citas: {
             titulo: 'Citas',
             tabs: [
                 { id: 'prepiking', el: 'sub-cit-prepiking', label: 'Prepiking' },
+                { id: 'noshow', el: 'sub-cit-noshow', label: 'No Show' },
                 { id: 'citas', el: 'sub-cit-citas', label: 'Indicadores' },
                 { id: 'auditoria', el: 'sub-cit-auditoria', label: 'Auditoría' }
             ]
         },
+        ordenes: { titulo: 'Órdenes', tabs: [] },
         taller: {
             titulo: 'Taller',
             tabs: [
                 { id: 'vivo', el: 'sub-tal-vivo', label: 'En Vivo' },
-                { id: 'ordenes', el: 'sub-tal-ordenes', label: 'Órdenes' },
                 { id: 'destajo', el: 'sub-tal-destajo', label: 'Destajo' },
                 { id: 'tiempos', el: 'sub-tal-tiempos', label: 'Tiempos' }
             ]
@@ -110,9 +112,14 @@
         filtroCitasTipo: 'todos',
         filtroPrep: 'hoy',
         filtroPrepRef: 'all',
+        filtroNoShow: 'all',
+        filtroOrdenesDepto: '',
+        filtroOrdenesSem: '',
         filtroVp: 'ALL',
         filtroTallerCorte: 'mes',
         filtroTallerTiempos: 'tecnico',
+        filtroTallerTiemposRango: 'corte',
+        filtroTallerModelo: 'ALL',
         filtroPsfuCorte: new Date().getDate() <= 16 ? 'Q1' : 'Q2',
         filtroAlertasTab: 'pendientes',
         snapshot: null,
@@ -277,7 +284,7 @@
         return arr;
     }
 
-    const VISTA_ORDEN = ['inicio', 'citas', 'taller', 'gestion'];
+    const VISTA_ORDEN = ['inicio', 'citas', 'ordenes', 'taller', 'gestion'];
 
     function openSheet({ title, sub, cells = [], blocks = [], action = null }) {
         setTxt('sheetTitle', title || 'Detalle');
@@ -412,11 +419,12 @@
     }
     // #endregion
 
-    // #region 3. NAVEGACIÓN 4 PESTAÑAS + SELECTORES INTERNOS
+    // #region 3. NAVEGACIÓN 5 PESTAÑAS + REPISA + SELECTORES INTERNOS
     function actualizarNavPill(vista) {
         const pill = $('navActivePill');
         if (!pill) return;
-        const idx = Math.max(0, VISTA_ORDEN.indexOf(vista));
+        const navKey = vista === 'resumen' ? 'inicio' : vista;
+        const idx = Math.max(0, VISTA_ORDEN.indexOf(navKey));
         pill.style.transform = `translateX(${idx * 100}%)`;
     }
 
@@ -444,13 +452,19 @@
 
     function cambiarVista(vista, subForzada = null) {
         if (vista === 'finanzas' || vista === 'calidad') vista = 'gestion';
+        if (vista === 'taller' && subForzada === 'ordenes') {
+            vista = 'ordenes';
+            subForzada = null;
+        }
         if (vista === 'gestion' && subForzada === 'adicionales') {
             subForzada = 'lepa';
             state.filtroAlertasTab = 'adicionales';
         }
         if (!SUBTABS_CONFIG[vista]) return;
-        const prevIdx = VISTA_ORDEN.indexOf(state.vista);
-        const nextIdx = VISTA_ORDEN.indexOf(vista);
+        const prevNav = state.vista === 'resumen' ? 'inicio' : state.vista;
+        const nextNav = vista === 'resumen' ? 'inicio' : vista;
+        const prevIdx = VISTA_ORDEN.indexOf(prevNav);
+        const nextIdx = VISTA_ORDEN.indexOf(nextNav);
         const dirCls = prevIdx === nextIdx ? '' : (nextIdx > prevIdx ? 'dir-right' : 'dir-left');
 
         state.vista = vista;
@@ -458,6 +472,9 @@
             state.subVista[vista] = subForzada;
         }
         setTxt('headerTitle', SUBTABS_CONFIG[vista].titulo);
+        const enRepisa = vista === 'inicio';
+        $('btnBackShelf')?.classList.toggle('oculto', enRepisa);
+        $('headerLogoMark')?.classList.toggle('oculto', !enRepisa);
         window.MKPI?.haptic?.(8);
 
         document.querySelectorAll('.m-view').forEach(sec => {
@@ -466,7 +483,7 @@
             sec.classList.toggle('activa', esAct);
             if (esAct && dirCls) sec.classList.add(dirCls);
         });
-        document.querySelectorAll('.nav-item').forEach(btn => btn.classList.toggle('activa', btn.dataset.view === vista));
+        document.querySelectorAll('.nav-item').forEach(btn => btn.classList.toggle('activa', btn.dataset.view === nextNav));
         actualizarNavPill(vista);
 
         renderSubtabs(vista);
@@ -477,11 +494,16 @@
     function dispararRenderVistaActiva() {
         const v = state.vista;
         const sub = state.subVista[v];
-        if (v === 'inicio') { renderInicio(); return; }
+        if (v === 'inicio' || v === 'resumen') { renderInicio(); return; }
         if (v === 'citas') {
             if (sub === 'prepiking') window.MKPI.renderPrepiking?.();
+            else if (sub === 'noshow') window.MKPI.renderNoShowMovil?.();
             else if (sub === 'citas') window.MKPI.renderCitas?.();
             else if (sub === 'auditoria') window.MKPI.cargarAuditoria?.();
+            return;
+        }
+        if (v === 'ordenes') {
+            window.MKPI.renderOrdenes?.();
             return;
         }
         if (v === 'taller') {
@@ -587,7 +609,11 @@
             state.citasRaw = s.val() || {};
             setSyncStatus(true, `En vivo · ${horaAhora()}`);
             renderInicio();
-            if (state.vista === 'citas') { window.MKPI.renderCitas?.(); window.MKPI.renderPrepiking?.(); }
+            if (state.vista === 'citas') {
+                window.MKPI.renderCitas?.();
+                window.MKPI.renderPrepiking?.();
+                window.MKPI.renderNoShowMovil?.();
+            }
             if (state.vista === 'taller') window.MKPI.renderTaller?.();
             if (state.vista === 'gestion' && state.subVista.gestion === 'asesores') window.MKPI.renderAsesores?.();
         });
@@ -639,6 +665,7 @@
         fb.dbOrdenes.ref('notas').on('value', s => {
             state.notasOrdenes = s.val() || {};
             renderInicio();
+            if (state.vista === 'ordenes') window.MKPI.renderOrdenes?.();
             if (state.vista === 'taller') window.MKPI.renderTaller?.();
         });
 
@@ -651,6 +678,7 @@
                 } catch {}
             }
             renderInicio();
+            if (state.vista === 'ordenes') window.MKPI.renderOrdenes?.();
             if (state.vista === 'taller') window.MKPI.renderTaller?.();
         });
 
@@ -849,13 +877,76 @@
 
     function renderInicio() {
         const r = calcularRentabilidad();
-        const c = window.MKPI.calcularCitas ? window.MKPI.calcularCitas('todos') : { sleepMant: [], sleepDr: [] };
+        const c = window.MKPI.calcularCitas ? window.MKPI.calcularCitas('todos') : { sleepMant: [], sleepDr: [], noShowTotal: 0 };
+        const vivo = window.MKPI.calcularTallerVivo ? window.MKPI.calcularTallerVivo() : { enBahia: 0, adicActivos: 0, enEspera: 0, finHoy: 0, ordGlobal: { tot: 0, dinero: 0, err: 0 } };
         const p = window.MKPI.calcularPsfu ? window.MKPI.calcularPsfu() : { totalOmisiones: 0 };
         const lepa = obtenerLepaAdmin();
+        const aseAlc = window.MKPI.obtenerAlcanceAsesores ? window.MKPI.obtenerAlcanceAsesores() : 0;
+        const aseServ = window.MKPI.obtenerTotalServiciosAsesores ? window.MKPI.obtenerTotalServiciosAsesores() : 0;
 
-        // Tarjeta compacta: solo Utilidad Real vs Objetivo
+        // Citas hoy y próximo día hábil para las tarjetas de repisa
+        const hoy = hoyDate();
+        const hoyInt = dateToInt(hoy);
+        const anioNum = parseInt(state.anio, 10);
+        const futuras = [];
+        let citasHoyCnt = 0;
+        const allCitas = Object.values(state.citasRaw || {}).filter(x => x && x.Fecha);
+        allCitas.forEach(x => {
+            const d = parseFecha(x.Fecha, anioNum);
+            const fInt = dateToInt(d);
+            if (fInt === hoyInt) citasHoyCnt++;
+            else if (fInt > hoyInt) futuras.push(fInt);
+        });
+        const proxInt = futuras.length ? Math.min(...futuras) : 0;
+        const citasProxCnt = proxInt ? allCitas.filter(x => dateToInt(parseFecha(x.Fecha, anioNum)) === proxInt).length : 0;
+
+        const enBahiaTot = (vivo.enBahia || 0) + (vivo.adicActivos || 0);
+        const ordTot = vivo.ordGlobal?.tot || 0;
+        const ordDinero = vivo.ordGlobal?.dinero || 0;
+        const ordCrit = vivo.ordGlobal?.err || 0;
+
+        // 1. Actualizar las 8 tarjetas de las Repisas 3D
+        setTxt('shelfTodayPillTxt', `${citasHoyCnt} citas hoy`);
+
+        setTxt('shelfResumenBadge', `${r.alcanceUtil.toFixed(0)}%`);
+        setTxt('shelfResumenVal', fmtMoney.format(r.utilGlobal));
+        setTxt('shelfResumenSub', `${citasHoyCnt} citas · ${enBahiaTot} bahía`);
+
+        setTxt('shelfCitasBadge', c.noShowTotal > 0 ? `${c.noShowTotal} NS` : 'Al día');
+        setTxt('shelfCitasVal', `${citasHoyCnt} hoy`);
+        setTxt('shelfCitasSub', `${citasProxCnt} próx · ${c.noShowPct ? c.noShowPct.toFixed(0) : 0}% NS`);
+
+        setTxt('shelfOrdenesBadge', `${ordCrit} ≥30d`);
+        setTxt('shelfOrdenesVal', `${ordTot} órd.`);
+        setTxt('shelfOrdenesSub', `${fmtMoney.format(ordDinero)}`);
+
+        setTxt('shelfTallerBadge', `${vivo.finHoy || 0} fin`);
+        setTxt('shelfTallerVal', `${enBahiaTot} bahía`);
+        setTxt('shelfTallerSub', `${vivo.enEspera || 0} esp · ${vivo.pausados || 0} paus.`);
+
+        setTxt('shelfRentBadge', `${r.alcanceGlobal.toFixed(0)}%`);
+        setTxt('shelfRentVal', fmtMoney.format(r.utilGlobal));
+        setTxt('shelfRentSub', `Obj: ${fmtMoney.format(r.objGlobal)}`);
+
+        setTxt('shelfRefBadge', `${r.ref.alcRef.toFixed(0)}%`);
+        setTxt('shelfRefVal', fmtMoney.format(r.ref.venRefTot));
+        setTxt('shelfRefSub', `Util: ${fmtMoney.format(r.ref.utRefTot)}`);
+
+        setTxt('shelfAseBadge', `${aseAlc.toFixed(0)}%`);
+        setTxt('shelfAseVal', `${aseServ} serv.`);
+        setTxt('shelfAseSub', `Meta asesores`);
+
+        const calAlertas = lepa.pendientes.length + (p.totalOmisiones || 0);
+        setTxt('shelfCalBadge', calAlertas > 0 ? `${calAlertas} alert.` : 'OK');
+        setTxt('shelfCalVal', lepa.pendientes.length > 0 ? `${lepa.pendientes.length} LEPA` : 'Al día');
+        setTxt('shelfCalSub', `VP · PSFU${p.totalOmisiones > 0 ? ` (${p.totalOmisiones} om.)` : ''}`);
+
+        // 2. Actualizar vista Resumen del Día (view-resumen)
         animarDinero('homeUtilidadGlobal', r.utilGlobal);
         setTxt('homeObjetivoTxt', `Obj: ${fmtMoney.format(r.objGlobal)}`);
+        setTxt('resCitasHoyNum', String(citasHoyCnt));
+        setTxt('resBahiaNum', String(enBahiaTot));
+        setTxt('resOrdCritNum', String(ordCrit));
 
         const badge = $('homeAlcanceBadge');
         if (badge) {
@@ -885,12 +976,12 @@
             modB.classList.toggle('oculto', lepa.pendientes.length === 0);
         }
 
-        // Rep. / Diag. en Taller compacto (Mantenimientos en Taller eliminado)
+        // Rep. / Diag. en Taller compacto (solo en Resumen del Día, fuera de Citas)
         const sleepDr = c.sleepDr || [];
         setTxt('homeSleepDrCount', String(sleepDr.length));
         window.MKPI.renderSleepingList?.('homeSleepDrList', sleepDr.slice(0, 12));
 
-        // Citas del Día directo en Inicio (con carrusel animado)
+        // Citas del Día en Resumen del Día (minimizado por defecto)
         window.MKPI.renderCitasHoyInicio?.();
         window.MKPI.actualizarBadgesComunicacion?.();
     }
@@ -1372,7 +1463,7 @@
     function iniciarEfectosAppNativa() {
         // 1. Touch Ripple suave en botones y tarjetas
         document.addEventListener('pointerdown', (e) => {
-            const target = e.target.closest('.kpi-tile:not(.static), .prep-card-btn, .mod-btn, .vs-btn, .seg-btn, .btn-dark-sm, .btn-primary-full, .btn-unit-chat, .btn-sheet-cta, .m-fab-chat, .hero-card, .team-cta-card');
+            const target = e.target.closest('.shelf-card, .kpi-tile:not(.static), .prep-card-btn, .mod-btn, .vs-btn, .seg-btn, .btn-dark-sm, .btn-primary-full, .btn-unit-chat, .btn-sheet-cta, .m-fab-chat, .hero-card, .team-cta-card');
             if (!target) return;
             const rect = target.getBoundingClientRect();
             const size = Math.max(rect.width, rect.height) * 0.7;
@@ -1499,6 +1590,7 @@
             else if (e.key === 'Backspace') { pinBuf = pinBuf.slice(0, -1); updDots(); }
         });
 
+        $('btnBackShelf')?.addEventListener('click', () => cambiarVista('inicio'));
         document.querySelectorAll('.nav-item[data-view]').forEach(b => b.addEventListener('click', () => cambiarVista(b.dataset.view)));
         document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => cambiarVista(b.dataset.nav, b.dataset.sub)));
         document.querySelectorAll('[data-view-target][data-subtab]').forEach(b => {

@@ -545,8 +545,28 @@
         const c = M.state.filtroCitasTipo === 'mantenimiento' ? cMant : (M.state.filtroCitasTipo === 'diagrep' ? cDr : cAll);
         const r = M.calcularRentabilidad();
         const mantFact = obtenerTotalServiciosAsesores();
+        const metaMant = Math.round(M.parseNum(r.retCfg.objMant));
+        const recMant = cAll.mantRec;
+        const pctMant = metaMant > 0 ? (recMant / metaMant) * 100 : 0;
+        const faltMant = Math.max(0, metaMant - recMant);
+        const idealPct = r.idealPct || 0;
+
+        // Barra estilo asesores: Citas de Mantenimiento Recibidas vs Meta
+        M.setTxt('citasMantRecMeta', `${recMant} / ${metaMant}`);
+        M.setTxt('citasMantFaltTxt', faltMant > 0 ? `Faltan: ${faltMant}` : (metaMant > 0 ? 'Meta cumplida' : 'Sin meta'));
+        M.setTxt('citasMantFactTxt', `Facturados: ${mantFact}`);
+        M.setTxt('citasMantSinCitaTxt', `Sin cita: ${cAll.sinCitaCount}`);
+        M.setTxt('citasMantIdealTxt', `Ideal: ${idealPct.toFixed(0)}%`);
+        const mantBadge = M.$('citasMantMetaPct');
+        if (mantBadge) {
+            mantBadge.textContent = `${pctMant.toFixed(1)}%`;
+            mantBadge.className = 'hero-badge ' + (pctMant >= idealPct ? '' : (pctMant >= idealPct * 0.8 ? 'warn' : 'err'));
+        }
+        if (M.$('citasMantMetaBar')) M.$('citasMantMetaBar').style.width = `${Math.min(100, Math.max(0, pctMant))}%`;
+        if (M.$('citasMantIdealMarker')) M.$('citasMantIdealMarker').style.left = `${Math.min(98, Math.max(2, idealPct))}%`;
+
         const diasHab = Math.max(1, M.parseNum(r.retCfg.diasLV) + M.parseNum(r.retCfg.diasSab) * 0.5);
-        const objDiario = Math.round(M.parseNum(r.retCfg.objMant) / diasHab);
+        const objDiario = Math.round(metaMant / diasHab);
         const hrsDisp = Math.round(M.parseNum(r.retCfg.tecnicos) * diasHab * 8);
         const ordNorm = Math.round(M.parseNum(M.state.snapshot?.ordenesMemoria?.['Normal']));
 
@@ -554,11 +574,10 @@
         M.setTxt('citasRecSub', `Recibidas: ${c.recibidas} (${c.pctRec.toFixed(0)}%)`);
         M.setTxt('citasNsVal', `${c.noShowPct.toFixed(1)}%`);
         M.setTxt('citasNsSub', `${c.noShowTotal} · Reag: ${c.noShowReag} · Perd: ${c.noShowPerd}`);
-        M.setTxt('citasMantVal', `${c.mantRec} / ${mantFact}`);
-        M.setTxt('citasSinCitaSub', `Sin cita: ${c.sinCitaCount} · Meta: ${M.parseNum(r.retCfg.objMant)}`);
+        M.setTxt('citasDrRecVal', `${c.diagCount} / ${c.repCount}`);
+        M.setTxt('citasDiagRepBadge', `Diag: ${c.diagCount} · Rep: ${c.repCount}`);
         M.setTxt('citasCapVal', `${ordNorm} órd.`);
         M.setTxt('citasCapSub', `Obj/día: ${objDiario} · ${hrsDisp} hrs`);
-        M.setTxt('citasDiagRepBadge', `D:${c.diagCount} · R:${c.repCount}`);
 
         const wdNom = { 1: 'Lun', 2: 'Mar', 3: 'Mié', 4: 'Jue', 5: 'Vie', 6: 'Sáb' };
         const wdGrid = M.$('citasWeekdayGrid');
@@ -571,46 +590,55 @@
             }).join('');
         }
 
-        M.setTxt('citasMotivosSub', `Reagendadas: ${c.noShowReag} · Perdidas: ${c.noShowPerd}`);
+        // Motivos de No Show siempre visible en tabla de datos
+        M.setTxt('citasMotivosSub', `Total: ${c.noShowTotal} · Reag: ${c.noShowReag} · Perd: ${c.noShowPerd}`);
         const motCont = M.$('citasMotivosList');
         if (motCont) {
-            motCont.innerHTML = c.motivos.length ? c.motivos.slice(0, 8).map(([m, info]) => `
-                <div class="div-row">
-                    <div class="div-row-top"><span>${M.esc(m)}</span><span class="txt-err">${info.total}</span></div>
-                    <div class="div-row-meta" style="margin-bottom:0;"><span class="txt-ok">Reag: ${info.reag}</span><span class="txt-err">Perd: ${info.perd}</span></div>
-                </div>
-            `).join('') : `<div class="empty-state">Sin No Shows en este filtro.</div>`;
-        }
-
-        M.setTxt('citasSleepDrCount', String(c.sleepDr.length));
-        renderSleepingList('citasSleepDrList', c.sleepDr);
-
-        if (M.state.vista === 'citas' && M.state.subVista.citas === 'citas') {
-            const keys = Object.keys(c.porDia).sort().slice(-14);
-            M.renderChart('citasDia', 'chartCitasDiarias', {
-                type: 'bar',
-                data: {
-                    labels: keys.map(k => c.porDia[k].label),
-                    datasets: [
-                        { type: 'bar', label: 'Citas', data: keys.map(k => c.porDia[k].total), backgroundColor: '#002C5F', borderRadius: 6, yAxisID: 'y' },
-                        { type: 'line', label: '% No Show', data: keys.map(k => c.porDia[k].total ? Math.round((c.porDia[k].ns / c.porDia[k].total) * 100) : 0), borderColor: '#DC2626', tension: 0.3, pointRadius: 3, borderWidth: 2.2, yAxisID: 'y1' }
-                    ]
-                },
-                options: {
-                    responsive: true, maintainAspectRatio: false, animation: { duration: 240 },
-                    plugins: { legend: { position: 'bottom', labels: { color: '#3A3A3C', boxWidth: 10, font: { size: 10 } } } },
-                    scales: {
-                        x: { ticks: { color: '#6E6E73', font: { size: 9 } }, grid: { display: false } },
-                        y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.06)' }, ticks: { color: '#6E6E73', stepSize: 5, font: { size: 9 } } },
-                        y1: { position: 'right', beginAtZero: true, max: 50, grid: { display: false }, ticks: { color: '#6E6E73', font: { size: 9 }, callback: v => `${v}%` } }
-                    }
-                }
-            });
+            if (!c.motivos.length) {
+                motCont.innerHTML = `<div class="empty-state">Sin No Shows registrados en este filtro.</div>`;
+            } else {
+                const totNs = Math.max(1, c.noShowTotal);
+                motCont.innerHTML = `
+                    <div class="m-table-wrap">
+                        <table class="m-data-table">
+                            <thead>
+                                <tr>
+                                    <th>Motivo</th>
+                                    <th class="num">Cant.</th>
+                                    <th class="num">%</th>
+                                    <th class="num">Reag.</th>
+                                    <th class="num">Perd.</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${c.motivos.slice(0, 10).map(([m, info]) => {
+                                    const pct = (info.total / totNs) * 100;
+                                    return `<tr>
+                                        <td class="main-col">${M.esc(m)}</td>
+                                        <td class="num"><strong>${info.total}</strong></td>
+                                        <td class="num">${pct.toFixed(0)}%</td>
+                                        <td class="num txt-ok">${info.reag}</td>
+                                        <td class="num txt-err">${info.perd}</td>
+                                    </tr>`;
+                                }).join('')}
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <td>Total</td>
+                                    <td class="num">${c.noShowTotal}</td>
+                                    <td class="num">100%</td>
+                                    <td class="num txt-ok">${c.noShowReag}</td>
+                                    <td class="num txt-err">${c.noShowPerd}</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>`;
+            }
         }
     }
     // #endregion
 
-    // #region 4. PREPIKING EN VIVO
+    // #region 4. PREPIKING EN VIVO (SOLO HOY Y PRÓXIMO DÍA LABORAL) Y NO SHOW MÓVIL
     function horaAMinutos(hStr) {
         const m = String(hStr || '').match(/(\d{1,2}):(\d{2})/);
         if (!m) return 9999;
@@ -628,19 +656,13 @@
         const M = getM();
         const hoy = M.hoyDate();
         const hoyInt = M.dateToInt(hoy);
-        const mesNum = parseInt(M.state.mes, 10), anioNum = parseInt(M.state.anio, 10);
+        const anioNum = parseInt(M.state.anio, 10);
         const inpBuscar = M.$('prepMobBuscar');
         const q = (inpBuscar?.value || '').trim().toLowerCase();
         M.$('prepMobBuscarClear')?.classList.toggle('oculto', !q);
 
-        // Rep. / Diag. en Taller compacto arriba del Prepiking
-        const sleepDr = calcularCitas('todos').sleepDr || [];
-        const wrapDr = M.$('prepSleepDrWrap');
-        if (wrapDr) wrapDr.classList.toggle('oculto', sleepDr.length === 0);
-        M.setTxt('prepSleepDrCount', String(sleepDr.length));
-        if (sleepDr.length) renderSleepingList('prepSleepDrList', sleepDr);
-
-        const modo = M.state.filtroPrep;
+        const modo = M.state.filtroPrep === 'manana' ? 'manana' : 'hoy';
+        M.state.filtroPrep = modo;
         const modoRef = M.state.filtroPrepRef || 'all';
 
         // Buscar próxima fecha hábil con citas futuras
@@ -668,19 +690,15 @@
         const diasCortos = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
         M.setTxt('lblPrepMan', `${diasCortos[proxDateObj.getDay()]} ${String(proxDateObj.getDate()).padStart(2, '0')}/${String(proxDateObj.getMonth() + 1).padStart(2, '0')}`);
 
-        // Contadores en vivo para los 4 botones principales
+        // Solo Hoy y Próximo día laboral
         const cHoy = all.filter(c => c._fInt === hoyInt);
         const cMan = all.filter(c => c._fInt === proxInt);
-        const cMes = all.filter(c => c._d && (c._d.getMonth() + 1) === mesNum && c._d.getFullYear() === anioNum);
-        const cNs = cMes.filter(c => M.esNoShow(c));
         M.setTxt('cntPrepHoy', String(cHoy.length));
         M.setTxt('cntPrepMan', String(cMan.length));
-        M.setTxt('cntPrepMes', String(cMes.length));
-        M.setTxt('cntPrepNs', String(cNs.length));
 
-        const baseModo = modo === 'hoy' ? cHoy : (modo === 'manana' ? cMan : (modo === 'noshow' ? cNs : cMes));
+        const baseModo = modo === 'manana' ? cMan : cHoy;
 
-        // Contadores en vivo de Refacciones para el periodo activo
+        // Contadores en vivo de Refacciones para el día activo
         M.setTxt('cntRefOk', String(baseModo.filter(c => c._refEstado === 'ok').length));
         M.setTxt('cntRefRech', String(baseModo.filter(c => c._refEstado === 'rechazada').length));
         M.setTxt('cntRefPend', String(baseModo.filter(c => c._refEstado === 'pendiente').length));
@@ -692,15 +710,14 @@
                 if (!hay.includes(q)) return false;
             }
             return true;
-        }).sort((a, b) => (b._fInt - a._fInt) || (horaAMinutos(a.Hora) - horaAMinutos(b.Hora)));
+        }).sort((a, b) => horaAMinutos(a.Hora) - horaAMinutos(b.Hora));
 
-        // Carrusel animado de 7 métricas (Total, Asistieron, Pendientes, No Show, Presupuesto, Jared, Eugenia)
         M.renderKpiMarquee?.('prepCitasMarquee', 'prepCitasMarqueeTrack', calcularStatsCarrusel(filt));
 
         const cont = M.$('mPrepLista');
         if (!cont) return;
         if (!filt.length) {
-            cont.innerHTML = `<div class="empty-state">Sin citas en esta vista de Prepiking.</div>`;
+            cont.innerHTML = `<div class="empty-state">Sin citas para ${modo === 'hoy' ? 'hoy' : 'el próximo día laboral'} con este filtro.</div>`;
             return;
         }
         cont.innerHTML = filt.slice(0, 60).map((c, idx) => {
@@ -734,6 +751,104 @@
             btn.addEventListener('click', () => {
                 const c = filt[parseInt(btn.dataset.prepIdx, 10)];
                 if (c) abrirDetalleCitaPrepiking(c);
+            });
+        });
+    }
+
+    function renderNoShowMovil() {
+        const M = getM();
+        const mesNum = parseInt(M.state.mes, 10), anioNum = parseInt(M.state.anio, 10);
+        const hoyInt = M.dateToInt(M.hoyDate());
+        const inpBuscar = M.$('nsMobBuscar');
+        const q = (inpBuscar?.value || '').trim().toLowerCase();
+        M.$('nsMobBuscarClear')?.classList.toggle('oculto', !q);
+
+        const cStats = calcularCitas('todos');
+        const nsAll = Object.entries(M.state.citasRaw || {}).map(([k, c]) => {
+            if (!c || !c.Fecha || !M.esNoShow(c)) return null;
+            const d = M.parseFecha(c.Fecha || c.fecha_cita || c.fecha, anioNum);
+            if (!d || (d.getMonth() + 1) !== mesNum || d.getFullYear() !== anioNum) return null;
+            const fInt = M.dateToInt(d);
+            if (fInt > hoyInt) return null;
+            const reag = M.esReagendada(c);
+            const motivo = String(c.motivoNoShow || c.motivo_no_show || c.motivo || 'Sin motivo registrado').trim();
+            const fechaReag = String(c.fechaReagendo || c.fecha_reagendo || c.fecha_reprogramacion || '').trim();
+            return {
+                key: k,
+                ...c,
+                _d: d,
+                _fInt: fInt,
+                _fechaFmt: M.formatDMY(d),
+                _reag: reag,
+                _motivo: motivo,
+                _fechaReag: fechaReag,
+                _asesor: M.normAsesor(c.Asesor || c.asesor),
+                _modelo: M.modeloCorto(c.Vehiculo || c.vehiculo)
+            };
+        }).filter(Boolean).sort((a, b) => (b._fInt - a._fInt) || (horaAMinutos(b.Hora) - horaAMinutos(a.Hora)));
+
+        const reagCnt = nsAll.filter(x => x._reag).length;
+        const perdCnt = nsAll.length - reagCnt;
+
+        M.setTxt('nsMobTotal', String(nsAll.length));
+        M.setTxt('nsMobPct', `${cStats.noShowPct.toFixed(1)}%`);
+        M.setTxt('nsMobSplit', `${reagCnt} / ${perdCnt}`);
+
+        const filtro = M.state.filtroNoShow || 'all';
+        const filt = nsAll.filter(x => {
+            if (filtro === 'reagendados' && !x._reag) return false;
+            if (filtro === 'perdidos' && x._reag) return false;
+            if (q) {
+                const hay = `${x.Cliente || ''} ${x.Placas || ''} ${x.Folio || ''} ${x._asesor} ${x._modelo} ${x._motivo}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        const cont = M.$('mNsLista');
+        if (!cont) return;
+        if (!filt.length) {
+            cont.innerHTML = `<div class="empty-state">Sin registros de No Show en este filtro.</div>`;
+            return;
+        }
+
+        cont.innerHTML = filt.slice(0, 80).map((c, idx) => {
+            const sev = c._reag ? 'ok' : 'err';
+            const tag = c._reag ? 'REAGENDÓ' : 'PERDIDO';
+            const asInfo = M.asesorLetra ? M.asesorLetra(c.Asesor || c.asesor) : { letra: '', cls: '' };
+            return `<button type="button" class="unit-card ${sev}" data-ns-idx="${idx}">
+                <div class="unit-top">
+                    <span class="unit-title">${asInfo.letra ? `<span class="adv-dot ${asInfo.cls}" style="margin-right:6px;">${M.esc(asInfo.letra)}</span>` : ''}${M.esc(c.Cliente || 'Cliente')}</span>
+                    <span class="unit-tag ${sev}">${tag}</span>
+                </div>
+                <div class="unit-sub">${M.esc(c._fechaFmt)}${c.Hora ? ` · ${M.esc(c.Hora)}` : ''} · ${M.esc(c._modelo)} · ${M.esc(c.Placas || 'S/P')}</div>
+                <div class="ns-card-reason">Motivo: ${M.esc(c._motivo)}</div>
+                <div class="ns-card-reag">
+                    <span class="${c._reag ? 'txt-ok' : 'txt-err'}">${c._reag ? `✓ Reagendado${c._fechaReag ? `: ${M.esc(c._fechaReag)}` : ''}` : 'Sin reagendar'}</span>
+                    <span style="color:var(--ink-muted); font-weight:600;">${M.esc(c._asesor)}</span>
+                </div>
+            </button>`;
+        }).join('');
+
+        cont.querySelectorAll('[data-ns-idx]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const c = filt[parseInt(btn.dataset.nsIdx, 10)];
+                if (!c) return;
+                M.openSheet({
+                    title: c.Cliente || 'No Show',
+                    sub: `Cita ${c._fechaFmt} ${c.Hora || ''} · Folio ${c.Folio || c.key}`,
+                    cells: [
+                        { label: 'Asesor', value: c._asesor },
+                        { label: 'Vehículo / Placas', value: `${c.Vehiculo || c._modelo} · ${c.Placas || 'S/P'}` },
+                        { label: '¿Reagendó?', value: c._reag ? 'Sí' : 'No (Perdido)' },
+                        { label: 'Fecha Reagendo', value: c._fechaReag || '—' }
+                    ],
+                    blocks: [
+                        { label: 'Motivo NO SHOW', value: c._motivo },
+                        { label: 'Servicio Solicitado', value: c.Servicio || '—' },
+                        { label: 'Registro / Comentarios', value: [c.fechaHoraNoShow, c.comentarios || c.observaciones].filter(Boolean).join(' · ') }
+                    ]
+                });
             });
         });
     }
@@ -837,7 +952,7 @@
     }
     // #endregion
 
-    // #region 5. AUDITORÍA CITAS (SILENCIOSA · FIRESTORE CRM)
+    // #region 5. AUDITORÍA CITAS (SOLO RESUMEN DEL DÍA · FIRESTORE CRM)
     function cargarAuditoria(forzarFecha = null) {
         const M = getM();
         if (!M.fb.fsCRM) return;
@@ -848,15 +963,6 @@
         M.fb.fsCRM.collection('auditoria_citas').doc(fecha).get().then(snap => {
             M.state.auditoriaDoc = snap.exists ? snap.data() : null;
             renderAuditoriaDia();
-        }).catch(() => {});
-
-        const ini = `${M.state.anio}-${M.state.mes}-01`, fin = `${M.state.anio}-${M.state.mes}-31`;
-        M.fb.fsCRM.collection('auditoria_citas').where('fecha', '>=', ini).where('fecha', '<=', fin).get().then(snap => {
-            const dias = [];
-            snap.forEach(d => dias.push(d.data()));
-            dias.sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
-            M.state.auditoriaMes = dias;
-            renderAuditoriaHist();
         }).catch(() => {});
     }
 
@@ -906,34 +1012,6 @@
         }
     }
 
-    function renderAuditoriaHist() {
-        const M = getM();
-        const cont = M.$('mAudHistList');
-        if (!cont) return;
-        const dias = M.state.auditoriaMes || [];
-        if (!dias.length) {
-            cont.innerHTML = `<div class="empty-state">Sin historial de auditoría en ${M.state.mes}/${M.state.anio}.</div>`;
-            return;
-        }
-        cont.innerHTML = dias.map(d => {
-            const meta = Array.isArray(d.meta_ids) ? d.meta_ids.length : 0;
-            const contC = Array.isArray(d.contactados_meta_ids) ? d.contactados_meta_ids.length : 0;
-            const al = M.parseNum(d.total_alertas) || (Array.isArray(d.alertas) ? d.alertas.length : 0);
-            return `<button type="button" class="unit-card ${al > 0 ? 'err' : 'ok'}" data-aud-fecha="${M.esc(d.fecha)}">
-                <div class="unit-top"><span class="unit-title">${M.esc(d.fecha)}</span><span class="unit-tag ${al > 0 ? 'err' : 'ok'}">${al} alertas</span></div>
-                <div class="unit-sub">Meta: ${contC}/${meta} · Gestiones: ${M.parseNum(d.total_gestiones)} · Citas: ${M.parseNum(d.citas_agendadas)}</div>
-            </button>`;
-        }).join('');
-
-        cont.querySelectorAll('[data-aud-fecha]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                cargarAuditoria(btn.dataset.audFecha);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-            });
-        });
-    }
-    // #endregion
-
     // #region 6. REGISTRO INMEDIATO EN MKPI Y EVENTOS
     if (window.MKPI) {
         window.MKPI.obtenerAlcanceAsesores = obtenerAlcanceAsesores;
@@ -944,6 +1022,7 @@
         window.MKPI.renderSleepingList = renderSleepingList;
         window.MKPI.renderCitas = renderCitas;
         window.MKPI.renderPrepiking = renderPrepiking;
+        window.MKPI.renderNoShowMovil = renderNoShowMovil;
         window.MKPI.renderCitasHoyInicio = renderCitasHoyInicio;
         window.MKPI.cargarAuditoria = cargarAuditoria;
     }
@@ -975,6 +1054,18 @@
             const inp = M.$('prepMobBuscar');
             if (inp) { inp.value = ''; inp.focus(); }
             renderPrepiking();
+        });
+
+        document.querySelectorAll('#nsMobFiltro .seg-btn').forEach(ch => ch.addEventListener('click', () => {
+            M.haptic?.(8);
+            document.querySelectorAll('#nsMobFiltro .seg-btn').forEach(x => x.classList.remove('activa'));
+            ch.classList.add('activa'); M.state.filtroNoShow = ch.dataset.nsf || 'all'; renderNoShowMovil();
+        }));
+        M.$('nsMobBuscar')?.addEventListener('input', renderNoShowMovil);
+        M.$('nsMobBuscarClear')?.addEventListener('click', () => {
+            const inp = M.$('nsMobBuscar');
+            if (inp) { inp.value = ''; inp.focus(); }
+            renderNoShowMovil();
         });
 
         document.querySelectorAll('#vpMobFiltro .ref-pill').forEach(ch => ch.addEventListener('click', () => {

@@ -1641,22 +1641,22 @@ html, body {
     color: var(--ink-muted);
 }
 
-/* ==================== 8. FLOATING 4-TAB iOS NAVIGATION & FAB ==================== */
+/* ==================== 8. FLOATING 5-TAB iOS NAVIGATION & FAB ==================== */
 .bottom-nav {
     position: fixed;
     bottom: max(12px, var(--safe-bottom));
     left: 50%;
     transform: translateX(-50%);
-    width: calc(100% - 24px);
-    max-width: 496px;
-    background: rgba(255, 255, 255, 0.9);
+    width: calc(100% - 20px);
+    max-width: 500px;
+    background: rgba(255, 255, 255, 0.92);
     backdrop-filter: blur(24px) saturate(1.8);
     -webkit-backdrop-filter: blur(24px) saturate(1.8);
     border: 1px solid rgba(0, 0, 0, 0.08);
     border-radius: 24px;
     box-shadow: var(--shadow-float);
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     padding: 5px;
     z-index: 60;
     overflow: hidden;
@@ -1667,7 +1667,7 @@ html, body {
     top: 5px;
     bottom: 5px;
     left: 5px;
-    width: calc((100% - 10px) / 4);
+    width: calc((100% - 10px) / 5);
     border-radius: 19px;
     background: var(--ink);
     transition: transform 0.32s var(--spring);
@@ -2213,6 +2213,467 @@ html, body {
 }
 .citas-hoy-collapse.minimizado .citas-hoy-body {
     display: none;
+}
+
+/* ==================== 12. REPISAS 3D (INICIO), TABLAS MÓVILES Y NUEVAS VISTAS ==================== */
+.m-back-shelf {
+    height: 34px;
+    padding: 0 10px 0 6px;
+    border-radius: 999px;
+    border: 1px solid var(--hyundai-border);
+    background: var(--hyundai-soft);
+    color: var(--hyundai);
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.14s var(--bounce), background-color 0.16s ease;
+}
+.m-back-shelf:active { transform: scale(0.94); background: rgba(0, 44, 95, 0.16); }
+
+.shelf-intro {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 2px 2px 14px;
+}
+.shelf-eyebrow {
+    display: block;
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+}
+.shelf-heading {
+    margin: 2px 0 0;
+    font-size: 1.24rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+    line-height: 1.15;
+}
+.shelf-today-pill {
+    border: 1px solid var(--hyundai-border);
+    background: var(--surface);
+    color: var(--hyundai);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-family: inherit;
+    font-size: 0.74rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: var(--shadow-card);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.shelf-today-pill:active { transform: scale(0.95); }
+.shelf-today-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.18);
+}
+
+.shelf-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    padding-bottom: 10px;
+    perspective: 900px;
+}
+
+.shelf-row {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.shelf-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+    padding: 0 8px;
+    position: relative;
+    z-index: 2;
+    margin-bottom: -3px;
+}
+
+/* Repisa física 3D flotante estilo galería con sombra suave hacia abajo */
+.shelf-plank {
+    position: relative;
+    z-index: 1;
+    height: 14px;
+    border-radius: 6px;
+    background: linear-gradient(180deg, #FFFFFF 0%, #F4F5F8 58%, #E3E6EC 100%);
+    border: 1px solid rgba(255, 255, 255, 0.92);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.10);
+    box-shadow:
+        0 14px 22px -8px rgba(15, 23, 42, 0.22),
+        0 5px 10px -4px rgba(15, 23, 42, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 1);
+    transform-origin: center top;
+}
+.shelf-plank::after {
+    content: '';
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    top: 100%;
+    height: 10px;
+    background: radial-gradient(ellipse at center top, rgba(15, 23, 42, 0.16) 0%, rgba(15, 23, 42, 0) 72%);
+    pointer-events: none;
+}
+
+.shelf-card {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 16px 16px 10px 10px;
+    background: var(--surface);
+    padding: 0;
+    text-align: left;
+    font-family: inherit;
+    color: var(--ink);
+    display: flex;
+    flex-direction: column;
+    min-height: 148px;
+    cursor: pointer;
+    box-shadow:
+        0 10px 18px -8px rgba(0, 28, 61, 0.22),
+        0 3px 6px -2px rgba(15, 23, 42, 0.10);
+    transition: transform 0.2s var(--spring), box-shadow 0.2s ease;
+}
+.shelf-card:active {
+    transform: translateY(2px) scale(0.96);
+    box-shadow: 0 4px 10px -4px rgba(0, 28, 61, 0.22);
+}
+
+/* Animación escalonada de entrada sobre las repisas */
+@keyframes shelfPlankIn {
+    0% { opacity: 0; transform: scaleX(0.92) translateY(8px); }
+    100% { opacity: 1; transform: scaleX(1) translateY(0); }
+}
+@keyframes shelfCardIn {
+    0% { opacity: 0; transform: translateY(20px) rotateX(10deg) scale(0.94); }
+    100% { opacity: 1; transform: translateY(0) rotateX(0deg) scale(1); }
+}
+#view-inicio.activa .shelf-plank {
+    animation: shelfPlankIn 0.42s var(--spring) both;
+    animation-delay: calc(var(--shelf-i, 0) * 80ms);
+}
+#view-inicio.activa .shelf-card {
+    animation: shelfCardIn 0.48s cubic-bezier(0.22, 1.15, 0.36, 1) both;
+    animation-delay: calc(60ms + var(--card-i, 0) * 55ms);
+}
+
+.shelf-cover {
+    padding: 12px 12px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    color: #FFFFFF;
+    position: relative;
+}
+.shelf-cover::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 85% 15%, rgba(255, 255, 255, 0.22) 0%, transparent 60%);
+    pointer-events: none;
+}
+
+.shelf-card.tone-hyundai .shelf-cover { background: linear-gradient(135deg, #002C5F 0%, #0A468F 100%); }
+.shelf-card.tone-info .shelf-cover    { background: linear-gradient(135deg, #075985 0%, #0284C7 100%); }
+.shelf-card.tone-warn .shelf-cover    { background: linear-gradient(135deg, #9A3412 0%, #D97706 100%); }
+.shelf-card.tone-slate .shelf-cover   { background: linear-gradient(135deg, #1E293B 0%, #334155 100%); }
+.shelf-card.tone-ok .shelf-cover      { background: linear-gradient(135deg, #14532D 0%, #15803D 100%); }
+.shelf-card.tone-teal .shelf-cover    { background: linear-gradient(135deg, #115E59 0%, #0D9488 100%); }
+.shelf-card.tone-indigo .shelf-cover  { background: linear-gradient(135deg, #312E81 0%, #4F46E5 100%); }
+.shelf-card.tone-rose .shelf-cover    { background: linear-gradient(135deg, #881337 0%, #E11D48 100%); }
+
+.shelf-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 1;
+}
+.shelf-live-chip {
+    font-size: 0.65rem;
+    font-weight: 800;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.2);
+    color: #FFFFFF;
+    white-space: nowrap;
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    position: relative;
+    z-index: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+.shelf-card-body {
+    flex: 1;
+    padding: 10px 12px 11px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: var(--surface);
+}
+.shelf-card-kicker {
+    font-size: 0.58rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+}
+.shelf-card-title {
+    font-size: 0.92rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    margin-top: 1px;
+    line-height: 1.18;
+}
+.shelf-card-val {
+    font-size: 1.06rem;
+    font-weight: 800;
+    color: var(--hyundai);
+    margin-top: 6px;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.shelf-card-sub {
+    font-size: 0.69rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+}
+
+.mini-metric-btn {
+    font-family: inherit;
+    cursor: pointer;
+    transition: transform 0.14s var(--bounce), background-color 0.14s ease;
+}
+.mini-metric-btn:active { transform: scale(0.95); background: var(--surface-2); }
+
+/* Barra de Citas Mantenimiento vs Meta (estilo asesores) */
+.hero-card-mant {
+    cursor: default;
+}
+.hero-card-mant .progress-track-hero {
+    overflow: visible;
+}
+.ideal-marker {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 2.5px;
+    background: #FDE68A;
+    border-radius: 2px;
+    box-shadow: 0 0 6px rgba(253, 230, 138, 0.7);
+}
+.mant-hero-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.86);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Tablas compactas móviles de alto contraste (Motivos No Show, Destajo Semanal, Tiempos) */
+.m-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+.m-data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.77rem;
+    font-variant-numeric: tabular-nums;
+}
+.m-data-table thead th {
+    text-align: left;
+    font-size: 0.64rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+    padding: 6px 6px 8px;
+    border-bottom: 1px solid var(--border-strong);
+    white-space: nowrap;
+}
+.m-data-table thead th.num,
+.m-data-table tbody td.num {
+    text-align: right;
+    white-space: nowrap;
+}
+.m-data-table tbody td {
+    padding: 9px 6px;
+    border-bottom: 1px solid var(--border);
+    color: var(--ink);
+    vertical-align: middle;
+}
+.m-data-table tbody tr:last-child td {
+    border-bottom: none;
+}
+.m-data-table tbody td.main-col {
+    font-weight: 700;
+    max-width: 155px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.m-data-table .sub-cell {
+    display: block;
+    font-size: 0.66rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+    margin-top: 1px;
+}
+.m-data-table tfoot td {
+    padding: 9px 6px 2px;
+    border-top: 1.5px solid var(--border-strong);
+    font-weight: 800;
+    color: var(--ink);
+}
+
+/* Tarjetas de Tiempo por Técnico (Mant / Diag / Rep separados) */
+.tech-time-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    padding: 12px 13px;
+    margin-bottom: 10px;
+}
+.tech-time-card:last-child { margin-bottom: 0; }
+.tech-time-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 9px;
+}
+.tech-time-head strong {
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: var(--ink);
+}
+.tech-time-head span {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--hyundai);
+    background: var(--hyundai-soft);
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+}
+.tech-time-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+}
+.tech-time-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 8px 6px;
+    text-align: center;
+}
+.tech-time-box span {
+    display: block;
+    font-size: 0.62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--ink-muted);
+}
+.tech-time-box strong {
+    display: block;
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: var(--ink);
+    margin-top: 3px;
+    font-variant-numeric: tabular-nums;
+}
+.tech-time-box small {
+    display: block;
+    font-size: 0.63rem;
+    color: var(--ink-muted);
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Botones clicables en Órdenes (semáforo y departamento) */
+.sem-pill-btn {
+    border: 1.5px solid transparent;
+    font-family: inherit;
+    cursor: pointer;
+    transition: transform 0.14s var(--bounce), border-color 0.15s ease;
+}
+.sem-pill-btn:active { transform: scale(0.95); }
+.sem-pill-btn.activa { border-color: var(--ink); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.10); }
+
+.depto-row-btn {
+    width: 100%;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    transition: transform 0.14s var(--bounce), border-color 0.15s ease, background-color 0.15s ease;
+}
+.depto-row-btn:active { transform: scale(0.985); }
+.depto-row-btn.activa {
+    background: var(--hyundai-soft);
+    border-color: var(--hyundai);
+}
+
+.ns-card-reason {
+    margin-top: 6px;
+    padding: 6px 9px;
+    border-radius: 9px;
+    background: var(--err-bg);
+    color: var(--err);
+    font-size: 0.74rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+.ns-card-reag {
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.72rem;
+    font-weight: 700;
 }
 
 @media (prefers-reduced-motion: reduce) {

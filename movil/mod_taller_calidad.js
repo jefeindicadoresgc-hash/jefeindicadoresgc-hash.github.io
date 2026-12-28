@@ -49,14 +49,25 @@
         });
 
         const secciones = {
-            N: { titulo: 'NORMALES', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
-            A: { titulo: 'SINIESTROS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
-            G: { titulo: 'GARANTÍAS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
-            S: { titulo: 'SEMINUEVOS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
-            V: { titulo: 'VENTAS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
-            I: { titulo: 'INTERNAS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 }
+            N: { key: 'N', titulo: 'NORMALES', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
+            A: { key: 'A', titulo: 'SINIESTROS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
+            G: { key: 'G', titulo: 'GARANTÍAS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
+            S: { key: 'S', titulo: 'SEMINUEVOS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
+            V: { key: 'V', titulo: 'VENTAS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 },
+            I: { key: 'I', titulo: 'INTERNAS', ord: 0, tot: 0, ok: 0, warn: 0, err: 0, bo: 0 }
         };
         const ordGlobal = { tot: 0, dinero: 0, ok: 0, warn: 0, err: 0, bo: 0 };
+        const ordenesLista = [];
+
+        const extraerCampoOrd = (fila, rx) => {
+            for (const k of Object.keys(fila || {})) {
+                if (rx.test(String(k).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) {
+                    const v = String(fila[k] ?? '').trim();
+                    if (v) return v;
+                }
+            }
+            return '';
+        };
 
         (M.state.ordenesExcel || []).forEach(f => {
             if (!f) return;
@@ -65,20 +76,50 @@
             if (ord.length <= 1 || !sec) return;
             const nota = M.state.notasOrdenes[ord] || {};
             const estF = String(nota.comentario || '').trim().toUpperCase();
-            const dias = M.parseNum(f['Dias']);
-            const imp = M.parseNum(f['Importe  S/iva '] ?? f['Importe S/iva'] ?? 0);
+            const dias = Math.round(M.parseNum(f['Dias']));
+            const imp = M.parseNum(f['Importe  S/iva '] ?? f['Importe S/iva '] ?? f['Importe S/iva'] ?? f['Importe'] ?? 0);
+            let sem = 'ok';
             sec.ord++; sec.tot += imp; ordGlobal.tot++; ordGlobal.dinero += imp;
-            if (estF === 'BO') { sec.bo++; ordGlobal.bo++; }
-            else if (dias >= 30) { sec.err++; ordGlobal.err++; }
-            else if (dias >= 15) { sec.warn++; ordGlobal.warn++; }
-            else { sec.ok++; ordGlobal.ok++; }
+            if (estF === 'BO') { sec.bo++; ordGlobal.bo++; sem = 'bo'; }
+            else if (dias >= 30) { sec.err++; ordGlobal.err++; sem = 'err'; }
+            else if (dias >= 15) { sec.warn++; ordGlobal.warn++; sem = 'warn'; }
+            else { sec.ok++; ordGlobal.ok++; sem = 'ok'; }
+
+            const auto = String(f['Auto'] || f['Vehiculo'] || '').trim();
+            const modelo = String(f['Modelo'] || '').trim();
+            ordenesLista.push({
+                orden: ord,
+                depto: sec.key,
+                deptoTitulo: sec.titulo,
+                cliente: String(f['Nombre'] || 'Sin Nombre').trim(),
+                vehiculo: [auto, modelo].filter(Boolean).join(' ') || 'Vehículo',
+                asesor: M.normAsesor(f['Asesor']),
+                placas: extraerCampoOrd(f, /\bPLACAS?\b/).toUpperCase(),
+                vin: extraerCampoOrd(f, /\b(VIN|NIV|SERIE|NO\.?\s*SERIE|CHASIS)\b/).toUpperCase(),
+                dias,
+                importe: imp,
+                sem,
+                seguimiento: String(nota.comentario || '').trim(),
+                observaciones: String(nota.observaciones || '').trim(),
+                estatusPieza: String(nota.estatus_pieza || '').trim(),
+                fechaMod: String(nota.fecha || '').trim(),
+                modificadoPor: String(nota.modificado_por || '').trim()
+            });
         });
 
-        return { enBahia, enEspera, finHoy, adicActivos, pausados, activos, secciones, ordGlobal };
+        ordenesLista.sort((a, b) => (b.dias - a.dias) || a.orden.localeCompare(b.orden));
+        return { enBahia, enEspera, finHoy, adicActivos, pausados, activos, secciones, ordGlobal, ordenesLista };
     }
 
     function obtenerRangoCorteTaller(modo) {
         const M = getM();
+        if (modo === 'historico') {
+            return {
+                ini: new Date(2000, 0, 1),
+                fin: new Date(2100, 11, 31, 23, 59, 59, 999),
+                label: 'Histórico acumulado'
+            };
+        }
         const mesNum = parseInt(M.state.mes, 10) - 1, anioNum = parseInt(M.state.anio, 10);
         if (modo === 'mes') {
             return {
@@ -94,16 +135,16 @@
         const offset = modo === 'anterior' ? -7 : 0;
         const ini = new Date(vieAct.getFullYear(), vieAct.getMonth(), vieAct.getDate() + offset);
         const fin = new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() + 6, 23, 59, 59, 999);
-        return { ini, fin, label: `Corte Vie ${M.formatDMY(ini).slice(0, 5)} – Jue ${M.formatDMY(fin).slice(0, 5)}` };
+        return { ini, fin, label: `Vie ${M.formatDMY(ini).slice(0, 5)} – Jue ${M.formatDMY(fin).slice(0, 5)}` };
     }
 
-    function calcularDestajoYTiempos() {
+    function calcularDestajoYTiempos(modoForzado = null) {
         const M = getM();
-        const rango = obtenerRangoCorteTaller(M.state.filtroTallerCorte);
+        const modo = modoForzado || M.state.filtroTallerCorte;
+        const rango = obtenerRangoCorteTaller(modo);
         const normFac = f => String(f || '').trim().toUpperCase().replace(/\D/g, '').replace(/^0+/, '') || String(f || '').trim().toUpperCase();
         const normPl = p => { const s = String(p || '').replace(/[^A-Z0-9]/gi, '').toUpperCase(); return s.length >= 5 && s !== 'SINPLACAS' ? s : ''; };
 
-        // Índice de Órdenes Facturadas por VIN y Placa
         const ordPorVin = new Map(), ordPorPl = new Map();
         Object.values(M.state.ordenesFactRaw || {}).forEach(mesObj => {
             Object.values(mesObj?.ordenes || {}).forEach(o => {
@@ -145,7 +186,6 @@
             const esMant = cat === 'mantenimiento';
             if (esMant) mant++; else if (cat === 'diagnostico') diag++; else rep++;
 
-            // Duración neta (priorizar tiempo_trabajado_ms si existe, si no ts_termino - ts_confirmacion)
             let mins = Math.round(Number(t.tiempo_trabajado_ms || 0) / 60000);
             if (mins <= 0) {
                 const t0 = Number(t.ts_confirmacion || t.ts_asignacion || 0), t1 = Number(t.ts_termino || 0);
@@ -162,10 +202,13 @@
                 if (sab) { costoMo = sab.total || 0; destajoTot += costoMo; }
             }
 
-            // Servicio km para matriz tiempos
             const combo = `${t.Servicio || t.servicio || ''} ${t.categoria || ''}`.toUpperCase();
-            const mKm = combo.match(/\b(\d{2,3})[,\.\s]*000\b/);
-            const servKm = mKm ? (parseInt(mKm[1], 10) >= 100 ? 'Mant. 100k+' : `Mant. ${mKm[1]}k`) : (esMant ? 'Mant. Otro' : (cat === 'diagnostico' ? 'Diagnóstico' : 'Reparación'));
+            const mKm = combo.match(/\b(\d{2,3})[,\.\s]*000\b/) || combo.match(/\b(\d{2,3})\s*K\b/);
+            const kmNum = mKm ? parseInt(mKm[1], 10) : 0;
+            const servKm = kmNum >= 10
+                ? (kmNum >= 100 ? '100k+' : `${kmNum}k`)
+                : (esMant ? 'Mant. Otro' : (cat === 'diagnostico' ? 'Diagnóstico' : 'Reparación'));
+            const kmOrden = kmNum >= 10 ? Math.min(100, kmNum) : (esMant ? 110 : (cat === 'diagnostico' ? 200 : 210));
 
             if (!tecMap[tec]) tecMap[tec] = { tec, tot: 0, mant: 0, rep: 0, diag: 0, destajo: 0, factMant: 0, minsAll: [], minsMant: [], minsRep: [], minsDiag: [] };
             tecMap[tec].tot++;
@@ -182,7 +225,7 @@
                 folio: t.Folio || k.split('_')[0],
                 fecha: M.formatDMY(dFin),
                 ts: dFin.getTime(),
-                tec, cat, esMant, servKm,
+                tec, cat, esMant, servKm, kmOrden,
                 modelo: M.modeloCorto(t.Vehiculo || t.vehiculo),
                 placas: t.Placas || t.placas || 'S/P',
                 cliente: t.Cliente || t.cliente || 'Cliente',
@@ -196,6 +239,111 @@
 
         lista.sort((a, b) => b.ts - a.ts);
         return { rango, lista, tecnicos: Object.values(tecMap).sort((a, b) => b.tot - a.tot), mant, rep, diag, destajoTot, factMantCnt };
+    }
+
+    function renderOrdenes() {
+        const M = getM();
+        const vivo = calcularTallerVivo();
+
+        M.setTxt('ordenesSyncSub', M.state.ordenesFecha ? `Carga: ${M.state.ordenesFecha} · ${vivo.ordGlobal.tot} órdenes` : 'Sin datos');
+        M.setTxt('ordenesTotalDinero', M.fmtMoney.format(vivo.ordGlobal.dinero));
+        M.setTxt('ordOk', String(vivo.ordGlobal.ok));
+        M.setTxt('ordWarn', String(vivo.ordGlobal.warn));
+        M.setTxt('ordErr', String(vivo.ordGlobal.err));
+        M.setTxt('ordBo', String(vivo.ordGlobal.bo));
+
+        const fDepto = M.state.filtroOrdenesDepto || '';
+        const fSem = M.state.filtroOrdenesSem || '';
+        const q = (M.$('ordMobBuscar')?.value || '').trim().toLowerCase();
+        M.$('ordMobBuscarClear')?.classList.toggle('oculto', !q);
+
+        document.querySelectorAll('[data-ordsem]').forEach(btn => {
+            btn.classList.toggle('activa', btn.dataset.ordsem === fSem);
+        });
+        M.$('btnOrdLimpiarFiltro')?.classList.toggle('oculto', !fDepto && !fSem && !q);
+
+        const depEl = M.$('ordenesDeptoList');
+        if (depEl) {
+            const filas = ['N', 'A', 'G', 'S', 'V', 'I'].map(k => vivo.secciones[k]).filter(s => s.ord > 0);
+            depEl.innerHTML = filas.length ? filas.map(s => `
+                <button type="button" class="div-row depto-row-btn ${fDepto === s.key ? 'activa' : ''}" data-ord-depto="${s.key}">
+                    <div class="div-row-top"><span>${M.esc(s.titulo)} (${s.ord})</span><span>${M.fmtMoney.format(s.tot)}</span></div>
+                    <div class="div-row-meta" style="margin-bottom:0;"><span class="txt-ok">&lt;15d: ${s.ok}</span><span class="txt-warn">15-29: ${s.warn}</span><span class="txt-err">≥30d: ${s.err}</span><span class="txt-info">BO: ${s.bo}</span></div>
+                </button>
+            `).join('') : `<div class="empty-state">Sin órdenes abiertas.</div>`;
+
+            depEl.querySelectorAll('[data-ord-depto]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    M.haptic?.(8);
+                    const k = btn.dataset.ordDepto;
+                    M.state.filtroOrdenesDepto = (M.state.filtroOrdenesDepto === k) ? '' : k;
+                    renderOrdenes();
+                });
+            });
+        }
+
+        const detWrap = M.$('ordenesDetalleWrap');
+        const detEl = M.$('ordenesDetalleList');
+        const hayFiltro = Boolean(fDepto || fSem || q);
+        if (detWrap) detWrap.classList.toggle('oculto', !hayFiltro);
+        if (!hayFiltro || !detEl) return;
+
+        const filt = vivo.ordenesLista.filter(o => {
+            if (fDepto && o.depto !== fDepto) return false;
+            if (fSem && o.sem !== fSem) return false;
+            if (q) {
+                const hay = `${o.orden} ${o.cliente} ${o.vehiculo} ${o.placas} ${o.vin} ${o.asesor} ${o.observaciones} ${o.seguimiento} ${o.estatusPieza}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        const titParts = [];
+        if (fDepto && vivo.secciones[fDepto]) titParts.push(vivo.secciones[fDepto].titulo);
+        if (fSem) titParts.push(fSem === 'ok' ? '<15d' : (fSem === 'warn' ? '15-29d' : (fSem === 'err' ? '≥30d' : 'BO')));
+        if (q) titParts.push(`"${q}"`);
+        M.setTxt('ordenesDetalleTitulo', titParts.length ? `Órdenes · ${titParts.join(' · ')}` : 'Órdenes');
+        M.setTxt('ordenesDetalleCount', String(filt.length));
+
+        if (!filt.length) {
+            detEl.innerHTML = `<div class="empty-state">Sin órdenes que coincidan con este filtro.</div>`;
+            return;
+        }
+
+        detEl.innerHTML = filt.slice(0, 80).map((o, idx) => {
+            const sev = o.sem === 'bo' ? 'info' : o.sem;
+            const tag = o.sem === 'bo' ? `BO · ${o.dias}d` : `${o.dias}d`;
+            return `<button type="button" class="unit-card ${sev}" data-ord-idx="${idx}">
+                <div class="unit-top">
+                    <span class="unit-title">${M.esc(o.orden)} · ${M.esc(o.cliente)}</span>
+                    <span class="unit-tag ${sev}">${tag}</span>
+                </div>
+                <div class="unit-sub">${M.esc(o.vehiculo)}${o.placas ? ` · ${M.esc(o.placas)}` : ''} · ${M.esc(o.asesor)}${o.importe > 0 ? ` · ${M.fmtMoney.format(o.importe)}` : ''}</div>
+                <div class="unit-desc">${M.esc(o.observaciones || (o.estatusPieza ? `Pieza: ${o.estatusPieza}` : (o.seguimiento || 'Sin comentario del asesor')))}</div>
+            </button>`;
+        }).join('');
+
+        detEl.querySelectorAll('[data-ord-idx]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const o = filt[parseInt(btn.dataset.ordIdx, 10)];
+                if (!o) return;
+                M.openSheet({
+                    title: `${o.orden} · ${o.cliente}`,
+                    sub: `${o.deptoTitulo} · ${o.dias} días${o.importe > 0 ? ` · ${M.fmtMoney.format(o.importe)} s/IVA` : ''}`,
+                    cells: [
+                        { label: 'Asesor', value: o.asesor },
+                        { label: 'Vehículo', value: o.vehiculo },
+                        { label: 'Placas / VIN', value: `${o.placas || '—'}${o.vin ? ` · …${o.vin.slice(-6)}` : ''}` },
+                        { label: 'Estatus Pieza', value: o.estatusPieza || 'Sin estatus' }
+                    ],
+                    blocks: [
+                        { label: 'Seguimiento (Admin)', value: o.seguimiento || 'Sin seguimiento' },
+                        { label: 'Comentario Asesor', value: o.observaciones || 'Sin comentario registrado' },
+                        { label: 'Última Modificación', value: o.fechaMod ? `${o.fechaMod}${o.modificadoPor ? ` · ${o.modificadoPor}` : ''}` : '' }
+                    ]
+                });
+            });
+        });
     }
 
     function fmtMin(m) {
@@ -264,36 +412,57 @@
             });
         }
 
-        // 4B. Órdenes al Día
-        M.setTxt('ordenesSyncSub', M.state.ordenesFecha ? `Carga: ${M.state.ordenesFecha} · ${vivo.ordGlobal.tot} órdenes` : 'Sin datos');
-        M.setTxt('ordenesTotalDinero', M.fmtMoney.format(vivo.ordGlobal.dinero));
-        M.setTxt('ordOk', String(vivo.ordGlobal.ok));
-        M.setTxt('ordWarn', String(vivo.ordGlobal.warn));
-        M.setTxt('ordErr', String(vivo.ordGlobal.err));
-        M.setTxt('ordBo', String(vivo.ordGlobal.bo));
-        const depEl = M.$('ordenesDeptoList');
-        if (depEl) {
-            const filas = ['N', 'A', 'G', 'S', 'V', 'I'].map(k => vivo.secciones[k]).filter(s => s.ord > 0);
-            depEl.innerHTML = filas.length ? filas.map(s => `
-                <div class="div-row">
-                    <div class="div-row-top"><span>${M.esc(s.titulo)} (${s.ord})</span><span>${M.fmtMoney.format(s.tot)}</span></div>
-                    <div class="div-row-meta" style="margin-bottom:0;"><span class="txt-ok">&lt;15d: ${s.ok}</span><span class="txt-warn">15-29: ${s.warn}</span><span class="txt-err">≥30: ${s.err}</span><span class="txt-info">BO: ${s.bo}</span></div>
-                </div>
-            `).join('') : `<div class="empty-state">Sin órdenes abiertas.</div>`;
+        // 4B. Productividad y Destajo (Comparativo Semana Actual vs Semana Pasada + Corte + Buscador)
+        const dAct = calcularDestajoYTiempos('actual');
+        const dAnt = calcularDestajoYTiempos('anterior');
+        M.setTxt('mTalDestajoCompSub', `Act: ${dAct.rango.label.replace(/^Corte actual:\s*/i, '')} vs Ant: ${dAnt.rango.label.replace(/^Corte anterior:\s*/i, '')}`);
+
+        const compEl = M.$('mTalDestajoCompTable');
+        if (compEl) {
+            const tecsMap = new Map();
+            const addTec = (t, key) => {
+                if (!tecsMap.has(t.tec)) tecsMap.set(t.tec, { tec: t.tec, actDest: 0, actMant: 0, actTot: 0, antDest: 0, antMant: 0, antTot: 0 });
+                const r = tecsMap.get(t.tec);
+                if (key === 'act') { r.actDest = t.destajo; r.actMant = t.factMant; r.actTot = t.tot; }
+                else { r.antDest = t.destajo; r.antMant = t.factMant; r.antTot = t.tot; }
+            };
+            dAct.tecnicos.forEach(t => addTec(t, 'act'));
+            dAnt.tecnicos.forEach(t => addTec(t, 'ant'));
+            const rows = Array.from(tecsMap.values()).sort((a, b) => (b.actDest + b.antDest) - (a.actDest + a.antDest) || (b.actTot + b.antTot) - (a.actTot + a.antTot));
+            if (rows.length) {
+                const totActD = rows.reduce((s, r) => s + r.actDest, 0);
+                const totAntD = rows.reduce((s, r) => s + r.antDest, 0);
+                const totActM = rows.reduce((s, r) => s + r.actMant, 0);
+                const totAntM = rows.reduce((s, r) => s + r.antMant, 0);
+                compEl.innerHTML = `<div class="m-data-table-wrap"><table class="m-data-table">
+                    <thead><tr><th>Técnico</th><th class="num">Sem. Actual</th><th class="num">Sem. Pasada</th></tr></thead>
+                    <tbody>${rows.map(r => `<tr>
+                        <td><strong>${M.esc(r.tec)}</strong></td>
+                        <td class="num"><strong class="txt-ok">${M.fmtMoney.format(r.actDest)}</strong><br><span class="td-sub">${r.actMant} fact · ${r.actTot} trab</span></td>
+                        <td class="num"><strong>${M.fmtMoney.format(r.antDest)}</strong><br><span class="td-sub">${r.antMant} fact · ${r.antTot} trab</span></td>
+                    </tr>`).join('')}</tbody>
+                    <tfoot><tr>
+                        <td>Total</td>
+                        <td class="num txt-ok">${M.fmtMoney.format(totActD)}<br><span class="td-sub">${totActM} fact</span></td>
+                        <td class="num">${M.fmtMoney.format(totAntD)}<br><span class="td-sub">${totAntM} fact</span></td>
+                    </tr></tfoot>
+                </table></div>`;
+            } else {
+                compEl.innerHTML = `<div class="empty-state">Sin destajo registrado en las últimas dos semanas.</div>`;
+            }
         }
 
-        // 4C. Productividad y Destajo
-        const d = calcularDestajoYTiempos();
+        const d = calcularDestajoYTiempos(M.state.filtroTallerCorte);
         M.setTxt('mTalTotTrab', String(d.lista.length));
         M.setTxt('mTalMixSub', `M:${d.mant} · R:${d.rep} · D:${d.diag}`);
         M.setTxt('mTalDestajoTot', M.fmtMoney.format(d.destajoTot));
         M.setTxt('mTalDestajoSub', `${d.factMantCnt} mant. facturados`);
         M.setTxt('mTalCorteSub', d.rango.label);
 
+        const prom = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
         const tecEl = M.$('tecnicosList');
         if (tecEl) {
             const maxT = d.tecnicos[0]?.tot || 1;
-            const prom = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
             tecEl.innerHTML = d.tecnicos.length ? d.tecnicos.map(t => `
                 <div class="div-row">
                     <div class="div-row-top"><span>${M.esc(t.tec)} (${t.tot})</span><span class="txt-ok">${M.fmtMoney.format(t.destajo)}</span></div>
@@ -303,65 +472,161 @@
             `).join('') : `<div class="empty-state">Sin trabajos en este corte.</div>`;
         }
 
+        // Buscador global de unidad en historial (sin listar historial por defecto)
         const q = (M.$('mTalBuscar')?.value || '').trim().toLowerCase();
-        const detFilt = d.lista.filter(it => !q || `${it.placas} ${it.folio} ${it.tec} ${it.cliente} ${it.modelo} ${it.comentario}`.toLowerCase().includes(q));
+        M.$('mTalBuscarClear')?.classList.toggle('oculto', !q);
         const detEl = M.$('mTalDetalleList');
         if (detEl) {
-            detEl.innerHTML = detFilt.length ? detFilt.slice(0, 35).map((it, idx) => `
-                <button type="button" class="unit-card ${it.factMant ? 'ok' : 'info'}" data-td-idx="${idx}">
-                    <div class="unit-top"><span class="unit-title">${M.esc(it.modelo)} · ${M.esc(it.placas)}</span><span class="unit-tag ${it.factMant ? 'ok' : 'info'}">${it.costoMo > 0 ? M.fmtMoney.format(it.costoMo) : fmtMin(it.mins)}</span></div>
-                    <div class="unit-sub">${M.esc(it.fecha)} · ${M.esc(it.tec)} · ${M.esc(it.servKm)}</div>
-                    <div class="unit-desc">${M.esc(it.comentario || it.servicio)}</div>
-                </button>
-            `).join('') : `<div class="empty-state">Sin trabajos que coincidan.</div>`;
+            if (!q) {
+                detEl.innerHTML = `<div class="empty-state">Escribe una placa, folio, cliente o técnico para buscar un carro en el historial completo de taller.</div>`;
+            } else {
+                const dHist = calcularDestajoYTiempos('historico');
+                const detFilt = dHist.lista.filter(it => `${it.placas} ${it.folio} ${it.tec} ${it.cliente} ${it.modelo} ${it.servicio} ${it.comentario}`.toLowerCase().includes(q));
+                detEl.innerHTML = detFilt.length ? detFilt.slice(0, 40).map((it, idx) => `
+                    <button type="button" class="unit-card ${it.factMant ? 'ok' : 'info'}" data-td-idx="${idx}">
+                        <div class="unit-top"><span class="unit-title">${M.esc(it.modelo)} · ${M.esc(it.placas)}</span><span class="unit-tag ${it.factMant ? 'ok' : 'info'}">${it.costoMo > 0 ? M.fmtMoney.format(it.costoMo) : fmtMin(it.mins)}</span></div>
+                        <div class="unit-sub">${M.esc(it.fecha)} · ${M.esc(it.tec)} · ${M.esc(it.servKm)}</div>
+                        <div class="unit-desc">${M.esc(it.comentario || it.servicio)}</div>
+                    </button>
+                `).join('') : `<div class="empty-state">Sin resultados en el historial para "${M.esc(q)}".</div>`;
 
-            detEl.querySelectorAll('[data-td-idx]').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const it = detFilt[parseInt(btn.dataset.tdIdx, 10)];
-                    if (!it) return;
-                    const bitTxt = it.bitacora.length ? it.bitacora.map(b => `${b.tipo === 'pausa' ? '[Pausa]' : '[OK]'} [${b.fecha || ''} ${b.hora || ''}] ${b.motivo ? b.motivo + ': ' : ''}${b.comentario || ''}`).join('\n') : it.comentario;
-                    M.openSheet({
-                        title: `${it.modelo} · ${it.placas}`,
-                        sub: `${it.cliente} · ${it.fecha} · Folio ${it.folio}`,
-                        cells: [
-                            { label: 'Técnico', value: it.tec },
-                            { label: 'Categoría', value: it.servKm },
-                            { label: 'Duración Neta', value: fmtMin(it.mins) },
-                            { label: 'Destajo MO', value: it.costoMo > 0 ? M.fmtMoneyDec.format(it.costoMo) : (it.factMant ? 'Fact. sin sábana' : 'Pendiente') }
-                        ],
-                        blocks: [{ label: 'Servicio', value: it.servicio }, { label: 'Reporte Técnico', value: bitTxt }]
+                detEl.querySelectorAll('[data-td-idx]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const it = detFilt[parseInt(btn.dataset.tdIdx, 10)];
+                        if (!it) return;
+                        const bitTxt = it.bitacora.length ? it.bitacora.map(b => `${b.tipo === 'pausa' ? '[Pausa]' : '[OK]'} [${b.fecha || ''} ${b.hora || ''}] ${b.motivo ? b.motivo + ': ' : ''}${b.comentario || ''}`).join('\n') : it.comentario;
+                        M.openSheet({
+                            title: `${it.modelo} · ${it.placas}`,
+                            sub: `${it.cliente} · ${it.fecha} · Folio ${it.folio}`,
+                            cells: [
+                                { label: 'Técnico', value: it.tec },
+                                { label: 'Categoría', value: it.servKm },
+                                { label: 'Duración Neta', value: fmtMin(it.mins) },
+                                { label: 'Destajo MO', value: it.costoMo > 0 ? M.fmtMoneyDec.format(it.costoMo) : (it.factMant ? 'Fact. sin sábana' : 'Pendiente') }
+                            ],
+                            blocks: [{ label: 'Servicio', value: it.servicio }, { label: 'Reporte Técnico', value: bitTxt }]
+                        });
                     });
                 });
-            });
+            }
         }
 
-        // 4D. Análisis de Tiempos
-        const modoT = M.state.filtroTallerTiempos;
-        const conT = d.lista.filter(x => x.mins > 0);
+        // 4C. Análisis de Tiempos (Por Técnico con Mant/Diag/Rep + Global Mant + Modelo × Servicio)
+        const rangoT = M.state.filtroTallerTiemposRango || 'corte';
+        const dTiempos = rangoT === 'historico' ? calcularDestajoYTiempos('historico') : d;
+        const modoT = M.state.filtroTallerTiempos || 'tecnico';
+        const conT = dTiempos.lista.filter(x => x.mins > 0);
+        const modWrap = M.$('mTalModeloFilterWrap');
+        if (modWrap) modWrap.classList.toggle('oculto', modoT !== 'modelo');
+
         const tEl = M.$('mTalTiemposList');
-        const prom = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
         if (tEl) {
             if (!conT.length) {
-                tEl.innerHTML = `<div class="empty-state">Sin tiempos medidos en este corte.</div>`;
+                M.setTxt('mTalTiemposSub', dTiempos.rango.label);
+                tEl.innerHTML = `<div class="empty-state">Sin tiempos medidos en ${M.esc(dTiempos.rango.label)}.</div>`;
             } else if (modoT === 'tecnico') {
                 M.setTxt('mTalTiemposTitulo', 'Tiempos Promedio por Técnico');
-                tEl.innerHTML = d.tecnicos.filter(t => t.minsAll.length).map(t => `
-                    <div class="div-row">
-                        <div class="div-row-top"><span>${M.esc(t.tec)} (${t.minsAll.length} med.)</span><span>Global: ${fmtMin(prom(t.minsAll))}</span></div>
-                        <div class="div-row-meta" style="margin-bottom:0;"><span>Mant: ${fmtMin(prom(t.minsMant))} · Rep: ${fmtMin(prom(t.minsRep))} · Diag: ${fmtMin(prom(t.minsDiag))}</span><span>${fmtMin(Math.min(...t.minsAll))}/${fmtMin(Math.max(...t.minsAll))}</span></div>
+                M.setTxt('mTalTiemposSub', `${dTiempos.rango.label} · Mant. · Diag. · Rep.`);
+                const tecsConT = dTiempos.tecnicos.filter(t => t.minsAll.length);
+                tEl.innerHTML = tecsConT.map(t => `
+                    <div class="tech-time-card">
+                        <div class="tech-time-head">
+                            <strong>${M.esc(t.tec)}</strong>
+                            <span>${t.minsAll.length} med. · Global ${fmtMin(prom(t.minsAll))}</span>
+                        </div>
+                        <div class="tech-time-grid">
+                            <div class="tech-time-cell">
+                                <span>Mantenimiento</span>
+                                <strong class="txt-ok">${fmtMin(prom(t.minsMant))}</strong>
+                                <small>${t.minsMant.length ? `${t.minsMant.length} srv · ${fmtMin(Math.min(...t.minsMant))}–${fmtMin(Math.max(...t.minsMant))}` : 'Sin datos'}</small>
+                            </div>
+                            <div class="tech-time-cell">
+                                <span>Diagnóstico</span>
+                                <strong class="txt-warn">${fmtMin(prom(t.minsDiag))}</strong>
+                                <small>${t.minsDiag.length ? `${t.minsDiag.length} srv · ${fmtMin(Math.min(...t.minsDiag))}–${fmtMin(Math.max(...t.minsDiag))}` : 'Sin datos'}</small>
+                            </div>
+                            <div class="tech-time-cell">
+                                <span>Reparación</span>
+                                <strong class="txt-info">${fmtMin(prom(t.minsRep))}</strong>
+                                <small>${t.minsRep.length ? `${t.minsRep.length} srv · ${fmtMin(Math.min(...t.minsRep))}–${fmtMin(Math.max(...t.minsRep))}` : 'Sin datos'}</small>
+                            </div>
+                        </div>
                     </div>
                 `).join('');
+            } else if (modoT === 'global') {
+                M.setTxt('mTalTiemposTitulo', 'Tabla Global de Tiempos · Mantenimientos');
+                M.setTxt('mTalTiemposSub', `${dTiempos.rango.label} · 10k a 100k+`);
+                const soloMant = conT.filter(x => x.esMant);
+                if (!soloMant.length) {
+                    tEl.innerHTML = `<div class="empty-state">Sin mantenimientos con tiempo registrado en este rango.</div>`;
+                } else {
+                    const grp = new Map();
+                    soloMant.forEach(x => {
+                        if (!grp.has(x.servKm)) grp.set(x.servKm, { serv: x.servKm, ord: x.kmOrden, mins: [] });
+                        grp.get(x.servKm).mins.push(x.mins);
+                    });
+                    const filas = Array.from(grp.values()).sort((a, b) => a.ord - b.ord);
+                    const allM = soloMant.map(x => x.mins);
+                    tEl.innerHTML = `<div class="m-data-table-wrap"><table class="m-data-table">
+                        <thead><tr><th>Servicio</th><th class="num">#</th><th class="num">Prom.</th><th class="num">Mín–Máx</th></tr></thead>
+                        <tbody>${filas.map(f => `<tr>
+                            <td><strong>${M.esc(f.serv)}</strong></td>
+                            <td class="num">${f.mins.length}</td>
+                            <td class="num"><strong class="txt-ok">${fmtMin(prom(f.mins))}</strong></td>
+                            <td class="num td-sub">${fmtMin(Math.min(...f.mins))}–${fmtMin(Math.max(...f.mins))}</td>
+                        </tr>`).join('')}</tbody>
+                        <tfoot><tr>
+                            <td>Global Mant.</td>
+                            <td class="num">${allM.length}</td>
+                            <td class="num txt-ok">${fmtMin(prom(allM))}</td>
+                            <td class="num td-sub">${fmtMin(Math.min(...allM))}–${fmtMin(Math.max(...allM))}</td>
+                        </tr></tfoot>
+                    </table></div>`;
+                }
             } else {
-                const keyFn = modoT === 'servicio' ? x => x.servKm : x => x.modelo;
-                M.setTxt('mTalTiemposTitulo', modoT === 'servicio' ? 'Tiempos por Servicio (10k–100k+)' : 'Tiempos por Modelo Hyundai');
-                const grp = {};
-                conT.forEach(x => { const k = keyFn(x); if (!grp[k]) grp[k] = []; grp[k].push(x.mins); });
-                tEl.innerHTML = Object.entries(grp).sort((a, b) => b[1].length - a[1].length).map(([k, arr]) => `
-                    <div class="div-row">
-                        <div class="div-row-top"><span>${M.esc(k)} (${arr.length})</span><span>Prom: ${fmtMin(prom(arr))}</span></div>
-                        <div class="div-row-meta" style="margin-bottom:0;"><span>Mín: ${fmtMin(Math.min(...arr))}</span><span>Máx: ${fmtMin(Math.max(...arr))}</span></div>
-                    </div>
-                `).join('');
+                M.setTxt('mTalTiemposTitulo', 'Tiempos por Modelo y Servicio');
+                M.setTxt('mTalTiemposSub', `${dTiempos.rango.label} · Mantenimientos, Diag. y Rep.`);
+                const modelos = Array.from(new Set(conT.map(x => x.modelo))).sort((a, b) => a.localeCompare(b, 'es'));
+                const selEl = M.$('mTalModeloSel');
+                if (selEl) {
+                    const cur = M.state.filtroTallerModelo || 'ALL';
+                    const opts = [`<option value="ALL">Todos los modelos (${modelos.length})</option>`]
+                        .concat(modelos.map(m => `<option value="${M.esc(m)}"${m === cur ? ' selected' : ''}>${M.esc(m)}</option>`));
+                    selEl.innerHTML = opts.join('');
+                    if (cur !== 'ALL' && !modelos.includes(cur)) {
+                        M.state.filtroTallerModelo = 'ALL';
+                        selEl.value = 'ALL';
+                    }
+                }
+                const modSel = M.state.filtroTallerModelo || 'ALL';
+                const filt = modSel === 'ALL' ? conT : conT.filter(x => x.modelo === modSel);
+                const grp = new Map();
+                filt.forEach(x => {
+                    const k = `${x.modelo}|||${x.servKm}`;
+                    if (!grp.has(k)) grp.set(k, { modelo: x.modelo, serv: x.servKm, ord: x.kmOrden, mins: [] });
+                    grp.get(k).mins.push(x.mins);
+                });
+                const filas = Array.from(grp.values()).sort((a, b) => a.modelo.localeCompare(b.modelo, 'es') || a.ord - b.ord);
+                if (!filas.length) {
+                    tEl.innerHTML = `<div class="empty-state">Sin registros para este modelo.</div>`;
+                } else {
+                    const allM = filt.map(x => x.mins);
+                    tEl.innerHTML = `<div class="m-data-table-wrap"><table class="m-data-table">
+                        <thead><tr><th>${modSel === 'ALL' ? 'Modelo / Servicio' : 'Servicio'}</th><th class="num">#</th><th class="num">Prom.</th><th class="num">Mín–Máx</th></tr></thead>
+                        <tbody>${filas.map(f => `<tr>
+                            <td>${modSel === 'ALL' ? `<strong>${M.esc(f.modelo)}</strong><br><span class="td-sub">${M.esc(f.serv)}</span>` : `<strong>${M.esc(f.serv)}</strong>`}</td>
+                            <td class="num">${f.mins.length}</td>
+                            <td class="num"><strong class="txt-ok">${fmtMin(prom(f.mins))}</strong></td>
+                            <td class="num td-sub">${fmtMin(Math.min(...f.mins))}–${fmtMin(Math.max(...f.mins))}</td>
+                        </tr>`).join('')}</tbody>
+                        <tfoot><tr>
+                            <td>${modSel === 'ALL' ? 'Total' : M.esc(modSel)}</td>
+                            <td class="num">${allM.length}</td>
+                            <td class="num txt-ok">${fmtMin(prom(allM))}</td>
+                            <td class="num td-sub">${fmtMin(Math.min(...allM))}–${fmtMin(Math.max(...allM))}</td>
+                        </tr></tfoot>
+                    </table></div>`;
+                }
             }
         }
     }
@@ -624,6 +889,7 @@
     // #region 3. REGISTRO INMEDIATO Y EVENTOS
     if (window.MKPI) {
         window.MKPI.calcularTallerVivo = calcularTallerVivo;
+        window.MKPI.renderOrdenes = renderOrdenes;
         window.MKPI.renderTaller = renderTaller;
         window.MKPI.calcularPsfu = calcularPsfu;
         window.MKPI.renderCalidad = renderCalidad;
@@ -633,10 +899,39 @@
         const M = getM();
         if (!M) return;
 
+        // Órdenes independiente: semáforo, buscador y limpiar filtros
+        document.querySelectorAll('[data-ordsem]').forEach(btn => btn.addEventListener('click', () => {
+            M.haptic?.(8);
+            const s = btn.dataset.ordsem;
+            M.state.filtroOrdenesSem = (M.state.filtroOrdenesSem === s) ? '' : s;
+            renderOrdenes();
+        }));
+        M.$('ordMobBuscar')?.addEventListener('input', renderOrdenes);
+        M.$('ordMobBuscarClear')?.addEventListener('click', () => {
+            const inp = M.$('ordMobBuscar');
+            if (inp) { inp.value = ''; inp.focus(); }
+            renderOrdenes();
+        });
+        M.$('btnOrdLimpiarFiltro')?.addEventListener('click', () => {
+            M.haptic?.(8);
+            M.state.filtroOrdenesDepto = '';
+            M.state.filtroOrdenesSem = '';
+            const inp = M.$('ordMobBuscar');
+            if (inp) inp.value = '';
+            renderOrdenes();
+        });
+
+        // Taller: cortes, buscador global y tiempos (rango + modo + modelo)
         document.querySelectorAll('#tallerCorteFiltro .seg-btn').forEach(ch => ch.addEventListener('click', () => {
             M.haptic?.(8);
             document.querySelectorAll('#tallerCorteFiltro .seg-btn').forEach(x => x.classList.remove('activa'));
             ch.classList.add('activa'); M.state.filtroTallerCorte = ch.dataset.corte; renderTaller();
+        }));
+
+        document.querySelectorAll('#tallerTiemposRango .seg-btn').forEach(ch => ch.addEventListener('click', () => {
+            M.haptic?.(8);
+            document.querySelectorAll('#tallerTiemposRango .seg-btn').forEach(x => x.classList.remove('activa'));
+            ch.classList.add('activa'); M.state.filtroTallerTiemposRango = ch.dataset.tr; renderTaller();
         }));
 
         document.querySelectorAll('#tallerTiemposModo .seg-btn').forEach(ch => ch.addEventListener('click', () => {
@@ -644,7 +939,18 @@
             document.querySelectorAll('#tallerTiemposModo .seg-btn').forEach(x => x.classList.remove('activa'));
             ch.classList.add('activa'); M.state.filtroTallerTiempos = ch.dataset.tm; renderTaller();
         }));
+
+        M.$('mTalModeloSel')?.addEventListener('change', (e) => {
+            M.state.filtroTallerModelo = e.target.value || 'ALL';
+            renderTaller();
+        });
+
         M.$('mTalBuscar')?.addEventListener('input', renderTaller);
+        M.$('mTalBuscarClear')?.addEventListener('click', () => {
+            const inp = M.$('mTalBuscar');
+            if (inp) { inp.value = ''; inp.focus(); }
+            renderTaller();
+        });
 
         // Activar botón inicial de corte PSFU según quincena actual
         document.querySelectorAll('#psfuCorteFiltro .seg-btn').forEach(x => x.classList.toggle('activa', x.dataset.pcorte === M.state.filtroPsfuCorte));

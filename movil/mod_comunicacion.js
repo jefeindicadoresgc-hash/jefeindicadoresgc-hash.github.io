@@ -331,7 +331,7 @@
                 renderHubConversaciones();
             }
             // Refrescar badges y vistas visibles
-            if (M.state.vista === 'inicio') M.renderInicio?.();
+            if (M.state.vista === 'inicio' || M.state.vista === 'resumen') M.renderInicio?.();
             else if (M.state.vista === 'taller') M.renderTaller?.();
             else if (M.state.vista === 'citas') {
                 if (M.state.subVista.citas === 'prepiking') M.renderPrepiking?.();

@@ -81,10 +81,14 @@
             </div>
         </button>
 
-        <!-- BARRA SUPERIOR ULTRA-COMPACTA (1 SOLA FILA LIMPIA CON LOGO HYUNDAI COATZA) -->
+        <!-- BARRA SUPERIOR ULTRA-COMPACTA (CON BOTÓN ← REPISA Y LOGO HYUNDAI COATZA) -->
         <header class="m-header">
             <div class="m-brand">
-                <span class="m-logo-mark" aria-hidden="true">
+                <button type="button" class="m-back-shelf oculto" id="btnBackShelf" aria-label="Volver a Repisa">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                    <span>Repisa</span>
+                </button>
+                <span class="m-logo-mark" id="headerLogoMark" aria-hidden="true">
                     <svg viewBox="0 0 180 100" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <ellipse cx="90" cy="50" rx="78" ry="41" stroke="#FFFFFF" stroke-width="10"/>
                         <path d="M46 79 L65 21 L81 21 L72 47 C85 42 101 42 112 37 L120 21 L136 21 L117 79 L101 79 L110 53 C96 58 80 59 69 64 L62 79 Z" fill="#FFFFFF"/>
@@ -92,7 +96,7 @@
                 </span>
                 <div class="m-brand-txt">
                     <div class="m-title-row">
-                        <div class="m-title" id="headerTitle">Inicio</div>
+                        <div class="m-title" id="headerTitle">Postventa</div>
                         <span class="m-live-dot" id="liveDot" title="Conectado en vivo"></span>
                     </div>
                     <div class="m-subtitle" id="headerSync">Hyundai Coatza</div>
@@ -122,9 +126,182 @@
         <!-- CONTENIDO PRINCIPAL -->
         <main class="m-main" id="mMainContent">
 
-            <!-- ==================== 1. INICIO (UTILIDAD + CITAS HOY + SLEEPING OVER) ==================== -->
+            <!-- ==================== 1. INICIO · REPISAS 3D POR ÁREAS ==================== -->
             <section id="view-inicio" class="m-view activa">
 
+                <!-- Banner LEPA pendientes (solo visible cuando hay alertas) -->
+                <button type="button" id="homeLepaBanner" class="lepa-banner oculto" data-nav="gestion" data-sub="lepa">
+                    <div class="lepa-banner-ico" id="homeLepaIcon"></div>
+                    <div class="lepa-banner-txt">
+                        <strong id="homeLepaTitle">Alertas LEPA pendientes</strong>
+                        <span id="homeLepaSub">Toca para revisar y confirmar</span>
+                    </div>
+                    <span class="lepa-banner-arrow">›</span>
+                </button>
+
+                <!-- Encabezado editorial sutil sobre las repisas -->
+                <div class="shelf-intro">
+                    <div class="shelf-intro-txt">
+                        <span class="shelf-eyebrow">CONTROL EJECUTIVO EN VIVO</span>
+                        <h2 class="shelf-heading">Áreas Postventa</h2>
+                    </div>
+                    <button type="button" class="shelf-today-pill" data-nav="resumen">
+                        <span class="shelf-today-dot"></span>
+                        <span id="shelfTodayPillTxt">Ver hoy</span>
+                    </button>
+                </div>
+
+                <!-- 4 REPISAS 3D (2 TARJETAS POR REPISA = 8 ÁREAS) -->
+                <div class="shelf-stage" id="shelfStage">
+
+                    <!-- REPISA 1: RESUMEN DEL DÍA + CITAS -->
+                    <div class="shelf-row" style="--shelf-i:0;">
+                        <div class="shelf-cards">
+                            <button type="button" class="shelf-card tone-hyundai" data-nav="resumen" style="--card-i:0;">
+                                <div class="shelf-cover">
+                                    <span class="shelf-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+                                    </span>
+                                    <span class="shelf-live-chip" id="shelfResumenBadge">0%</span>
+                                </div>
+                                <div class="shelf-card-body">
+                                    <span class="shelf-card-kicker">HOY</span>
+                                    <strong class="shelf-card-title">Resumen del Día</strong>
+                                    <div class="shelf-card-val" id="shelfResumenVal">$0</div>
+                                    <div class="shelf-card-sub" id="shelfResumenSub">0 citas · 0 bahía</div>
+                                </div>
+                            </button>
+
+                            <button type="button" class="shelf-card tone-info" data-nav="citas" data-sub="prepiking" style="--card-i:1;">
+                                <div class="shelf-cover">
+                                    <span class="shelf-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                                    </span>
+                                    <span class="shelf-live-chip" id="shelfCitasBadge">Hoy</span>
+                                </div>
+                                <div class="shelf-card-body">
+                                    <span class="shelf-card-kicker">AGENDA</span>
+                                    <strong class="shelf-card-title">Citas</strong>
+                                    <div class="shelf-card-val" id="shelfCitasVal">0 hoy</div>
+                                    <div class="shelf-card-sub" id="shelfCitasSub">0 próx · 0 NS</div>
+                                </div>
+                            </button>
+                        </div>
+                        <div class="shelf-plank" aria-hidden="true"></div>
+                    </div>
+
+                    <!-- REPISA 2: ÓRDENES + TALLER -->
+                    <div class="shelf-row" style="--shelf-i:1;">
+                        <div class="shelf-cards">
+                            <button type="button" class="shelf-card tone-warn" data-nav="ordenes" style="--card-i:2;">
+                                <div class="shelf-cover">
+                                    <span class="shelf-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                                    </span>
+                                    <span class="shelf-live-chip" id="shelfOrdenesBadge">0 ≥30d</span>
+                                </div>
+                                <div class="shelf-card-body">
+                                    <span class="shelf-card-kicker">CONTROL</span>
+                                    <strong class="shelf-card-title">Órdenes</strong>
+                                    <div class="shelf-card-val" id="shelfOrdenesVal">0 órd.</div>
+                                    <div class="shelf-card-sub" id="shelfOrdenesSub">$0 abiertas</div>
+                                </div>
+                            </button>
+
+                            <button type="button" class="shelf-card tone-slate" data-nav="taller" data-sub="vivo" style="--card-i:3;">
+                                <div class="shelf-cover">
+                                    <span class="shelf-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                                    </span>
+                                    <span class="shelf-live-chip" id="shelfTallerBadge">En vivo</span>
+                                </div>
+                                <div class="shelf-card-body">
+                                    <span class="shelf-card-kicker">OPERACIÓN</span>
+                                    <strong class="shelf-card-title">Taller</strong>
+                                    <div class="shelf-card-val" id="shelfTallerVal">0 bahía</div>
+                                    <div class="shelf-card-sub" id="shelfTallerSub">0 esp · 0 fin hoy</div>
+                                </div>
+                            </button>
+                        </div>
+                        <div class="shelf-plank" aria-hidden="true"></div>
+                    </div>
+
+                    <!-- REPISA 3: RENTABILIDAD + REFACCIONES -->
+                    <div class="shelf-row" style="--shelf-i:2;">
+                        <div class="shelf-cards">
+                            <button type="button" class="shelf-card tone-ok" data-nav="gestion" data-sub="rentabilidad" style="--card-i:4;">
+                                <div class="shelf-cover">
+                                    <span class="shelf-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                                    </span>
+                                    <span class="shelf-live-chip" id="shelfRentBadge">0%</span>
+                                </div>
+                                <div class="shelf-card-body">
+                                    <span class="shelf-card-kicker">FINANZAS</span>
+                                    <strong class="shelf-card-title">Rentabilidad</strong>
+                                    <div class="shelf-card-val" id="shelfRentVal">$0</div>
+                                    <div class="shelf-card-sub" id="shelfRentSub">Obj: $0</div>
+                                </div>
+                            </button>
+
+                            <button type="button" class="shelf-card tone-teal" data-nav="gestion" data-sub="refacciones" style="--card-i:5;">
+                                <div class="shelf-cover">
+                                    <span class="shelf-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                                    </span>
+                                    <span class="shelf-live-chip" id="shelfRefBadge">0%</span>
+                                </div>
+                                <div class="shelf-card-body">
+                                    <span class="shelf-card-kicker">ALMACÉN</span>
+                                    <strong class="shelf-card-title">Refacciones</strong>
+                                    <div class="shelf-card-val" id="shelfRefVal">$0</div>
+                                    <div class="shelf-card-sub" id="shelfRefSub">Util: $0</div>
+                                </div>
+                            </button>
+                        </div>
+                        <div class="shelf-plank" aria-hidden="true"></div>
+                    </div>
+
+                    <!-- REPISA 4: ASESORES + CALIDAD (VP / PSFU / LEPA) -->
+                    <div class="shelf-row" style="--shelf-i:3;">
+                        <div class="shelf-cards">
+                            <button type="button" class="shelf-card tone-indigo" data-nav="gestion" data-sub="asesores" style="--card-i:6;">
+                                <div class="shelf-cover">
+                                    <span class="shelf-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                                    </span>
+                                    <span class="shelf-live-chip" id="shelfAseBadge">0%</span>
+                                </div>
+                                <div class="shelf-card-body">
+                                    <span class="shelf-card-kicker">EQUIPO</span>
+                                    <strong class="shelf-card-title">Asesores</strong>
+                                    <div class="shelf-card-val" id="shelfAseVal">0 serv.</div>
+                                    <div class="shelf-card-sub" id="shelfAseSub">Alcance mensual</div>
+                                </div>
+                            </button>
+
+                            <button type="button" class="shelf-card tone-rose" data-nav="gestion" data-sub="vp" style="--card-i:7;">
+                                <div class="shelf-cover">
+                                    <span class="shelf-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                                    </span>
+                                    <span class="shelf-live-chip" id="shelfCalBadge">VP · PSFU</span>
+                                </div>
+                                <div class="shelf-card-body">
+                                    <span class="shelf-card-kicker">SEGUIMIENTO</span>
+                                    <strong class="shelf-card-title">Calidad</strong>
+                                    <div class="shelf-card-val" id="shelfCalVal">Al día</div>
+                                    <div class="shelf-card-sub" id="shelfCalSub">VP · PSFU · LEPA</div>
+                                </div>
+                            </button>
+                        </div>
+                        <div class="shelf-plank" aria-hidden="true"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== 1B. RESUMEN DEL DÍA (AL TOCAR TARJETA 1) ==================== -->
+            <section id="view-resumen" class="m-view">
                 <!-- Resumen compacto: Utilidad vs Objetivo -->
                 <article class="hero-card hero-card-compact" data-nav="gestion" data-sub="rentabilidad">
                     <div class="hero-top">
@@ -140,17 +317,23 @@
                     </div>
                 </article>
 
-                <!-- Banner LEPA pendientes (solo visible cuando hay alertas) -->
-                <button type="button" id="homeLepaBanner" class="lepa-banner oculto" data-nav="gestion" data-sub="lepa">
-                    <div class="lepa-banner-ico" id="homeLepaIcon"></div>
-                    <div class="lepa-banner-txt">
-                        <strong id="homeLepaTitle">Alertas LEPA pendientes</strong>
-                        <span id="homeLepaSub">Toca para revisar y confirmar</span>
-                    </div>
-                    <span class="lepa-banner-arrow">›</span>
-                </button>
+                <!-- Pulso rápido de hoy -->
+                <div class="mini-metrics-row">
+                    <button type="button" class="mini-metric mini-metric-btn" data-nav="citas" data-sub="prepiking">
+                        <span>Citas Hoy</span>
+                        <strong id="resCitasHoyNum">0</strong>
+                    </button>
+                    <button type="button" class="mini-metric mini-metric-btn" data-nav="taller" data-sub="vivo">
+                        <span>En Bahía</span>
+                        <strong class="txt-info" id="resBahiaNum">0</strong>
+                    </button>
+                    <button type="button" class="mini-metric mini-metric-btn" data-nav="ordenes">
+                        <span>Órd. ≥30d</span>
+                        <strong class="txt-err" id="resOrdCritNum">0</strong>
+                    </button>
+                </div>
 
-                <!-- Rep. / Diag. en Taller (arriba de Citas / Prepiking, ultra compacto) -->
+                <!-- Rep. / Diag. en Taller -->
                 <div class="section-head" id="homeSleepDrHead">
                     <h2>
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
@@ -158,7 +341,7 @@
                     </h2>
                     <div class="section-head-right">
                         <span class="count-pill" id="homeSleepDrCount">0</span>
-                        <button type="button" class="btn-link-sm" data-nav="citas" data-sub="citas">Ver todo</button>
+                        <button type="button" class="btn-link-sm" data-nav="taller" data-sub="vivo">Taller ›</button>
                     </div>
                 </div>
                 <div class="compact-list" id="homeSleepDrList">
@@ -194,32 +377,21 @@
                 </div>
             </section>
 
-            <!-- ==================== 2. CITAS Y PREPIKING ==================== -->
+            <!-- ==================== 2. CITAS Y PREPIKING (4 PESTAÑAS) ==================== -->
             <section id="view-citas" class="m-view">
 
-                <!-- Selector grande dentro de la vista (NO en el header) -->
-                <div class="view-switcher seg-3" id="citasSubSwitcher" role="tablist">
+                <!-- Selector limpio de 4 sub-vistas -->
+                <div class="view-switcher seg-4" id="citasSubSwitcher" role="tablist">
                     <button type="button" class="vs-btn activa" data-view-target="citas" data-subtab="prepiking">Prepiking</button>
+                    <button type="button" class="vs-btn" data-view-target="citas" data-subtab="noshow">No Show</button>
                     <button type="button" class="vs-btn" data-view-target="citas" data-subtab="citas">Indicadores</button>
                     <button type="button" class="vs-btn" data-view-target="citas" data-subtab="auditoria">Auditoría</button>
                 </div>
 
-                <!-- 2A. PREPIKING EN VIVO (PRIORIDAD OPERATIVA) -->
+                <!-- 2A. PREPIKING EN VIVO (SOLO HOY Y PRÓXIMO DÍA LABORAL) -->
                 <div id="sub-cit-prepiking" class="sub-view activa">
 
-                    <!-- Rep. / Diag. en Taller compacto arriba del Prepiking -->
-                    <div id="prepSleepDrWrap" class="oculto">
-                        <div class="section-head" style="margin-top:4px;">
-                            <h2>
-                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-                                <span>Rep. / Diag. en Taller</span>
-                            </h2>
-                            <span class="count-pill" id="prepSleepDrCount">0</span>
-                        </div>
-                        <div class="compact-list" id="prepSleepDrList"></div>
-                    </div>
-
-                    <!-- Cuadrícula 2x2 amplia y cómoda para el pulgar -->
+                    <!-- 2 botones amplios: Hoy y Próximo día laboral -->
                     <div class="prep-grid-2x2" id="prepMobFiltro" role="tablist" aria-label="Periodo Prepiking">
                         <button type="button" class="prep-card-btn activa" data-prepf="hoy">
                             <div class="prep-card-ico" aria-hidden="true">
@@ -237,24 +409,6 @@
                             <div class="prep-card-info">
                                 <strong id="cntPrepMan">0</strong>
                                 <span id="lblPrepMan">Próximo día</span>
-                            </div>
-                        </button>
-                        <button type="button" class="prep-card-btn" data-prepf="mes">
-                            <div class="prep-card-ico" aria-hidden="true">
-                                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                            </div>
-                            <div class="prep-card-info">
-                                <strong id="cntPrepMes">0</strong>
-                                <span>Todo el Mes</span>
-                            </div>
-                        </button>
-                        <button type="button" class="prep-card-btn prep-card-err" data-prepf="noshow">
-                            <div class="prep-card-ico" aria-hidden="true">
-                                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                            </div>
-                            <div class="prep-card-info">
-                                <strong id="cntPrepNs">0</strong>
-                                <span>No Show</span>
                             </div>
                         </button>
                     </div>
@@ -276,7 +430,7 @@
                         </button>
                     </div>
 
-                    <!-- Carrusel animado de métricas (Total, Asistieron, Pendientes, No Show, Presupuesto, Jared, Eugenia) -->
+                    <!-- Carrusel animado de métricas -->
                     <div class="kpi-marquee" id="prepCitasMarquee" aria-label="Resumen Prepiking">
                         <div class="kpi-marquee-track" id="prepCitasMarqueeTrack"></div>
                     </div>
@@ -284,7 +438,32 @@
                     <div class="compact-list" id="mPrepLista"></div>
                 </div>
 
-                <!-- 2B. INDICADORES DE CITAS Y RETENCIÓN -->
+                <!-- 2B. VERSIÓN MÓVIL DEDICADA DE NO SHOW -->
+                <div id="sub-cit-noshow" class="sub-view">
+                    <div class="mini-metrics-row">
+                        <div class="mini-metric"><span>No Show</span><strong class="txt-err" id="nsMobTotal">0</strong></div>
+                        <div class="mini-metric"><span>% Mes</span><strong class="txt-err" id="nsMobPct">0%</strong></div>
+                        <div class="mini-metric"><span>Reag / Perd</span><strong id="nsMobSplit">0 / 0</strong></div>
+                    </div>
+
+                    <div class="seg-control seg-3" id="nsMobFiltro" role="tablist" aria-label="Filtrar No Show">
+                        <button type="button" class="seg-btn activa" data-nsf="all">Todos</button>
+                        <button type="button" class="seg-btn" data-nsf="perdidos">Perdidos</button>
+                        <button type="button" class="seg-btn" data-nsf="reagendados">Reagendados</button>
+                    </div>
+
+                    <div class="m-search-wrap">
+                        <svg class="m-search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <input type="search" id="nsMobBuscar" class="m-search-inp" placeholder="Buscar cliente, placas, motivo o asesor…">
+                        <button type="button" id="nsMobBuscarClear" class="m-search-clear oculto" aria-label="Limpiar">
+                            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        </button>
+                    </div>
+
+                    <div class="card-list" id="mNsLista"></div>
+                </div>
+
+                <!-- 2C. INDICADORES DE CITAS Y RETENCIÓN -->
                 <div id="sub-cit-citas" class="sub-view">
                     <div class="seg-control seg-3" id="citasFiltroTipo" role="tablist" aria-label="Filtrar tipo de cita">
                         <button type="button" class="seg-btn activa" data-tipo="todos">
@@ -301,42 +480,52 @@
                         </button>
                     </div>
 
+                    <!-- Barra de Progreso: Citas de Mantenimiento vs Meta (estilo asesores) -->
+                    <article class="hero-card hero-card-mant" id="citasMantMetaCard">
+                        <div class="hero-top">
+                            <span class="hero-label">CITAS DE MANTENIMIENTO VS META</span>
+                            <span class="hero-badge" id="citasMantMetaPct">0%</span>
+                        </div>
+                        <div class="hero-compact-row">
+                            <div class="hero-value-sm" id="citasMantRecMeta">0 / 0</div>
+                            <div class="hero-obj-pill" id="citasMantFaltTxt">Faltan: 0</div>
+                        </div>
+                        <div class="progress-track progress-track-hero">
+                            <div class="progress-fill" id="citasMantMetaBar" style="width:0%"></div>
+                            <div class="ideal-marker" id="citasMantIdealMarker" style="left:0%" title="Ritmo ideal del mes"></div>
+                        </div>
+                        <div class="mant-hero-foot">
+                            <span id="citasMantFactTxt">Facturados: 0</span>
+                            <span id="citasMantSinCitaTxt">Sin cita: 0</span>
+                            <span id="citasMantIdealTxt">Ideal: 0%</span>
+                        </div>
+                    </article>
+
                     <div class="kpi-grid-2">
                         <div class="kpi-tile static"><span class="kpi-tile-lbl">TOTAL CITAS</span><div class="kpi-tile-val" id="citasTotVal">0</div><div class="kpi-tile-sub" id="citasRecSub">Recibidas: 0 (0%)</div></div>
                         <div class="kpi-tile static"><span class="kpi-tile-lbl">NO SHOW</span><div class="kpi-tile-val txt-err" id="citasNsVal">0%</div><div class="kpi-tile-sub" id="citasNsSub">0 · Reag: 0 · Perd: 0</div></div>
-                        <div class="kpi-tile static"><span class="kpi-tile-lbl">MANT. REC / FACT</span><div class="kpi-tile-val" id="citasMantVal">0 / 0</div><div class="kpi-tile-sub" id="citasSinCitaSub">Sin cita: 0</div></div>
+                        <div class="kpi-tile static"><span class="kpi-tile-lbl">DIAG / REP RECIB.</span><div class="kpi-tile-val" id="citasDrRecVal">0 / 0</div><div class="kpi-tile-sub" id="citasDiagRepBadge">D:0 · R:0</div></div>
                         <div class="kpi-tile static"><span class="kpi-tile-lbl">CAPACIDAD / ÓRD.</span><div class="kpi-tile-val" id="citasCapVal">0</div><div class="kpi-tile-sub" id="citasCapSub">Obj/día: 0 · 0 hrs</div></div>
                     </div>
-
-                    <article class="m-card">
-                        <div class="card-head">
-                            <div><h2 class="card-title">Control Diario</h2><p class="card-sub">Citas agendadas y % No Show</p></div>
-                            <span class="status-pill" id="citasDiagRepBadge">D:0 · R:0</span>
-                        </div>
-                        <div class="chart-box"><canvas id="chartCitasDiarias"></canvas></div>
-                    </article>
 
                     <article class="m-card">
                         <div class="card-head"><div><h2 class="card-title">No Show por Día</h2><p class="card-sub">% promedio que no asistió</p></div></div>
                         <div class="weekday-grid" id="citasWeekdayGrid"></div>
                     </article>
 
-                    <details class="m-accordion">
-                        <summary><span>Motivos de No Show</span><small id="citasMotivosSub">Ver detalle</small></summary>
-                        <div id="citasMotivosList" class="division-list" style="margin-top:10px; padding:0 16px 16px;"></div>
-                    </details>
-
-                    <div class="section-head">
-                        <h2>
-                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-                            <span>Rep. / Diag. en Taller</span>
-                        </h2>
-                        <span class="count-pill" id="citasSleepDrCount">0</span>
-                    </div>
-                    <div class="compact-list" id="citasSleepDrList"></div>
+                    <!-- Motivos de No Show (siempre visible en tabla de datos) -->
+                    <article class="m-card">
+                        <div class="card-head">
+                            <div>
+                                <h2 class="card-title">Motivos de No Show</h2>
+                                <p class="card-sub" id="citasMotivosSub">Reagendadas: 0 · Perdidas: 0</p>
+                            </div>
+                        </div>
+                        <div id="citasMotivosList"></div>
+                    </article>
                 </div>
 
-                <!-- 2C. AUDITORÍA CITAS -->
+                <!-- 2D. AUDITORÍA CITAS (SOLO RESUMEN DEL DÍA) -->
                 <div id="sub-cit-auditoria" class="sub-view">
                     <div class="m-card" style="padding:12px;">
                         <div style="display:flex; gap:8px; align-items:center;">
@@ -359,15 +548,51 @@
                         <div class="card-head"><h2 class="card-title">Alertas del Día</h2></div>
                         <div class="division-list" id="mAudAlertasList"></div>
                     </article>
-
-                    <article class="m-card">
-                        <div class="card-head"><h2 class="card-title">Historial Mensual (Toca un día)</h2></div>
-                        <div class="card-list" id="mAudHistList" style="margin-bottom:0;"></div>
-                    </article>
                 </div>
             </section>
 
-            <!-- ==================== 3. TALLER EN VIVO Y EQUIPO ==================== -->
+            <!-- ==================== 3. ÓRDENES AL DÍA (APARTADO INDEPENDIENTE) ==================== -->
+            <section id="view-ordenes" class="m-view">
+                <article class="m-card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Órdenes Abiertas</h2>
+                            <p class="card-sub" id="ordenesSyncSub">Esperando datos…</p>
+                        </div>
+                        <strong id="ordenesTotalDinero" class="txt-info" style="font-size:1.08rem;">$0</strong>
+                    </div>
+                    <div class="semaforo-row">
+                        <button type="button" class="sem-pill ok sem-pill-btn" data-ordsem="ok"><span>&lt;15d</span><strong id="ordOk">0</strong></button>
+                        <button type="button" class="sem-pill warn sem-pill-btn" data-ordsem="warn"><span>15-29d</span><strong id="ordWarn">0</strong></button>
+                        <button type="button" class="sem-pill err sem-pill-btn" data-ordsem="err"><span>≥30d</span><strong id="ordErr">0</strong></button>
+                        <button type="button" class="sem-pill info sem-pill-btn" data-ordsem="bo"><span>BO</span><strong id="ordBo">0</strong></button>
+                    </div>
+                </article>
+
+                <div class="m-search-wrap">
+                    <svg class="m-search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="search" id="ordMobBuscar" class="m-search-inp" placeholder="Buscar orden, cliente, placas, VIN o asesor…">
+                    <button type="button" id="ordMobBuscarClear" class="m-search-clear oculto" aria-label="Limpiar">
+                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+
+                <div class="section-head" style="margin-top:6px;">
+                    <h2>Por Departamento (toca para filtrar)</h2>
+                    <button type="button" class="btn-link-sm oculto" id="btnOrdLimpiarFiltro">Ver todos</button>
+                </div>
+                <div class="division-list" id="ordenesDeptoList" style="margin-bottom:14px;"></div>
+
+                <div id="ordenesDetalleWrap" class="oculto">
+                    <div class="section-head">
+                        <h2 id="ordenesDetalleTitulo">Órdenes</h2>
+                        <span class="count-pill" id="ordenesDetalleCount">0</span>
+                    </div>
+                    <div class="card-list" id="ordenesDetalleList"></div>
+                </div>
+            </section>
+
+            <!-- ==================== 4. TALLER EN VIVO, DESTAJO Y TIEMPOS ==================== -->
             <section id="view-taller" class="m-view">
 
                 <!-- Botón grande para consultar Situación e Hilos de Unidades -->
@@ -376,15 +601,14 @@
                     <span>Ver Estado e Hilo de Unidades</span>
                 </button>
 
-                <!-- Switcher limpio de 4 sub-secciones -->
-                <div class="view-switcher seg-4" id="tallerSubSwitcher" role="tablist">
+                <!-- Switcher limpio de 3 sub-secciones (Órdenes ahora es apartado propio) -->
+                <div class="view-switcher seg-3" id="tallerSubSwitcher" role="tablist">
                     <button type="button" class="vs-btn activa" data-view-target="taller" data-subtab="vivo">En Vivo</button>
-                    <button type="button" class="vs-btn" data-view-target="taller" data-subtab="ordenes">Órdenes</button>
                     <button type="button" class="vs-btn" data-view-target="taller" data-subtab="destajo">Destajo</button>
                     <button type="button" class="vs-btn" data-view-target="taller" data-subtab="tiempos">Tiempos</button>
                 </div>
 
-                <!-- 3A. EN VIVO -->
+                <!-- 4A. EN VIVO -->
                 <div id="sub-tal-vivo" class="sub-view activa">
                     <div class="kpi-grid-2">
                         <div class="kpi-tile static"><span class="kpi-tile-lbl">EN BAHÍA HOY</span><div class="kpi-tile-val txt-info" id="tallerEnBahia">0</div><div class="kpi-tile-sub" id="tallerAdicSub">Adic: 0 · Pausados: 0</div></div>
@@ -394,25 +618,21 @@
                     <div class="card-list" id="tallerActivosList"></div>
                 </div>
 
-                <!-- 3B. ÓRDENES AL DÍA -->
-                <div id="sub-tal-ordenes" class="sub-view">
+                <!-- 4B. PRODUCTIVIDAD Y DESTAJO (COMPARATIVO SEMANAL + BUSCADOR GLOBAL) -->
+                <div id="sub-tal-destajo" class="sub-view">
+
+                    <!-- Comparativa directa por técnico: Semana Corriente vs Semana Pasada -->
                     <article class="m-card">
                         <div class="card-head">
-                            <div><h2 class="card-title">Órdenes Abiertas</h2><p class="card-sub" id="ordenesSyncSub">Esperando datos…</p></div>
-                            <strong id="ordenesTotalDinero" class="txt-info" style="font-size:1.05rem;">$0</strong>
+                            <div>
+                                <h2 class="card-title">Destajo Semanal por Técnico</h2>
+                                <p class="card-sub" id="mTalDestajoCompSub">Semana corriente vs semana pasada</p>
+                            </div>
                         </div>
-                        <div class="semaforo-row">
-                            <div class="sem-pill ok"><span>&lt;15d</span><strong id="ordOk">0</strong></div>
-                            <div class="sem-pill warn"><span>15-29d</span><strong id="ordWarn">0</strong></div>
-                            <div class="sem-pill err"><span>≥30d</span><strong id="ordErr">0</strong></div>
-                            <div class="sem-pill info"><span>BO</span><strong id="ordBo">0</strong></div>
-                        </div>
-                        <div class="division-list" id="ordenesDeptoList" style="margin-top:12px;"></div>
+                        <div id="mTalDestajoCompTable"></div>
                     </article>
-                </div>
 
-                <!-- 3C. PRODUCTIVIDAD Y DESTAJO -->
-                <div id="sub-tal-destajo" class="sub-view">
+                    <!-- Periodo conservado: Mes / Corte Act. / Anterior -->
                     <div class="seg-control seg-3" id="tallerCorteFiltro">
                         <button type="button" class="seg-btn activa" data-corte="mes">Mes</button>
                         <button type="button" class="seg-btn" data-corte="actual">Corte Act.</button>
@@ -425,27 +645,51 @@
                     </div>
 
                     <article class="m-card">
-                        <div class="card-head"><div><h2 class="card-title">Por Técnico</h2><p class="card-sub" id="mTalCorteSub">Rango mensual</p></div></div>
+                        <div class="card-head"><div><h2 class="card-title">Resumen del Periodo por Técnico</h2><p class="card-sub" id="mTalCorteSub">Rango mensual</p></div></div>
                         <div class="division-list" id="tecnicosList"></div>
                     </article>
 
+                    <!-- Buscador de un carro en especial (sin listar historial por defecto) -->
+                    <div class="section-head" style="margin-top:6px;">
+                        <h2>Buscar Unidad en Historial</h2>
+                    </div>
                     <div class="m-search-wrap">
                         <svg class="m-search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                        <input type="search" id="mTalBuscar" class="m-search-inp" placeholder="Buscar placa, folio, técnico…">
+                        <input type="search" id="mTalBuscar" class="m-search-inp" placeholder="Escribe placa, folio, cliente o técnico…">
+                        <button type="button" id="mTalBuscarClear" class="m-search-clear oculto" aria-label="Limpiar">
+                            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        </button>
                     </div>
                     <div class="card-list" id="mTalDetalleList"></div>
                 </div>
 
-                <!-- 3D. ANÁLISIS DE TIEMPOS -->
+                <!-- 4C. ANÁLISIS DE TIEMPOS (TÉCNICO + GLOBAL MANTENIMIENTOS + MODELO × SERVICIO) -->
                 <div id="sub-tal-tiempos" class="sub-view">
+                    <div class="seg-control seg-2" id="tallerTiemposRango" style="margin-bottom:8px;">
+                        <button type="button" class="seg-btn activa" data-tr="corte">Corte Activo</button>
+                        <button type="button" class="seg-btn" data-tr="historico">Histórico Acum.</button>
+                    </div>
                     <div class="seg-control seg-3" id="tallerTiemposModo">
                         <button type="button" class="seg-btn activa" data-tm="tecnico">Técnico</button>
-                        <button type="button" class="seg-btn" data-tm="servicio">Servicio</button>
-                        <button type="button" class="seg-btn" data-tm="modelo">Modelo</button>
+                        <button type="button" class="seg-btn" data-tm="global">Global Mant.</button>
+                        <button type="button" class="seg-btn" data-tm="modelo">Modelo × Serv.</button>
                     </div>
+
+                    <div id="mTalModeloFilterWrap" class="m-card oculto" style="padding:11px 12px; margin-bottom:10px;">
+                        <label class="sheet-block-lbl" for="mTalModeloSel" style="margin-bottom:5px;">Filtrar Modelo Hyundai</label>
+                        <select id="mTalModeloSel" class="m-select-lg" aria-label="Modelo Hyundai">
+                            <option value="ALL">Todos los modelos</option>
+                        </select>
+                    </div>
+
                     <article class="m-card">
-                        <div class="card-head"><div><h2 class="card-title" id="mTalTiemposTitulo">Tiempos por Técnico</h2><p class="card-sub">Basado en el corte activo</p></div></div>
-                        <div class="division-list" id="mTalTiemposList"></div>
+                        <div class="card-head">
+                            <div>
+                                <h2 class="card-title" id="mTalTiemposTitulo">Tiempos Promedio por Técnico</h2>
+                                <p class="card-sub" id="mTalTiemposSub">Mantenimiento · Diagnóstico · Reparación</p>
+                            </div>
+                        </div>
+                        <div id="mTalTiemposList"></div>
                     </article>
                 </div>
             </section>
@@ -771,24 +1015,28 @@
             <span class="fab-badge oculto" id="fabChatBadge">0</span>
         </button>
 
-        <!-- BARRA INFERIOR FLOTANTE SIMPLIFICADA (4 PESTAÑAS AMPLIAS) -->
+        <!-- BARRA INFERIOR FLOTANTE (5 ACCESOS RÁPIDOS) -->
         <nav class="bottom-nav" id="bottomNav" aria-label="Navegación principal">
             <div class="nav-active-pill" id="navActivePill" aria-hidden="true"></div>
             <button type="button" class="nav-item activa" data-view="inicio">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 0 0 1 1h3m10-11l2 2m-2-2v10a1 1 0 0 1-1 1h-3m-6 0a1 1 0 0 0 1-1v-4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1m-6 0h6"/></svg>
-                <span>Inicio</span>
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                <span>Repisa</span>
             </button>
             <button type="button" class="nav-item" data-view="citas">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                 <span>Citas</span>
             </button>
+            <button type="button" class="nav-item" data-view="ordenes">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span>Órdenes</span>
+            </button>
             <button type="button" class="nav-item" data-view="taller">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
                 <span>Taller</span>
             </button>
             <button type="button" class="nav-item" data-view="gestion">
                 <span class="nav-icon-wrap">
-                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+                    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
                     <span class="nav-badge oculto" id="navAlertBadge">0</span>
                 </span>
                 <span>Gestión</span>
