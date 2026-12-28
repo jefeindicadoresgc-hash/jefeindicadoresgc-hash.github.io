@@ -36,31 +36,55 @@ body {
     align-items: center;
     justify-content: center;
     padding: 20px;
-    /* From Uiverse.io by csemszepp */
-    --s: 75px; /* control the size */
-    --_c: #0000, #fff 1deg 79deg, #0000 81deg;
-    --g0: conic-gradient(from 140deg at 50% 87.5%, var(--_c));
-    --g1: conic-gradient(from 140deg at 50% 81.25%, var(--_c));
-    --g2: conic-gradient(from 140deg at 50% 75%, var(--_c));
-    --g3: conic-gradient(at 10% 20%, #0000 75%, #fff 0);
-    background: var(--g0) 0 calc(var(--s) / -4),
-        var(--g0) var(--s) calc(3 * var(--s) / 4), var(--g1),
-        var(--g1) var(--s) var(--s), var(--g2) 0 calc(var(--s) / 4),
-        var(--g2) var(--s) calc(5 * var(--s) / 4),
-        var(--g3) calc(var(--s) / -10) var(--s),
-        var(--g3) calc(9 * var(--s) / 10) calc(2 * var(--s)),
-        repeating-conic-gradient(from 45deg, #a31e39 0 25%, #31570e 0 50%);
-    background-size: calc(2 * var(--s)) calc(2 * var(--s));
+    /* Gala Nocturna Año Nuevo: Azul Hyundai profundo + destellos y patrón geométrico Dorado Champaña y Plata */
+    --ny-s: 84px;
+    background-color: #071326;
+    background-image:
+        radial-gradient(circle at 18% 22%, rgba(243, 226, 169, 0.20) 0%, rgba(212, 175, 55, 0.06) 24%, transparent 52%),
+        radial-gradient(circle at 84% 18%, rgba(203, 213, 225, 0.16) 0%, transparent 40%),
+        radial-gradient(circle at 78% 82%, rgba(212, 175, 55, 0.18) 0%, transparent 48%),
+        radial-gradient(circle at 22% 80%, rgba(0, 82, 170, 0.30) 0%, transparent 50%),
+        radial-gradient(circle at 50% 50%, rgba(243, 226, 169, 0.72) 0 1.4px, transparent 1.8px),
+        radial-gradient(circle at 12% 16%, rgba(226, 232, 240, 0.65) 0 1.1px, transparent 1.5px),
+        radial-gradient(circle at 86% 74%, rgba(212, 175, 55, 0.70) 0 1.2px, transparent 1.6px),
+        conic-gradient(from 45deg at 50% 50%, rgba(212, 175, 55, 0.14) 0 2deg, transparent 2deg 88deg, rgba(226, 232, 240, 0.10) 88deg 92deg, transparent 92deg 178deg, rgba(212, 175, 55, 0.14) 178deg 182deg, transparent 182deg 268deg, rgba(226, 232, 240, 0.10) 268deg 272deg, transparent 272deg 360deg),
+        repeating-linear-gradient(135deg, rgba(212, 175, 55, 0.08) 0 1px, transparent 1px 42px),
+        repeating-linear-gradient(45deg, rgba(226, 232, 240, 0.06) 0 1px, transparent 1px 42px),
+        linear-gradient(145deg, #050d1d 0%, #091d3d 42%, #002c5f 76%, #071429 100%);
+    background-size:
+        100% 100%,
+        100% 100%,
+        100% 100%,
+        100% 100%,
+        var(--ny-s) var(--ny-s),
+        calc(var(--ny-s) * 1.4) calc(var(--ny-s) * 1.4),
+        calc(var(--ny-s) * 1.15) calc(var(--ny-s) * 1.15),
+        var(--ny-s) var(--ny-s),
+        auto,
+        auto,
+        100% 100%;
+    background-position:
+        center,
+        center,
+        center,
+        center,
+        0 0,
+        24px 18px,
+        42px 30px,
+        0 0,
+        0 0,
+        0 0,
+        center;
 }
 
 .portal-caja {
     width: 100%;
     max-width: 540px;
     background: var(--fondo-tarjeta);
-    border: 1px solid rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(212, 175, 55, 0.42);
     border-radius: 20px;
     padding: 36px 32px;
-    box-shadow: 0 22px 52px rgba(0, 0, 0, 0.34);
+    box-shadow: 0 24px 56px rgba(4, 10, 24, 0.56), 0 0 0 1px rgba(243, 226, 169, 0.18);
 }
 
 .portal-marca {
@@ -544,36 +568,24 @@ table {
 th {
     text-align: left;
     padding: 10px 7px;
-    /* Encabezado navideño compacto (mismo patrón del portal de inicio) con velo oscuro suave */
-    --s: 26px;
-    --_c: #0000, #fff 1deg 79deg, #0000 81deg;
-    --g0: conic-gradient(from 140deg at 50% 87.5%, var(--_c));
-    --g1: conic-gradient(from 140deg at 50% 81.25%, var(--_c));
-    --g2: conic-gradient(from 140deg at 50% 75%, var(--_c));
-    --g3: conic-gradient(at 10% 20%, #0000 75%, #fff 0);
-    background:
-        linear-gradient(rgba(16, 10, 8, 0.44), rgba(16, 10, 8, 0.54)),
-        var(--g0) 0 calc(var(--s) / -4),
-        var(--g0) var(--s) calc(3 * var(--s) / 4),
-        var(--g1),
-        var(--g1) var(--s) var(--s),
-        var(--g2) 0 calc(var(--s) / 4),
-        var(--g2) var(--s) calc(5 * var(--s) / 4),
-        var(--g3) calc(var(--s) / -10) var(--s),
-        var(--g3) calc(9 * var(--s) / 10) calc(2 * var(--s)),
-        repeating-conic-gradient(from 45deg, #a31e39 0 25%, #31570e 0 50%);
+    /* Encabezado Gala Nocturna Año Nuevo (Azul Hyundai + Dorado Champaña y Plata) con alto contraste */
+    --ny-th: 34px;
+    background-color: #081833;
+    background-image:
+        linear-gradient(180deg, rgba(6, 15, 32, 0.34) 0%, rgba(6, 15, 32, 0.56) 100%),
+        radial-gradient(circle at 50% 45%, rgba(243, 226, 169, 0.65) 0 1px, transparent 1.4px),
+        radial-gradient(circle at 18% 72%, rgba(226, 232, 240, 0.52) 0 0.9px, transparent 1.3px),
+        repeating-linear-gradient(135deg, rgba(212, 175, 55, 0.14) 0 1px, transparent 1px 18px),
+        repeating-linear-gradient(45deg, rgba(226, 232, 240, 0.08) 0 1px, transparent 1px 18px),
+        linear-gradient(95deg, #061226 0%, #002c5f 48%, #091d3d 100%);
     background-size:
         100% 100%,
-        calc(2 * var(--s)) calc(2 * var(--s)),
-        calc(2 * var(--s)) calc(2 * var(--s)),
-        calc(2 * var(--s)) calc(2 * var(--s)),
-        calc(2 * var(--s)) calc(2 * var(--s)),
-        calc(2 * var(--s)) calc(2 * var(--s)),
-        calc(2 * var(--s)) calc(2 * var(--s)),
-        calc(2 * var(--s)) calc(2 * var(--s)),
-        calc(2 * var(--s)) calc(2 * var(--s)),
-        calc(2 * var(--s)) calc(2 * var(--s));
-    border-bottom: 2px solid #6b1526;
+        var(--ny-th) var(--ny-th),
+        calc(var(--ny-th) * 1.5) calc(var(--ny-th) * 1.5),
+        auto,
+        auto,
+        100% 100%;
+    border-bottom: 2px solid #d4af37;
     color: #ffffff;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
     font-size: 0.69rem;

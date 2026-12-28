@@ -683,16 +683,78 @@ body, #main-screen, .modern-bg {
 .corp-table th.col-tel { width: 108px; }
 .corp-table th.col-extra { width: 112px; }
 .corp-table th.col-servicio { width: 18%; }
-.corp-table th.col-fecha { width: 128px; }
-.corp-table th.col-estatus { width: 124px; }
+.corp-table th.col-fecha { width: 122px; }
+.corp-table th.col-estatus { width: 17%; min-width: 156px; }
 .corp-table th.col-accion { width: 146px; }
 
-.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
-.st-proactivo { background: #231f1c; }
+.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; flex-shrink: 0; }
+.st-proactivo { background: #c98a1c; }
 .st-reactivo { background: #c98a1c; }
 .st-agendado { background: #6b7b82; }
 .st-efectivo { background: #547a53; }
 .st-perdido { background: #722227; }
+
+.crm-cell-servicio { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.proactivo-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: rgba(35, 31, 28, 0.09);
+    color: #231f1c;
+    border: 1px solid rgba(35, 31, 28, 0.22);
+}
+.proactivo-est-wrap { display: flex; flex-direction: column; gap: 2px; line-height: 1.25; }
+.proactivo-est-top { display: inline-flex; align-items: center; }
+.proactivo-est-doc { font-size: 11.5px; font-weight: 700; color: var(--am-ink); }
+.proactivo-est-srv { font-size: 10.5px; font-weight: 600; color: #3d633c; }
+.proactivo-est-srv.is-pend { color: #8c6419; font-weight: 500; font-style: italic; }
+
+.proactivo-compare-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    text-align: left;
+    margin-bottom: 6px;
+}
+.proactivo-cmp-card {
+    background: #f6f4ee;
+    border: 1px solid rgba(84, 74, 63, 0.16);
+    border-radius: 12px;
+    padding: 12px 13px;
+}
+.proactivo-cmp-card.is-proactivo {
+    background: rgba(84, 122, 83, 0.08);
+    border-color: rgba(84, 122, 83, 0.32);
+}
+.proactivo-cmp-lbl {
+    display: block;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #6e655c;
+    margin-bottom: 5px;
+}
+.proactivo-cmp-val {
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
+    color: #231f1c;
+    margin-bottom: 6px;
+    line-height: 1.3;
+}
+.proactivo-cmp-meta {
+    font-size: 11px;
+    color: #5c534a;
+    line-height: 1.4;
+}
+@media (max-width: 560px) {
+    .proactivo-compare-grid { grid-template-columns: 1fr; }
+}
 
 .btn-action-clean { background: transparent; color: var(--am-ink); border: 1px solid var(--am-border); font-weight: 600; font-size: 11px; cursor: pointer; transition: 0.2s; padding: 5px 12px; display: inline-block; white-space: nowrap; border-radius: 999px; }
 .btn-action-clean:hover { background: var(--am-ink); color: #f7f5f0; border-color: var(--am-ink); }

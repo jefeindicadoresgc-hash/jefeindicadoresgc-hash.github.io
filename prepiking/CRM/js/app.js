@@ -2,11 +2,11 @@
 import { arrayUnion, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { db, collection, getDocs, doc, writeBatch, updateDoc } from './config/firebaseConfig.js?v=4.0';
 import { secondaryDb } from './config/firebaseSecondary.js?v=4.0';
-import { processMainBaseActivos, crossReferenceServicesActivos, enrichClientDataActivos, markEffectiveAppointments, confirmPrepikingAppointments } from './logic/activosLogic.js?v=4.0';
+import { processMainBaseActivos, crossReferenceServicesActivos, enrichClientDataActivos, markEffectiveAppointments, confirmPrepikingAppointments } from './logic/activosLogic.js?v=4.2';
 import { processPrimerServicioBase } from './logic/primerServicioLogic.js?v=4.0';
 import { processMainBaseInactivos } from './logic/inactivosLogic.js?v=4.0';
 import { initAuth, adminMode } from './auth/accessController.js?v=4.0';
-import { initPipelineManager } from './ui/pipelineManager.js?v=4.0';
+import { initPipelineManager } from './ui/pipelineManager.js?v=4.2';
 import { registrarMetaDiariaSilenciosa } from './logic/auditoriaLogic.js?v=4.0';
 import { renderKpiAdminDashboard } from './ui/kpiAdminManager.js?v=4.0';
 import { inicializarAvisoNovedades } from '../../js/core/aviso_novedades.js';
@@ -882,6 +882,8 @@ document.getElementById('btn-process-asesores').addEventListener('click', async 
                 .map(c => {
                     const data = { ultimo_servicio: c.ultimo_servicio, contactado: c.contactado };
                     if (c.servicio_proactivo) data.servicio_proactivo = c.servicio_proactivo;
+                    if (c.servicio_realizado) data.servicio_realizado = c.servicio_realizado;
+                    if (c.factura_proactivo) data.factura_proactivo = c.factura_proactivo;
                     return { id: c.firebaseId, data };
                 });
             if (ops.length > 0) {
@@ -912,6 +914,8 @@ document.getElementById('btn-confirm-purge').addEventListener('click', async () 
             if (client.firebaseId) {
                 const data = { ultimo_servicio: client.ultimo_servicio, contactado: client.contactado };
                 if (client.servicio_proactivo) data.servicio_proactivo = client.servicio_proactivo;
+                if (client.servicio_realizado) data.servicio_realizado = client.servicio_realizado;
+                if (client.factura_proactivo) data.factura_proactivo = client.factura_proactivo;
                 ops.push({ id: client.firebaseId, data });
             }
         });
@@ -977,10 +981,18 @@ if (btnEfectivas) {
                         paso_actual: u.paso_actual,
                         motivo_pausa: u.motivo_pausa || ''
                     };
+                    if (u.factura_efectiva) data.factura_efectiva = u.factura_efectiva;
                     if (u.logMsg) data.llamadas = arrayUnion(u.logMsg);
+                    if (u.esProactivoActualizado) {
+                        data.servicio_proactivo = 'Proactivo';
+                        data.fecha_proactivo = u.fecha_factura_efectiva;
+                        if (u.factura_efectiva) data.factura_proactivo = u.factura_efectiva;
+                        if (u.orden_efectiva) data.orden_proactivo = u.orden_efectiva;
+                    }
                     if (u.limpiarProactivo) {
                         data.servicio_proactivo = null;
                         data.orden_proactivo = null;
+                        data.factura_proactivo = null;
                         data.fecha_proactivo = null;
                         data.asesor_proactivo = null;
                     }
@@ -1692,7 +1704,14 @@ function renderTable() {
 
     const searchTerm = document.getElementById('search-input').value.toLowerCase().trim();
     if (searchTerm !== "") {
-        dataToShow = dataToShow.filter(d => String(d.orden || '').toLowerCase().includes(searchTerm) || String(d.vin || '').toLowerCase().includes(searchTerm) || String(d.cliente || '').toLowerCase().includes(searchTerm));
+        dataToShow = dataToShow.filter(d =>
+            String(d.orden || '').toLowerCase().includes(searchTerm) ||
+            String(d.orden_proactivo || '').toLowerCase().includes(searchTerm) ||
+            String(d.factura_proactivo || '').toLowerCase().includes(searchTerm) ||
+            String(d.factura_efectiva || '').toLowerCase().includes(searchTerm) ||
+            String(d.vin || '').toLowerCase().includes(searchTerm) ||
+            String(d.cliente || '').toLowerCase().includes(searchTerm)
+        );
     }
 
     const thead = document.querySelector('.corp-table thead');
@@ -1712,7 +1731,7 @@ function renderTable() {
         dynamicDateCol = '<th class="col-fecha">PRÓXIMO CONTACTO</th>';
         statusHeader = '<th class="col-estatus">CICLO INACTIVO</th>';
     } else if (currentFilter === 'proactivos') {
-        if (activeTab === 'primer') { dynamicDateCol = '<th class="col-fecha" style="color:#c98a1c;">FECHA FACTURA</th>'; statusHeader = ''; actionHeader = ''; }
+        if (activeTab === 'primer') { dynamicDateCol = '<th class="col-fecha" style="color:#c98a1c;">FECHA FACTURA</th>'; actionHeader = ''; }
         else { dynamicDateCol = '<th class="col-fecha">FECHA SERVICIO</th>'; }
     } else if (currentFilter === 'reactivos' || (activeTab === 'rezagados' && currentFilter === 'all')) {
         dynamicDateCol = '<th class="col-fecha">PRÓXIMO CONTACTO</th>';
@@ -1743,9 +1762,24 @@ function renderTable() {
         const cicloNormalCerrado = !esRezagado && d.tab_type !== 'inactivos' && (d.paso_actual || 0) >= 7;
         const colorTinto = '#722227';
 
+        const esProactivo = d.contactado === 'PROACTIVO' || d.contactado === 'PROACTIVO_CONFIRMADO';
+        const facProactivo = String(d.factura_efectiva || d.factura_proactivo || '').trim();
+        const ordProactivo = String(d.orden_proactivo || '').trim();
+        const servProacRaw = String(d.servicio_proactivo || '').trim();
+        const servProacReal = String(d.servicio_realizado || '').trim()
+            || (servProacRaw && servProacRaw !== 'Facturó Adelantado' && servProacRaw !== 'Proactivo' ? servProacRaw : '');
+
         let statusTag = '';
-        if (d.contactado === 'PROACTIVO') statusTag = `<span class="status-dot st-proactivo"></span>Por Confirmar`;
-        else if (d.contactado === 'PROACTIVO_CONFIRMADO') statusTag = '<span class="status-dot st-efectivo"></span>Confirmado';
+        if (esProactivo) {
+            const docRef = facProactivo
+                ? `Fac. ${facProactivo}`
+                : (ordProactivo ? `Ord. ${ordProactivo}` : 'Proactivo');
+            const dotCls = (d.contactado === 'PROACTIVO_CONFIRMADO' || servProacReal) ? 'st-efectivo' : 'st-proactivo';
+            const detHtml = servProacReal
+                ? `<span class="proactivo-est-srv">${escapeHtml(servProacReal)}</span>`
+                : `<span class="proactivo-est-srv is-pend">Pend. detalle de sábana</span>`;
+            statusTag = `<div class="proactivo-est-wrap"><span class="proactivo-est-top"><span class="status-dot ${dotCls}"></span><strong class="proactivo-est-doc">${escapeHtml(docRef)}</strong></span>${detHtml}</div>`;
+        }
         else if (d.contactado === 'PERDIDO') statusTag = '<span class="status-dot st-perdido"></span>Perdido';
         else if (d.contactado === 'CITA_EFECTIVA') statusTag = '<span class="status-dot st-efectivo"></span>Cita Efectiva';
         else if (d.agendo === 'SI') statusTag = '<span class="status-dot st-agendado"></span>Citado';
@@ -1774,8 +1808,13 @@ function renderTable() {
             tdAction = `<td style="text-align:right;">${actionButtons}</td>`;
         }
 
-        let servicioText = escapeHtml(d.servicio_proactivo || d.ultimo_servicio || 'Por verificar');
-        if (currentFilter === 'proactivos' && activeTab === 'primer') servicioText = `<span style="font-weight:600; color:var(--am-ink);">${escapeHtml(d.servicio_realizado || 'Servicio Confirmado')}</span>`;
+        const ultBaseRaw = String(d.ultimo_servicio || '').trim();
+        const ultBaseClean = (ultBaseRaw && ultBaseRaw !== 'Facturó Adelantado') ? ultBaseRaw : 'Por verificar';
+        let servicioText = escapeHtml(ultBaseClean);
+        if (esProactivo) {
+            const baseLabel = (activeTab === 'primer' && ultBaseClean === 'Por verificar') ? 'Primer Servicio' : ultBaseClean;
+            servicioText = `<span>${escapeHtml(baseLabel)}</span><span class="proactivo-pill">Proactivo</span>`;
+        }
 
         let fechaColHtml = escapeHtml(d.proximo_servicio || 'Sin Fecha');
         let statusTagOrDate = statusTag;
@@ -1836,7 +1875,6 @@ function renderTable() {
         let vinHtml = `<span class="crm-cell-sub" style="color:${esRezagado ? colorTinto : 'var(--am-muted)'};">${escapeHtml(d.vin || 'N/D')}</span>`;
 
         if (activeTab === 'primer' && currentFilter === 'proactivos') {
-            tdStatus = '';
             if (effectiveAdmin) vinHtml = `<a href="#" onclick="window.returnProactivoToReactivo('${safeId}'); return false;" class="crm-cell-sub" style="color:#c98a1c; text-decoration:underline; font-weight:800; cursor:pointer;" title="Clic para regresar a Reactivos">${escapeHtml(d.vin || 'N/D')} ↺</a>`;
         }
 
@@ -1859,11 +1897,11 @@ function renderTable() {
 
         html += `<tr style="${filaStyle}">
             ${tdMes}
-            <td style="${textColorStyle}"><strong>${escapeHtml(d.orden_proactivo || d.orden || 'N/D')}</strong><br>${vinHtml}</td>
+            <td style="${textColorStyle}"><strong>${escapeHtml(d.orden || d.orden_proactivo || 'N/D')}</strong><br>${vinHtml}</td>
             <td><div style="font-weight:700; ${textColorStyle}">${escapeHtml(d.cliente || 'Sin Nombre')}${origenPill}</div></td>
             <td style="${textColorStyle}">${escapeHtml(d.telefono || 'Pendiente')}</td>
             ${extraTd}
-            <td><div class="crm-cell-sub" style="color:${esRezagado ? colorTinto : 'var(--am-muted)'};">${servicioText}</div></td>
+            <td><div class="crm-cell-sub crm-cell-servicio" style="color:${esRezagado ? colorTinto : 'var(--am-muted)'};">${servicioText}</div></td>
             <td>${fechaColHtml}</td>
             ${tdStatus}
             ${tdAction}
@@ -1978,6 +2016,10 @@ window.returnProactivoToReactivo = async function(clientRef) {
             paso_actual: 0,
             servicio_proactivo: null,
             orden_proactivo: null,
+            factura_proactivo: null,
+            factura_efectiva: null,
+            servicio_realizado: null,
+            fecha_factura_efectiva: null,
             fecha_proactivo: null,
             asesor_proactivo: null
         };

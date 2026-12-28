@@ -265,10 +265,15 @@ export function initPipelineManager(dbRef, syncFn, renderFn) {
             btnProactivoNo.disabled = true;
             try {
                 const updateObj = {
+                    agendo: 'NO',
                     contactado: 'PENDIENTE',
                     paso_actual: 0,
                     servicio_proactivo: null,
                     orden_proactivo: null,
+                    factura_proactivo: null,
+                    factura_efectiva: null,
+                    servicio_realizado: null,
+                    fecha_factura_efectiva: null,
                     fecha_proactivo: null,
                     asesor_proactivo: null
                 };
@@ -495,6 +500,53 @@ window.jumpToStep = function (stepIndex) {
 window.openModal = function (clientRef) {
     const d = resolveClient(clientRef);
     if (!d) return showToast('No se encontró el registro del cliente.', 'error');
+
+    if (d.contactado === 'PROACTIVO' || d.contactado === 'PROACTIVO_CONFIRMADO') {
+        proactivoClientId = d.firebaseId;
+        const nameEl = document.getElementById('proactivo-name');
+        const vinEl = document.getElementById('proactivo-vin-text');
+        const cmpEl = document.getElementById('proactivo-compare-box');
+        const qEl = document.getElementById('proactivo-question-text');
+        const btnYes = document.getElementById('btn-proactivo-yes');
+
+        if (nameEl) nameEl.textContent = d.cliente || 'Sin Nombre';
+        if (vinEl) vinEl.textContent = d.vin || 'N/D';
+
+        const ultBase = (d.ultimo_servicio && d.ultimo_servicio !== 'Facturó Adelantado') ? d.ultimo_servicio : 'Por verificar';
+        const facP = String(d.factura_efectiva || d.factura_proactivo || '').trim();
+        const ordP = String(d.orden_proactivo || '').trim();
+        const servReal = String(d.servicio_realizado || '').trim();
+        const fechaP = d.fecha_factura_efectiva || d.fecha_proactivo || 'Sin fecha';
+        const asesorP = d.asesor_proactivo || 'N/A';
+
+        if (cmpEl) {
+            cmpEl.innerHTML = `
+                <div class="proactivo-cmp-card">
+                    <span class="proactivo-cmp-lbl">SERVICIO DEL MES BASE</span>
+                    <strong class="proactivo-cmp-val">${escapeHtml(ultBase)}</strong>
+                    <div class="proactivo-cmp-meta">Orden base: <b>${escapeHtml(d.orden || 'N/D')}</b></div>
+                    <div class="proactivo-cmp-meta">Fecha base: ${escapeHtml(d.fecha_ultima_factura || 'N/D')} · Próx. 6m: ${escapeHtml(d.proximo_servicio || 'N/D')}</div>
+                </div>
+                <div class="proactivo-cmp-card is-proactivo">
+                    <span class="proactivo-cmp-lbl">RETORNO PROACTIVO</span>
+                    <strong class="proactivo-cmp-val">${escapeHtml(servReal || 'Pendiente detalle de sábana')}</strong>
+                    <div class="proactivo-cmp-meta">${facP ? `Factura: <b>${escapeHtml(facP)}</b>` : 'Factura: <i>Sin folio aún</i>'}${ordP ? ` · Orden: <b>${escapeHtml(ordP)}</b>` : ''}</div>
+                    <div class="proactivo-cmp-meta">Fecha: ${escapeHtml(fechaP)} · Asesor: ${escapeHtml(asesorP)}</div>
+                </div>
+            `;
+        }
+
+        const yaConfirmado = d.contactado === 'PROACTIVO_CONFIRMADO';
+        if (btnYes) btnYes.classList.toggle('hidden', yaConfirmado);
+        if (qEl) {
+            qEl.textContent = yaConfirmado
+                ? 'Este retorno proactivo ya está confirmado. Si fue reparación o garantía, puedes regresarlo a Pendientes de Cita:'
+                : '¿Confirmas que este retorno corresponde a su mantenimiento o fue otra visita (reparación/garantía)?';
+        }
+
+        document.getElementById('proactivo-modal')?.classList.remove('hidden');
+        return;
+    }
 
     editingClientId = d.firebaseId;
     const finalIdx = getFinalStepIndex(d);

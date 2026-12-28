@@ -17,6 +17,28 @@ const readFileAsArrayBuffer = (file) => new Promise((resolve, reject) => {
     reader.readAsArrayBuffer(file);
 });
 
+function leerCampoExcelFlexible(row, nombresPosibles) {
+    if (!row || typeof row !== 'object') return '';
+    for (const nombre of nombresPosibles) {
+        if (row[nombre] !== undefined && row[nombre] !== null && String(row[nombre]).trim() !== '') {
+            return row[nombre];
+        }
+    }
+    const keys = Object.keys(row);
+    const targets = nombresPosibles.map(n => n.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim());
+    for (const k of keys) {
+        const normK = String(k).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+        if (targets.includes(normK) && row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== '') {
+            return row[k];
+        }
+    }
+    return '';
+}
+
+function normalizarFolioFactura(raw) {
+    return String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
+}
+
 //#region SECCIÓN 1: PROCESAMIENTO DE LA BASE INICIAL (Opción 1)
 export async function processMainBaseActivos(file, targetTab, mesTrabajo) {
     return new Promise(async (resolve, reject) => {
@@ -42,10 +64,11 @@ export async function processMainBaseActivos(file, targetTab, mesTrabajo) {
 
             // PASADA 1: Separar Mes Objetivo (hace 6 meses) vs Retornos Posteriores
             rawData.forEach((row, index) => {
-                const orden = String(row['NO. ORDEN'] || row['ORDEN'] || '').trim();
-                const cliente = String(row['CLIENTE'] || '').trim();
-                const vin = String(row['No. SERIE'] || row['VIN'] || '').trim().toUpperCase();
-                const fechaRaw = row['FECHA'] || row['FECHA FACTURA'] || '';
+                const orden = String(leerCampoExcelFlexible(row, ['NO. ORDEN', 'ORDEN', 'Orden']) || '').trim();
+                const factura = normalizarFolioFactura(leerCampoExcelFlexible(row, ['FACTURA', 'Factura', 'NO. FACTURA', 'NO.FACTURA', 'NO FACTURA']));
+                const cliente = String(leerCampoExcelFlexible(row, ['CLIENTE', 'Cliente']) || '').trim();
+                const vin = String(leerCampoExcelFlexible(row, ['No. SERIE', 'NO. SERIE', 'SERIE', 'VIN', 'NIV']) || '').trim().toUpperCase();
+                const fechaRaw = leerCampoExcelFlexible(row, ['FECHA', 'FECHA FACTURA', 'Fecha']);
 
                 if (!orden || orden.toLowerCase().includes('totales') || !cliente) {
                     discardedRecords.push(`Fila ${index + 2}: Ignorada (Orden/Cliente vacío o Totales)`);
@@ -62,7 +85,7 @@ export async function processMainBaseActivos(file, targetTab, mesTrabajo) {
                     const key = vin || `SIN_VIN_${orden}`;
                     const prev = baseObjetivoPorVin.get(key);
                     if (!prev || dateObj >= prev.dateObj) {
-                        baseObjetivoPorVin.set(key, { row, orden, cliente, vin: vin || 'N/D', dateObj });
+                        baseObjetivoPorVin.set(key, { row, orden, factura, cliente, vin: vin || 'N/D', dateObj });
                     }
                 } else if (dateObj > endOfTargetMonth && vin) {
                     const prevRet = retornosPosterioresPorVin.get(vin);
@@ -71,7 +94,8 @@ export async function processMainBaseActivos(file, targetTab, mesTrabajo) {
                             dateObj,
                             fechaStr: formatDateDDMMYYYY(dateObj),
                             orden,
-                            asesor: String(row['ASESOR'] || 'N/A').trim()
+                            factura,
+                            asesor: String(leerCampoExcelFlexible(row, ['ASESOR', 'Asesor']) || 'N/A').trim()
                         });
                     }
                 }
@@ -79,7 +103,7 @@ export async function processMainBaseActivos(file, targetTab, mesTrabajo) {
 
             // PASADA 2: Armar registros finales con fecha +6 meses y corte individual de -45 días
             let newRecords = [];
-            baseObjetivoPorVin.forEach(({ row, orden, cliente, vin, dateObj }) => {
+            baseObjetivoPorVin.forEach(({ row, orden, factura, cliente, vin, dateObj }) => {
                 const targetMonthLastDay = new Date(dateObj.getFullYear(), dateObj.getMonth() + 7, 0).getDate();
                 const safeDay = Math.min(dateObj.getDate(), targetMonthLastDay);
                 const proxDate = new Date(dateObj.getFullYear(), dateObj.getMonth() + 6, safeDay);
@@ -108,11 +132,13 @@ export async function processMainBaseActivos(file, targetTab, mesTrabajo) {
                     auto: String(row['AUTO'] || row['VEHICULO'] || 'N/D').trim(),
                     modelo_anio: String(row['MODELO'] || row['AÑO'] || 'N/D').trim()
                 };
+                if (factura) newClient.factura_ultima = factura;
 
                 if (esProactivo) {
                     newClient.fecha_proactivo = retorno.fechaStr;
                     newClient.orden_proactivo = retorno.orden;
-                    newClient.servicio_proactivo = "Facturó Adelantado";
+                    if (retorno.factura) newClient.factura_proactivo = retorno.factura;
+                    newClient.servicio_proactivo = "Proactivo";
                     newClient.asesor_proactivo = retorno.asesor;
                 }
 
@@ -181,16 +207,42 @@ export async function crossReferenceServicesActivos(files, currentDatabase) {
                 const rawAsesores = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { range: 3, defval: "" }); 
 
                 rawAsesores.forEach(row => {
-                    const orden = String(row['ORDEN'] || '').trim();
-                    const clasificacion = String(row['CLASIFICACION'] || '').trim().toUpperCase();
-                    const descripcion = String(row['DESCRIPCION'] || '').trim();
+                    const orden = String(leerCampoExcelFlexible(row, ['ORDEN', 'NO. ORDEN', 'Orden']) || '').trim();
+                    const factura = normalizarFolioFactura(leerCampoExcelFlexible(row, ['NO.FACTURA', 'NO. FACTURA', 'FACTURA', 'Factura']));
+                    const clasificacion = String(leerCampoExcelFlexible(row, ['CLASIFICACION', 'CLASIFICACIÓN']) || '').trim().toUpperCase();
+                    const descripcion = String(leerCampoExcelFlexible(row, ['DESCRIPCION', 'DESCRIPCIÓN']) || '').trim();
                     
                     if (orden && clasificacion) {
-                        if (!mapaOrdenes[orden]) mapaOrdenes[orden] = { lineas: [] };
-                        mapaOrdenes[orden].lineas.push({ clasificacion, descripcion });
+                        if (!mapaOrdenes[orden]) mapaOrdenes[orden] = { lineas: [], factura: '' };
+                        if (factura && !mapaOrdenes[orden].factura) mapaOrdenes[orden].factura = factura;
+                        mapaOrdenes[orden].lineas.push({ clasificacion, descripcion, factura });
                     }
                 });
             }
+
+            const extraerMejorServicio = (lineas) => {
+                const lineasMant = lineas.filter(l => l.clasificacion === 'MO DE MANTENIMIENTO');
+                if (lineasMant.length > 0) {
+                    let maxKms = -1;
+                    let mejor = "Mantenimiento";
+                    lineasMant.forEach(linea => {
+                        const match = linea.descripcion.match(/([\d,]+)\s*KMS/i);
+                        if (match) {
+                            const kmsNumber = parseInt(match[1].replace(/,/g, ''), 10);
+                            if (kmsNumber > maxKms) { maxKms = kmsNumber; mejor = linea.descripcion; }
+                        } else if (maxKms === -1 && linea.descripcion) {
+                            mejor = linea.descripcion;
+                        }
+                    });
+                    return { esMant: true, servicio: mejor };
+                }
+                const resumenOtros = lineas
+                    .map(l => l.descripcion || l.clasificacion)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .join(' · ');
+                return { esMant: false, servicio: resumenOtros || 'Servicio en Taller' };
+            };
 
             let pendingPurge = []; 
             let verified = []; 
@@ -198,23 +250,32 @@ export async function crossReferenceServicesActivos(files, currentDatabase) {
             
             currentDatabase.forEach(client => {
                 const dataTaller = mapaOrdenes[client.orden];
+                const dataProact = client.orden_proactivo ? mapaOrdenes[client.orden_proactivo] : null;
+                let updatedProact = false;
+
+                if (dataProact && dataProact.lineas.length > 0) {
+                    const infoP = extraerMejorServicio(dataProact.lineas);
+                    client.servicio_realizado = infoP.servicio;
+                    if (dataProact.factura) client.factura_proactivo = dataProact.factura;
+                    if (client.contactado === 'PROACTIVO' && infoP.esMant) {
+                        client.contactado = 'PROACTIVO_CONFIRMADO';
+                    }
+                    if (client.servicio_proactivo === 'Facturó Adelantado') {
+                        client.servicio_proactivo = 'Proactivo';
+                    }
+                    updatedProact = true;
+                }
                 
                 if (!dataTaller) { 
-                    unaffected.push(client); 
+                    if (updatedProact) verified.push(client);
+                    else unaffected.push(client); 
                 } else {
-                    const lineasMantenimiento = dataTaller.lineas.filter(linea => linea.clasificacion === 'MO DE MANTENIMIENTO');
-                    
-                    if (lineasMantenimiento.length > 0) {
-                        let maxKms = -1; let mejorServicio = "Mantenimiento"; 
-                        lineasMantenimiento.forEach(linea => {
-                            const match = linea.descripcion.match(/([\d,]+)\s*KMS/i);
-                            if (match) {
-                                const kmsNumber = parseInt(match[1].replace(/,/g, '')); 
-                                if (kmsNumber > maxKms) { maxKms = kmsNumber; mejorServicio = linea.descripcion; }
-                            } else { if(maxKms === -1) mejorServicio = linea.descripcion; }
-                        });
-                        
-                        client.ultimo_servicio = mejorServicio; 
+                    const infoBase = extraerMejorServicio(dataTaller.lineas);
+                    if (infoBase.esMant) {
+                        client.ultimo_servicio = infoBase.servicio;
+                        if (client.servicio_proactivo === 'Facturó Adelantado') {
+                            client.servicio_proactivo = 'Proactivo';
+                        }
                         verified.push(client);
                     } else {
                         client.motivos_eliminacion = dataTaller.lineas.map(l => `${l.clasificacion}: ${l.descripcion}`).join(' | ');
@@ -229,29 +290,6 @@ export async function crossReferenceServicesActivos(files, currentDatabase) {
 //#endregion
 
 //#region SECCIÓN 4: CITAS EFECTIVAS POR VIN (2 ASESORES + CORTE INDIVIDUAL -45 DÍAS + MULTIBASE/MULTIMES)
-function leerCampoExcelFlexible(row, nombresPosibles) {
-    if (!row || typeof row !== 'object') return '';
-    for (const nombre of nombresPosibles) {
-        if (row[nombre] !== undefined && row[nombre] !== null && String(row[nombre]).trim() !== '') {
-            return row[nombre];
-        }
-    }
-    const keys = Object.keys(row);
-    const targets = nombresPosibles.map(n => n.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim());
-    for (const k of keys) {
-        const normK = String(k).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
-        if (targets.includes(normK) && row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== '') {
-            return row[k];
-        }
-    }
-    return '';
-}
-
-function normalizarFolioFactura(raw) {
-    const limpio = String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
-    return limpio;
-}
-
 export async function markEffectiveAppointments(fileFacturas, filesAsesores, currentDatabase, mesTrabajo) {
     return new Promise(async (resolve, reject) => {
         try {
@@ -266,10 +304,11 @@ export async function markEffectiveAppointments(fileFacturas, filesAsesores, cur
             const mapFacturaData = {};
             rawFacturas.forEach(row => {
                 const factura = normalizarFolioFactura(leerCampoExcelFlexible(row, ['Factura', 'FACTURA', 'NO.FACTURA', 'NO. FACTURA', 'NO FACTURA']));
+                const orden = String(leerCampoExcelFlexible(row, ['NO. ORDEN', 'ORDEN', 'Orden']) || '').trim();
                 const vin = String(leerCampoExcelFlexible(row, ['No. SERIE', 'NO. SERIE', 'SERIE', 'VIN', 'NIV']) || '').trim().toUpperCase();
                 const fechaFac = leerCampoExcelFlexible(row, ['FECHA', 'FECHA FACTURA', 'Fecha']);
                 if (factura && vin) {
-                    const info = { vin, fechaFac };
+                    const info = { vin, fechaFac, factura, orden };
                     mapFacturaData[factura] = info;
                     const sinCeros = factura.replace(/^0+/, '');
                     if (sinCeros && !mapFacturaData[sinCeros]) mapFacturaData[sinCeros] = info;
@@ -284,6 +323,7 @@ export async function markEffectiveAppointments(fileFacturas, filesAsesores, cur
 
                 rawAsesores.forEach(row => {
                     const factura = normalizarFolioFactura(leerCampoExcelFlexible(row, ['NO.FACTURA', 'NO. FACTURA', 'FACTURA', 'Factura']));
+                    const ordenRow = String(leerCampoExcelFlexible(row, ['ORDEN', 'NO. ORDEN', 'Orden']) || '').trim();
                     const clasificacion = String(leerCampoExcelFlexible(row, ['CLASIFICACION', 'CLASIFICACIÓN']) || '').trim().toUpperCase();
                     const descripcion = String(leerCampoExcelFlexible(row, ['DESCRIPCION', 'DESCRIPCIÓN']) || '').trim();
 
@@ -295,11 +335,15 @@ export async function markEffectiveAppointments(fileFacturas, filesAsesores, cur
                                 mapVinToServicio[facData.vin] = {
                                     descripciones: [],
                                     fecha_factura: facData.fechaFac,
-                                    fechaObj: fechaActualObj
+                                    fechaObj: fechaActualObj,
+                                    factura: facData.factura || factura,
+                                    orden: facData.orden || ordenRow || ''
                                 };
                             } else if (fechaActualObj && (!mapVinToServicio[facData.vin].fechaObj || fechaActualObj > mapVinToServicio[facData.vin].fechaObj)) {
                                 mapVinToServicio[facData.vin].fecha_factura = facData.fechaFac;
                                 mapVinToServicio[facData.vin].fechaObj = fechaActualObj;
+                                mapVinToServicio[facData.vin].factura = facData.factura || factura;
+                                mapVinToServicio[facData.vin].orden = facData.orden || ordenRow || mapVinToServicio[facData.vin].orden;
                             }
                             if (descripcion) {
                                 mapVinToServicio[facData.vin].descripciones.push(descripcion);
@@ -316,7 +360,7 @@ export async function markEffectiveAppointments(fileFacturas, filesAsesores, cur
                 // SÍ se evalúan cuando llega su factura real de MO DE MANTENIMIENTO.
                 if (
                     client.contactado === 'CITA_EFECTIVA' ||
-                    client.contactado === 'PROACTIVO_CONFIRMADO'
+                    (client.contactado === 'PROACTIVO_CONFIRMADO' && client.factura_efectiva && client.servicio_realizado)
                 ) {
                     return;
                 }
@@ -331,7 +375,7 @@ export async function markEffectiveAppointments(fileFacturas, filesAsesores, cur
                     dataServicio.descripciones.forEach(desc => {
                         const match = desc.match(/([\d,]+)\s*KMS/i);
                         if (match) {
-                            const kmsNumber = parseInt(match[1].replace(/,/g, '')); 
+                            const kmsNumber = parseInt(match[1].replace(/,/g, ''), 10); 
                             if (kmsNumber > maxKms) { maxKms = kmsNumber; mejorServicio = desc; }
                         } else { if(maxKms === -1) mejorServicio = desc; }
                     });
@@ -352,8 +396,8 @@ export async function markEffectiveAppointments(fileFacturas, filesAsesores, cur
                             fechaProxServicio.getDate() - 45
                         );
                         if (fechaFactura < fechaCorte45) {
-                            // Si ya venía como PROACTIVO sin confirmar y ahora se confirma con MO DE MANTENIMIENTO, se confirma
-                            estatusFinal = client.contactado === 'PROACTIVO' ? 'PROACTIVO_CONFIRMADO' : 'PROACTIVO';
+                            // Ya trae factura + MO DE MANTENIMIENTO confirmado por sábana → PROACTIVO_CONFIRMADO
+                            estatusFinal = 'PROACTIVO_CONFIRMADO';
                         }
                     }
 
@@ -362,8 +406,9 @@ export async function markEffectiveAppointments(fileFacturas, filesAsesores, cur
                         ? 'inactivos'
                         : (esRezagado ? 'rezagados' : (client.tab_type === 'primer' ? 'primer' : 'activos'));
 
+                    const facTxt = dataServicio.factura ? ` · Fac. ${dataServicio.factura}` : '';
                     const fechaLog = formatLogTimestamp(new Date());
-                    const logMsg = `${fechaLog} | ${estatusFinal} CONFIRMADA POR TALLER (${fechaPrint}): ${mejorServicio}.`;
+                    const logMsg = `${fechaLog} | ${estatusFinal} CONFIRMADA POR TALLER (${fechaPrint}${facTxt}): ${mejorServicio}.`;
 
                     verifiedRecords.push({
                         firebaseId: client.firebaseId,
@@ -372,12 +417,15 @@ export async function markEffectiveAppointments(fileFacturas, filesAsesores, cur
                         seccion,
                         servicio_realizado: mejorServicio,
                         fecha_factura_efectiva: fechaPrint,
+                        factura_efectiva: dataServicio.factura || '',
+                        orden_efectiva: dataServicio.orden || '',
                         contactado: estatusFinal,
-                        agendo: estatusFinal === 'CITA_EFECTIVA' ? 'SI' : (client.agendo || 'NO'),
+                        agendo: estatusFinal === 'CITA_EFECTIVA' || estatusFinal === 'PROACTIVO_CONFIRMADO' ? 'SI' : (client.agendo || 'NO'),
                         paso_actual: getFinalStepIndex(client),
                         motivo_pausa: '',
                         logMsg,
-                        limpiarProactivo: estatusFinal === 'CITA_EFECTIVA' && Boolean(client.servicio_proactivo || client.orden_proactivo)
+                        esProactivoActualizado: estatusFinal === 'PROACTIVO' || estatusFinal === 'PROACTIVO_CONFIRMADO',
+                        limpiarProactivo: estatusFinal === 'CITA_EFECTIVA' && Boolean(client.servicio_proactivo || client.orden_proactivo || client.factura_proactivo)
                     });
                 }
             });

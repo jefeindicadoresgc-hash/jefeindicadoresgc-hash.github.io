@@ -405,15 +405,16 @@ window.sincronizarCitasEfectivasCRM = async function (claveMes, origen = '') {
             return { ok: false, motivo: 'falta_par', claveMes };
         }
 
-        // 1. Mapa Factura → { vin, fechaFac } SOLO del mismo mes (claveMes)
+        // 1. Mapa Factura → { vin, fechaFac, factura, orden } SOLO del mismo mes (claveMes)
         const mapFacturaData = {};
         Object.values(ordenesObj).forEach(ord => {
             if (!ord) return;
             const factura = normFolioFacturaCRM(ord.factura);
+            const orden = String(ord.orden || '').trim();
             const vin = String(ord.vin || '').trim().toUpperCase();
             const fechaFac = ord.fecha || '';
             if (factura && vin) {
-                const info = { vin, fechaFac };
+                const info = { vin, fechaFac, factura, orden };
                 mapFacturaData[factura] = info;
                 const sinCeros = factura.replace(/^0+/, '');
                 if (sinCeros && !mapFacturaData[sinCeros]) mapFacturaData[sinCeros] = info;
@@ -438,11 +439,15 @@ window.sincronizarCitasEfectivasCRM = async function (claveMes, origen = '') {
                     mapVinToServicio[facData.vin] = {
                         descripciones: [],
                         fecha_factura: facData.fechaFac,
-                        fechaObj: fechaActualObj
+                        fechaObj: fechaActualObj,
+                        factura: facData.factura || factura,
+                        orden: facData.orden || ''
                     };
                 } else if (fechaActualObj && (!mapVinToServicio[facData.vin].fechaObj || fechaActualObj > mapVinToServicio[facData.vin].fechaObj)) {
                     mapVinToServicio[facData.vin].fecha_factura = facData.fechaFac;
                     mapVinToServicio[facData.vin].fechaObj = fechaActualObj;
+                    mapVinToServicio[facData.vin].factura = facData.factura || factura;
+                    mapVinToServicio[facData.vin].orden = facData.orden || mapVinToServicio[facData.vin].orden;
                 }
                 if (desc) mapVinToServicio[facData.vin].descripciones.push(desc);
             });
@@ -487,7 +492,7 @@ window.sincronizarCitasEfectivasCRM = async function (claveMes, origen = '') {
 
         clientesMap.forEach(client => {
             if (!client || client.tab_type === 'papelera') return;
-            if (client.contactado === 'CITA_EFECTIVA' || client.contactado === 'PROACTIVO_CONFIRMADO') return;
+            if (client.contactado === 'CITA_EFECTIVA' || (client.contactado === 'PROACTIVO_CONFIRMADO' && client.factura_efectiva && client.servicio_realizado)) return;
 
             const dbVin = String(client.vin || '').trim().toUpperCase();
             if (!dbVin || dbVin === 'N/D') return;
@@ -523,7 +528,7 @@ window.sincronizarCitasEfectivasCRM = async function (claveMes, origen = '') {
                     fechaProxServicio.getDate() - 45
                 );
                 if (fechaFactura < fechaCorte45) {
-                    estatusFinal = client.contactado === 'PROACTIVO' ? 'PROACTIVO_CONFIRMADO' : 'PROACTIVO';
+                    estatusFinal = 'PROACTIVO_CONFIRMADO';
                 }
             }
 
@@ -531,21 +536,29 @@ window.sincronizarCitasEfectivasCRM = async function (claveMes, origen = '') {
                 ? formatFechaDDMMYYYY_CRM(fechaFactura)
                 : String(dataServicio.fecha_factura || '').trim();
             const pasoFinal = esInactivo ? 8 : (esRezagado ? 3 : 7);
-            const logMsg = `${fechaLog} | ${estatusFinal} CONFIRMADA POR TALLER (${fechaPrint}): ${mejorServicio}.`;
+            const facTxt = dataServicio.factura ? ` · Fac. ${dataServicio.factura}` : '';
+            const logMsg = `${fechaLog} | ${estatusFinal} CONFIRMADA POR TALLER (${fechaPrint}${facTxt}): ${mejorServicio}.`;
 
             const updateData = {
                 servicio_realizado: mejorServicio,
                 fecha_factura_efectiva: fechaPrint,
                 contactado: estatusFinal,
-                agendo: estatusFinal === 'CITA_EFECTIVA' ? 'SI' : (client.agendo || 'NO'),
+                agendo: (estatusFinal === 'CITA_EFECTIVA' || estatusFinal === 'PROACTIVO_CONFIRMADO') ? 'SI' : (client.agendo || 'NO'),
                 paso_actual: pasoFinal,
                 motivo_pausa: '',
                 llamadas: firebase.firestore.FieldValue.arrayUnion(logMsg)
             };
+            if (dataServicio.factura) updateData.factura_efectiva = dataServicio.factura;
 
-            if (estatusFinal === 'CITA_EFECTIVA' && Boolean(client.servicio_proactivo || client.orden_proactivo)) {
+            if (estatusFinal === 'PROACTIVO' || estatusFinal === 'PROACTIVO_CONFIRMADO') {
+                updateData.servicio_proactivo = 'Proactivo';
+                updateData.fecha_proactivo = fechaPrint;
+                if (dataServicio.factura) updateData.factura_proactivo = dataServicio.factura;
+                if (dataServicio.orden) updateData.orden_proactivo = dataServicio.orden;
+            } else if (estatusFinal === 'CITA_EFECTIVA' && Boolean(client.servicio_proactivo || client.orden_proactivo || client.factura_proactivo)) {
                 updateData.servicio_proactivo = null;
                 updateData.orden_proactivo = null;
+                updateData.factura_proactivo = null;
                 updateData.fecha_proactivo = null;
                 updateData.asesor_proactivo = null;
             }
