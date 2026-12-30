@@ -23,6 +23,12 @@ Esta guía sube tu página a **Google Cloud (Firebase Hosting)** usando tu proye
 | Seguimiento PSFU | `https://tablero-servicio-hyundai.web.app/psfu` | `https://tablero-servicio-hyundai.web.app/PSFU/` |
 | **KPI Gerencia (PC)** | `https://tablero-servicio-hyundai.web.app/kpi` | `https://tablero-servicio-hyundai.web.app/erick-kpi_hyundai/` |
 | **App Gerencia (Celular)** | `https://tablero-servicio-hyundai.web.app/movil/` | `https://tablero-servicio-hyundai.web.app/movil/` |
+| App Encargado de Taller | `https://tablero-servicio-hyundai.web.app/encargado-movil` | `https://tablero-servicio-hyundai.web.app/movil-encargado/` |
+| App Mecánicos / Técnicos | `https://tablero-servicio-hyundai.web.app/mecanico-movil` | `https://tablero-servicio-hyundai.web.app/movil-mecanico/` |
+| App Almacén / Refacciones | `https://tablero-servicio-hyundai.web.app/refacciones-movil` | `https://tablero-servicio-hyundai.web.app/movil-refacciones/` |
+| App Garantías | `https://tablero-servicio-hyundai.web.app/garantias-movil` | `https://tablero-servicio-hyundai.web.app/movil-garantias/` |
+| App Admin Órdenes | `https://tablero-servicio-hyundai.web.app/administrador-movil` | `https://tablero-servicio-hyundai.web.app/movil-administrador/` |
+| App Siniestros | `https://tablero-servicio-hyundai.web.app/siniestros-movil` | `https://tablero-servicio-hyundai.web.app/movil-siniestros/` |
 
 ---
 

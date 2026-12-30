@@ -233,7 +233,7 @@ test('R4 movil-refacciones: omits excluded modules/VIN history, unlocks Cotizado
         assert.equal(fbMock.getRtdb(ORDENES_DB_URL, 'notas/N7003/estatus_pieza'), 'Entregada');
 
         // 5. Ventas y Compras (Planta) strictly read-only table, no summary cards
-        env.document.querySelector('[data-nav="mas"]').click();
+        env.document.querySelector('[data-nav="planta"]').click();
         await flush(40);
         const plantaPanel = env.document.getElementById('mas-panel-planta');
         assert.equal(plantaPanel.querySelectorAll('input[type="file"], button[type="submit"]').length, 0);

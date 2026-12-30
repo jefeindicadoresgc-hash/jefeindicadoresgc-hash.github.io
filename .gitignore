@@ -11,8 +11,9 @@ cotizador_hyundai.py
 *.pem
 *.key
 
-# Dependencias y compilaciones
+# Dependencias, compilaciones y cachés locales
 node_modules/
+.firebase/
 
 # Archivos temporales y del sistema operativo
 .DS_Store
