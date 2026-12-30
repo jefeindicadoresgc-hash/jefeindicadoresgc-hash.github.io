@@ -346,12 +346,13 @@ export function mountIdeaGaeseonPanel(container, config = {}) {
 
     const rolId = String(config.rolId || "").trim();
     const isGerencia = Boolean(config.isGerencia);
+    const submitOnly = Boolean(config.submitOnly);
     const defaultArea = String(config.defaultArea || "").trim();
     const defaultNombre = String(config.defaultNombre || "").trim();
     const rtdbClient = config.db ? createRtdbClient(config.db, config.rtdbApi || null) : null;
 
     let ideas = [];
-    let showForm = false;
+    let showForm = submitOnly;
     let showHistSearch = false;
     let showSummaryDetails = false;
     let histQuery = { fromISO: "", toISO: "", text: "" };
@@ -362,7 +363,7 @@ export function mountIdeaGaeseonPanel(container, config = {}) {
         const preName = storedIdentity?.nombre || defaultNombre;
         const preArea = storedIdentity?.area || defaultArea;
 
-        const visibleIdeas = filterIdeasForRole(ideas, {
+        const visibleIdeas = submitOnly ? [] : filterIdeasForRole(ideas, {
             isGerencia,
             rolId,
             authorIdentity: storedIdentity,
@@ -371,20 +372,22 @@ export function mountIdeaGaeseonPanel(container, config = {}) {
             toISO: showHistSearch ? histQuery.toISO : "",
             text: showHistSearch ? histQuery.text : ""
         });
-        const summary = isGerencia ? buildGaeseonSummary(ideas) : null;
+        const summary = (!submitOnly && isGerencia) ? buildGaeseonSummary(ideas) : null;
 
         container.innerHTML = `
             <div class="ig-wrap">
                 <div class="ig-toolbar">
                     <div>
                         <h3 class="ig-h">Idea Gaeseon · Mejora Continua</h3>
-                        <div class="ig-sync" id="igSyncMeta">${escapeHtml(poller.getLastUpdatedText())}</div>
+                        ${submitOnly ? "" : `<div class="ig-sync" id="igSyncMeta">${escapeHtml(poller.getLastUpdatedText())}</div>`}
                     </div>
-                    <div class="ig-btn-row">
-                        <button type="button" class="ig-btn" data-ig-action="refresh">Actualizar ahora</button>
-                        <button type="button" class="ig-btn" data-ig-action="toggle-hist">Buscador de fechas anteriores</button>
-                        <button type="button" class="ig-btn ig-btn-primary" data-ig-action="toggle-form">+ Proponer Idea</button>
-                    </div>
+                    ${submitOnly ? "" : `
+                        <div class="ig-btn-row">
+                            <button type="button" class="ig-btn" data-ig-action="refresh">Actualizar ahora</button>
+                            <button type="button" class="ig-btn" data-ig-action="toggle-hist">Buscador de fechas anteriores</button>
+                            <button type="button" class="ig-btn ig-btn-primary" data-ig-action="toggle-form">+ Proponer Idea</button>
+                        </div>
+                    `}
                 </div>
 
                 ${isGerencia && summary ? `
@@ -442,13 +445,13 @@ export function mountIdeaGaeseonPanel(container, config = {}) {
                         <textarea class="ig-textarea" name="problema" rows="2" required placeholder="¿Qué problema o falla actual se observa? *"></textarea>
                         <textarea class="ig-textarea" name="propuesta" rows="2" required placeholder="¿Cuál es tu propuesta de mejora? *"></textarea>
                         <div style="display:flex; justify-content:flex-end; gap:8px;">
-                            <button type="button" class="ig-btn" data-ig-action="cancel-form">Cancelar</button>
+                            ${submitOnly ? "" : `<button type="button" class="ig-btn" data-ig-action="cancel-form">Cancelar</button>`}
                             <button type="submit" class="ig-btn ig-btn-primary">Enviar Idea</button>
                         </div>
                     </form>
                 ` : ""}
 
-                ${showHistSearch ? `
+                ${!submitOnly && showHistSearch ? `
                     <div class="ig-box">
                         <strong style="font-size:0.82rem;">Buscador de fechas anteriores (Ideas implementadas / historial)</strong>
                         <div class="ig-grid-2">
@@ -465,7 +468,7 @@ export function mountIdeaGaeseonPanel(container, config = {}) {
 
                 <div class="ig-fb">${escapeHtml(feedbackMsg)}</div>
 
-                <div style="display:flex; flex-direction:column; gap:10px;">
+                ${submitOnly ? "" : `<div style="display:flex; flex-direction:column; gap:10px;">
                     ${visibleIdeas.map((idea) => {
                         const cls = statusClass(idea.estado);
                         return `
@@ -505,7 +508,7 @@ export function mountIdeaGaeseonPanel(container, config = {}) {
                             </div>
                         `;
                     }).join("") || `<div class="ig-card" style="color:#64748b; font-size:0.84rem;">${isGerencia ? "No hay ideas registradas en este filtro." : "Aún no has enviado ideas desde este perfil/estación. ¡Comparte la primera con + Proponer Idea!"}</div>`}
-                </div>
+                </div>`}
             </div>
         `;
     };
@@ -616,9 +619,15 @@ export function mountIdeaGaeseonPanel(container, config = {}) {
             const payload = buildIdeaPayload(input, { rolId });
             saveGaeseonAuthorIdentity({ nombre: payload.autorNombre, area: payload.autorArea });
             await rtdbClient.pushItem(IDEAS_GAESEON_NODE, payload);
-            showForm = false;
-            feedbackMsg = "Idea Gaeseon enviada correctamente.";
-            await poller.refreshNow({ force: true });
+            if (submitOnly) {
+                showForm = true;
+                feedbackMsg = "¡Idea enviada correctamente!";
+                render();
+            } else {
+                showForm = false;
+                feedbackMsg = "Idea Gaeseon enviada correctamente.";
+                await poller.refreshNow({ force: true });
+            }
         } catch (err) {
             feedbackMsg = err?.message || "No se pudo enviar la idea.";
             render();
@@ -628,10 +637,10 @@ export function mountIdeaGaeseonPanel(container, config = {}) {
     container.addEventListener("click", handleClick);
     container.addEventListener("submit", handleSubmit);
     render();
-    poller.start();
+    if (!submitOnly) poller.start();
 
     return {
-        refresh: () => poller.refreshNow({ force: true }),
+        refresh: () => (submitOnly ? Promise.resolve(ideas) : poller.refreshNow({ force: true })),
         getIdeas: () => ideas,
         getSummary: () => buildGaeseonSummary(ideas),
         markConverted: async (ideaId, taskId) => {

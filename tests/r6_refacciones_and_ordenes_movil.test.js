@@ -119,7 +119,7 @@ test('R4 movil-refacciones: omits excluded modules/VIN history, unlocks Cotizado
     const ymNow = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
 
     fbMock.seedRtdb(PYTHON_DB_URL, 'citas_diarias', {
-        '178801': { Folio: '178801', Fecha: dmyTomorrow, Hora: '09:00', Cliente: 'Pedro Ruiz', Vehiculo: 'CRETA', VIN: 'MALC123456', Placas: 'YAA100', Servicio: 'Mto 10k', Asesor: '01 ASE- LUIS JARED' }
+        '178801': { Folio: '178801', Fecha: dmyTomorrow, Hora: '09:00', Cliente: 'Pedro Ruiz', Vehiculo: 'CRETA GLS IVT', VIN: 'MALC12345R0123456', Placas: 'YAA100', Servicio: 'Mto 10k', Asesor: '01 ASE- LUIS JARED' }
     });
     fbMock.seedRtdb(ORDENES_DB_URL, 'excel_meta', { fecha_subida: `${dmyToday} 09:00`, ts: 100 });
     fbMock.seedRtdb(ORDENES_DB_URL, 'excel_compartido', {
@@ -127,13 +127,15 @@ test('R4 movil-refacciones: omits excluded modules/VIN history, unlocks Cotizado
         datos_json: JSON.stringify([
             { Orden: 'G7001', Nombre: 'Lucía Gar', Auto: 'TUCSON', Asesor: 'LUIS JARED', Dias: 5 },
             { Orden: 'A7002', Nombre: 'Mario Sin', Auto: 'HB20', Asesor: 'EUGENIA', Dias: 9 },
-            { Orden: 'N7003', Nombre: 'Carla Nor', Auto: 'I10', Asesor: 'LUIS JARED', Dias: 3 }
+            { Orden: 'N7003', Nombre: 'Carla Nor', Auto: 'I10', Asesor: 'LUIS JARED', Dias: 3 },
+            { Orden: 'N7004', Nombre: 'Luis BO', Auto: 'CRETA', Asesor: 'LUIS JARED', Dias: 12 }
         ])
     });
     fbMock.seedRtdb(ORDENES_DB_URL, 'notas', {
         G7001: { estatus_pieza: 'En Pedido' },
         A7002: { estatus_pieza: 'En Pedido' },
-        N7003: { estatus_pieza: 'En Pedido' }
+        N7003: { estatus_pieza: 'En Pedido' },
+        N7004: { estatus_pieza: 'En Pedido', comentario: 'BO' }
     });
     fbMock.seedRtdb(PYTHON_DB_URL, `respaldos/${ymNow}`, {
         ventas: { mostrador: { obj: 100000, venta: 80000, costo: 50000 }, taller: { obj: 200000, venta: 210000, costo: 120000 } },
@@ -190,13 +192,16 @@ test('R4 movil-refacciones: omits excluded modules/VIN history, unlocks Cotizado
         assert.ok(ubiWrite && ubiWrite.merge === true, 'Layout must update ubicaciones_almacen via setDoc merge:true');
         assert.equal(fsStore.get('configuracion/ubicaciones_almacen').datos['2630035505'].extra, 'NIVEL 1 - S1');
 
-        // 3. Prepiking 1-tap statuses
+        // 3. Prepiking 1-tap statuses (Listas / Faltante only; full model + VIN year pill + service + copy VIN button)
         env.document.querySelector('[data-nav="prepiking"]').click();
         assert.match(env.document.getElementById('prepList').textContent, /178801/);
-
-        env.document.querySelector('[data-prep-act="lista"][data-folio="178801"]').click();
-        await flush(30);
-        assert.equal(fbMock.getRtdb(PYTHON_DB_URL, 'citas_diarias/178801/refacciones_prepiking/estatus'), 'confirmada');
+        assert.match(env.document.querySelector('.prep-veh-name').textContent, /CRETA GLS IVT/);
+        assert.equal(env.document.querySelector('.prep-anio-pill').textContent.trim(), '2024', 'Year pill must be derived from 10th VIN character R -> 2024');
+        assert.match(env.document.querySelector('.prep-serv-line').textContent, /Mto 10k/);
+        assert.ok(env.document.querySelector('[data-copy-vin="MALC12345R0123456"]'), 'Tap-to-copy VIN button must be rendered');
+        assert.equal(env.document.getElementById('prepStatusChips'), null, '#prepStatusChips must be removed');
+        assert.equal(env.document.getElementById('prepSearchInput'), null, '#prepSearchInput must be removed');
+        assert.equal(env.document.querySelector('[data-prep-act="entregada"]'), null, 'Prepiking must omit Entregada button');
 
         env.document.querySelector('[data-prep-act="faltante"][data-folio="178801"]').click();
         env.document.getElementById('sheetFaltanteTxt').value = 'Falta filtro aire';
@@ -207,14 +212,22 @@ test('R4 movil-refacciones: omits excluded modules/VIN history, unlocks Cotizado
         const lepaMsgs = Object.values(fbMock.getRtdb(PYTHON_DB_URL, 'mensajes_lepa') || {});
         assert.ok(lepaMsgs.some(m => m.para === 'citas:control' && m.folio === '178801'));
 
-        env.document.querySelector('[data-prep-act="entregada"][data-folio="178801"]').click();
-        env.document.getElementById('sheetEntregaDest').value = 'Mecánico Daniel';
-        env.document.getElementById('btnConfirmarEntregaPrep').click();
+        env.document.querySelector('[data-prep-act="lista"][data-folio="178801"]').click();
         await flush(30);
-        assert.equal(fbMock.getRtdb(PYTHON_DB_URL, 'citas_diarias/178801/refacciones_prepiking/estado_entrega'), 'entregada');
+        assert.equal(fbMock.getRtdb(PYTHON_DB_URL, 'citas_diarias/178801/refacciones_prepiking/estatus'), 'confirmada');
+        assert.equal(
+            env.document.querySelector('[data-prep-act="faltante"][data-folio="178801"]'),
+            null,
+            'Faltante button must be hidden once cita is marked Listas'
+        );
 
-        // 4. Ordenes 1-tap statuses
+        // 4. Ordenes 1-tap statuses + strict BO separation from En Pedido + compact cards
         env.document.querySelector('[data-nav="ordenes"]').click();
+        assert.equal(env.document.querySelector('[data-orden="N7004"]'), null, 'BO order N7004 must be excluded from En Pedido tab');
+        env.document.querySelector('[data-ord-tab="bo"]').click();
+        assert.ok(env.document.querySelector('[data-orden="N7004"]'), 'BO order N7004 must appear in Back Order tab');
+        env.document.querySelector('[data-ord-tab="pedido"]').click();
+
         env.document.querySelector('[data-ord-act="lista"][data-orden="G7001"]').click();
         await flush(30);
         assert.equal(fbMock.getRtdb(ORDENES_DB_URL, 'notas/G7001/estatus_pieza'), 'Pieza Llegó');
@@ -240,12 +253,44 @@ test('R4 movil-refacciones: omits excluded modules/VIN history, unlocks Cotizado
         assert.match(env.document.getElementById('plantaTbody').textContent, /MOBIS/);
         assert.match(env.document.getElementById('plantaTbody').textContent, /Mostrador/);
 
-        // 6. Mobile-first refactor checks: 4-tab nav, menu views, rack level chips, compact Prepiking expandable detail & SW v3
+        // 6. Round 2 & 3 mobile-first checks: 4-tab nav, animated menu checkbox + division badges, no user name, Prepiking no hist, Kaizen submitOnly, Planta cards & SW v5
         assert.equal(env.document.querySelectorAll('.r-nav .nav-item').length, 4, 'Bottom nav must have exactly 4 tabs');
         assert.equal(env.document.querySelector('h1.auth-title').textContent.trim(), 'Refacciones');
         assert.equal(env.document.querySelector('.auth-sub'), null);
         assert.equal(env.document.querySelector('.auth-hint'), null);
+        assert.equal(env.document.getElementById('btnPrepToggleHist'), null, '#btnPrepToggleHist must be removed from Prepiking');
+        assert.equal(env.document.getElementById('prepHistBox'), null, '#prepHistBox must be removed from Prepiking');
+        assert.equal(env.document.getElementById('menuUserLabel').textContent.trim(), 'Refacciones', 'User name must never be displayed in menu header');
+        assert.ok(env.document.querySelector('#plantaTbody .planta-card'), 'Planta must render mobile cards');
         assert.ok(env.document.getElementById('btnInstallApp'), 'Install button must exist on login');
+        assert.ok(env.document.getElementById('btnInstallAppMenu'), 'Install button must exist in menu');
+        assert.ok(env.document.getElementById('checkbox'), 'Animated hamburger checkbox must exist');
+        assert.ok(env.document.getElementById('menuBtnBadgeTotal'), 'Total menu badge must exist');
+        assert.ok(env.document.getElementById('navBadgeKaizen'), 'Kaizen badge must exist');
+        assert.ok(env.document.getElementById('navBadgeVacaciones'), 'Vacaciones badge must exist');
+        assert.ok(env.document.getElementById('navBadgeAuditoria'), 'Auditoria badge must exist');
+
+        // Menu checkbox sync & fixed Refacciones title
+        const chk = env.document.getElementById('checkbox');
+        chk.checked = true;
+        chk.dispatchEvent(new env.window.Event('change'));
+        assert.equal(env.document.getElementById('menuBackdrop').classList.contains('oculto'), false);
+        assert.equal(env.document.getElementById('menuUserLabel').textContent.trim(), 'Refacciones');
+        env.document.getElementById('btnCloseMenuSheet').click();
+        assert.equal(env.document.getElementById('menuBackdrop').classList.contains('oculto'), true);
+        assert.equal(chk.checked, false);
+
+        // Kaizen submitOnly mode: form visible immediately, no toolbar buttons or list
+        env.document.querySelector('[data-nav="kaizen"]').click();
+        await flush(30);
+        assert.ok(env.document.querySelector('#movilGaeseonRoot #igCreateForm'), 'Kaizen must open form directly in submitOnly mode');
+        assert.equal(env.document.querySelector('#movilGaeseonRoot [data-ig-action="refresh"]'), null);
+        assert.equal(env.document.querySelector('#movilGaeseonRoot .ig-card'), null);
+
+        // Tasks hides redundant refresh button in movil-refacciones
+        env.document.querySelector('[data-nav="tareas"]').click();
+        await flush(30);
+        assert.equal(env.document.querySelector('#movilTareasRoot [data-tt-action="refresh"]'), null, 'Redundant refresh btn must be hidden in movil-refacciones tasks');
 
         env.document.querySelector('[data-nav="layout"]').click();
         env.document.querySelector('[data-shelf-key="A1"]').click();
@@ -253,7 +298,7 @@ test('R4 movil-refacciones: omits excluded modules/VIN history, unlocks Cotizado
         assert.ok(env.document.querySelector('.rack-item-card.lvl-1'), 'Rack part card must have lvl-1 class');
 
         const swTxt = fs.readFileSync(path.join(REPO_ROOT, 'movil-refacciones/sw.js'), 'utf8');
-        assert.match(swTxt, /refacciones-hyundai-movil-v3/);
+        assert.match(swTxt, /refacciones-hyundai-movil-v6/);
     } finally {
         env.cleanup();
     }

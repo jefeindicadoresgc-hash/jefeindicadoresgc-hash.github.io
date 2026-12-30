@@ -174,26 +174,28 @@ html, body {
     box-shadow: 0 8px 20px rgba(0, 44, 95, 0.24);
 }
 
-.btn-install-subtle {
-    margin: 18px auto 0;
-    background: transparent;
-    border: none;
-    color: var(--ink-muted);
+.btn-install-app {
+    margin: 16px auto 0;
+    width: 100%;
+    min-height: 46px;
+    background: var(--hyundai-soft);
+    border: 1.5px solid rgba(0, 44, 95, 0.22);
+    color: var(--hyundai);
     font-family: inherit;
-    font-size: 0.82rem;
-    font-weight: 600;
-    padding: 10px 14px;
-    border-radius: 999px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    padding: 10px 16px;
+    border-radius: 14px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
+    gap: 8px;
     cursor: pointer;
-    min-height: 40px;
+    transition: background 0.15s ease, transform 0.12s ease;
 }
-.btn-install-subtle:active {
-    background: var(--surface-2);
-    color: var(--hyundai);
+.btn-install-app:active {
+    background: rgba(0, 44, 95, 0.16);
+    transform: scale(0.98);
 }
 
 /* ==================== 2. APP SHELL & BARRA SUPERIOR MINIMALISTA ==================== */
@@ -220,28 +222,29 @@ html, body {
     gap: 8px;
 }
 
-.r-top-btn {
-    width: 44px;
-    height: 44px;
-    min-width: 44px;
-    min-height: 44px;
+.r-refresh-btn {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
     border-radius: 12px;
-    border: none;
-    background: transparent;
-    color: var(--ink);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--hyundai);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     position: relative;
-    transition: background 0.15s ease, transform 0.12s ease;
+    transition: background 0.15s ease, transform 0.12s ease, border-color 0.15s ease;
 }
-.r-top-btn:active {
-    background: var(--surface-2);
-    transform: scale(0.94);
+.r-refresh-btn:active {
+    background: var(--hyundai-soft);
+    border-color: rgba(0, 44, 95, 0.22);
+    transform: scale(0.93);
 }
-.r-top-btn:disabled { opacity: 0.65; }
-.r-top-btn.is-syncing svg {
+.r-refresh-btn:disabled { opacity: 0.65; }
+.r-refresh-btn.is-syncing svg {
     animation: rSpin 0.85s linear infinite;
 }
 @keyframes rSpin {
@@ -265,10 +268,66 @@ html, body {
     text-overflow: ellipsis;
 }
 
+/* Menú hamburguesa animado (var(--ink), sin morado) nivelado 40x40 con #btnRefreshNow */
+.r-top-menu-wrap {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+}
+#checkbox { display: none; }
+.toggle {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition-duration: 0.5s;
+}
+.bars {
+    width: 100%;
+    height: 3px;
+    background-color: var(--ink);
+    border-radius: 4px;
+}
+#bar2 { transition-duration: 0.8s; }
+#bar1, #bar3 { width: 70%; }
+#checkbox:checked + .toggle .bars {
+    position: absolute;
+    transition-duration: 0.5s;
+}
+#checkbox:checked + .toggle #bar2 {
+    transform: scaleX(0);
+    transition-duration: 0.5s;
+}
+#checkbox:checked + .toggle #bar1 {
+    width: 100%;
+    transform: rotate(45deg);
+    transition-duration: 0.5s;
+}
+#checkbox:checked + .toggle #bar3 {
+    width: 100%;
+    transform: rotate(-45deg);
+    transition-duration: 0.5s;
+}
+#checkbox:checked + .toggle {
+    transition-duration: 0.5s;
+    transform: rotate(180deg);
+}
+
 .top-menu-badge {
     position: absolute;
-    top: 4px;
-    right: 4px;
+    top: 2px;
+    right: 2px;
     min-width: 18px;
     height: 18px;
     padding: 0 4px;
@@ -281,6 +340,7 @@ html, body {
     align-items: center;
     justify-content: center;
     box-shadow: 0 0 0 2px #FFFFFF;
+    pointer-events: none;
 }
 
 /* ==================== 3. MAIN, VISTAS Y ANIMACIÓN SWIPE ==================== */
@@ -368,11 +428,20 @@ html, body {
     margin-bottom: 8px;
 }
 
+.cot-vertical-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
 .r-grid-model {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 86px;
+    grid-template-columns: minmax(0, 1fr) 96px;
     gap: 8px;
-    margin-bottom: 8px;
+}
+@media (max-width: 370px) {
+    .r-grid-model {
+        grid-template-columns: 1fr;
+    }
 }
 
 .search-row {
@@ -486,32 +555,80 @@ html, body {
 
 .cot-item-card {
     border: 1px solid var(--border-strong);
-    border-radius: 13px;
-    padding: 10px;
+    border-radius: 14px;
+    padding: 12px;
     background: #FAFAFC;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 10px;
 }
-.cot-item-top {
+.cot-item-row-part {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 6px;
+    align-items: flex-end;
+    gap: 8px;
 }
-.cot-item-grid {
+.cot-item-part-wrap {
+    flex: 1;
+    min-width: 0;
+}
+.cot-item-del-btn {
+    border: 1px solid rgba(217, 45, 32, 0.28);
+    background: var(--err-bg);
+    color: var(--err);
+    border-radius: 11px;
+    padding: 0 12px;
+    min-height: 42px;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.cot-item-qty-price {
     display: grid;
-    grid-template-columns: 68px minmax(0, 1fr) 92px;
-    gap: 6px;
-    align-items: center;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
 }
-.cot-item-bottom {
+.cot-item-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border-strong);
+}
+.cot-item-meta-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
+}
+.cot-item-ubi {
     font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+    word-break: break-word;
+}
+.cot-item-disp-imp {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+.cot-disp-select {
+    width: auto;
+    min-width: 116px;
+    padding: 8px 10px;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+.cot-item-importe {
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: var(--hyundai);
+    text-align: right;
+    white-space: nowrap;
 }
 
 .totals-box {
@@ -963,11 +1080,27 @@ html, body {
 }
 .prep-details strong { color: var(--ink); }
 
+.prep-top-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.prep-hist-btn {
+    width: 100%;
+    min-height: 38px;
+}
+
 .op-tap-actions {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
     margin-top: 2px;
+}
+.prep-card .op-tap-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.prep-card .op-tap-actions.single-col {
+    grid-template-columns: 1fr;
 }
 .tap-btn {
     border: 1px solid var(--border-strong);
@@ -1014,6 +1147,80 @@ html, body {
     vertical-align: middle;
 }
 .empty-td { text-align: center; color: var(--ink-muted); padding: 18px !important; }
+
+/* Tarjetas Planta (Ventas y Compras — solo consulta móvil) */
+.planta-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.planta-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--hyundai);
+    border-radius: 15px;
+    padding: 13px 14px;
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.planta-card.is-ventas { border-left-color: var(--ok); }
+.planta-card.is-compras { border-left-color: var(--info); }
+
+.planta-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+}
+.planta-card-title-wrap {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+.planta-card-concepto {
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: var(--ink);
+}
+.planta-card-res {
+    font-size: 0.84rem;
+    font-weight: 800;
+    color: var(--hyundai);
+    text-align: right;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.planta-card-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border-strong);
+}
+.planta-metric {
+    background: var(--surface-2);
+    border-radius: 10px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.planta-metric span {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--ink-muted);
+}
+.planta-metric strong {
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: var(--ink);
+}
 
 .placeholder-card {
     text-align: center;

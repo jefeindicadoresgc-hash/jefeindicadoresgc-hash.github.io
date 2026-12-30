@@ -311,6 +311,12 @@ export function filterTasksForView(tasks, {
 
     return list.filter((t) => {
         if (!isSupervisor && rolId) {
+            const creadorId = String(t.creadoPorId || "").trim();
+            const creadorNom = normalizeText(t.creadoPorNombre || t.asignadoPor || "");
+            if (creadorId && !isSupervisorRole(creadorId)) return false;
+            if (!creadorId && creadorNom && !creadorNom.includes("GERENCIA") && !creadorNom.includes("SUPERVISOR") && !creadorNom.includes("ADMIN")) {
+                return false;
+            }
             const isLider = t.liderId === rolId;
             const isAyudante = Array.isArray(t.ayudantes) && t.ayudantes.some((a) => a && a.id === rolId);
             if (!isLider && !isAyudante) return false;
@@ -421,6 +427,7 @@ export function mountTeamTasksPanel(container, config = {}) {
     const isSupervisor = config.isSupervisor !== undefined
         ? Boolean(config.isSupervisor)
         : isSupervisorRole(rolId);
+    const hideRefreshBtn = Boolean(config.hideRefreshBtn);
     const rtdbClient = config.db ? createRtdbClient(config.db, config.rtdbApi || null) : null;
 
     let tasks = [];
@@ -573,7 +580,7 @@ export function mountTeamTasksPanel(container, config = {}) {
                         <span class="tt-sync-meta" id="ttSyncMeta">${escapeHtml(poller.getLastUpdatedText())}</span>
                     </div>
                     <div class="tt-btn-row">
-                        <button type="button" class="tt-btn" data-tt-action="refresh">Actualizar ahora</button>
+                        ${hideRefreshBtn ? "" : `<button type="button" class="tt-btn" data-tt-action="refresh">Actualizar ahora</button>`}
                         <button type="button" class="tt-btn" data-tt-action="toggle-hist">Buscador de fechas anteriores</button>
                         ${isSupervisor ? `<button type="button" class="tt-btn tt-btn-primary" data-tt-action="toggle-create">+ Nueva Tarea</button>` : ""}
                     </div>

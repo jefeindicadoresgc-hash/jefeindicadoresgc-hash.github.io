@@ -167,6 +167,7 @@ let perfilActual = null;
 let vistaActual = "cotizador";
 let deferredInstallPrompt = null;
 const expandedPrepFolios = new Set();
+const expandedOrdIds = new Set();
 
 function parseNivelSeccion(extraRaw) {
     const txt = String(extraRaw || "").trim();
@@ -198,10 +199,9 @@ let highlightedAnaquelKey = "";
 
 // Prepiking & Órdenes
 let citasCache = {};
+let ideasKaizenCache = {};
 let prepDia = "manana";
 let prepEstado = "todos";
-let prepSearch = "";
-let prepHist = { activo: false, fromISO: "", toISO: "" };
 
 let excelData = [];
 let excelToken = null;
@@ -379,12 +379,46 @@ async function autenticarClave(claveRaw) {
 
 function abrirMenuSheet() {
     const userEl = document.getElementById("menuUserLabel");
-    if (userEl) userEl.textContent = perfilActual?.nombre || "Refacciones";
+    if (userEl) userEl.textContent = "Refacciones";
     document.getElementById("menuBackdrop")?.classList.remove("oculto");
+    const chk = document.getElementById("checkbox");
+    if (chk) chk.checked = true;
 }
 
 function cerrarMenuSheet() {
     document.getElementById("menuBackdrop")?.classList.add("oculto");
+    const chk = document.getElementById("checkbox");
+    if (chk) chk.checked = false;
+}
+
+function esModoStandalone() {
+    return Boolean(
+        (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches)
+        || window.navigator?.standalone === true
+    );
+}
+
+function actualizarVisibilidadBotonesInstalacion(ocultar = false) {
+    const hide = ocultar || esModoStandalone();
+    ["btnInstallApp", "btnInstallAppMenu"].forEach((id) => {
+        document.getElementById(id)?.classList.toggle("oculto", hide);
+    });
+}
+
+async function dispararInstalacionApp() {
+    cerrarMenuSheet();
+    if (deferredInstallPrompt) {
+        try {
+            deferredInstallPrompt.prompt();
+            const choice = await deferredInstallPrompt.userChoice;
+            if (choice?.outcome === "accepted") {
+                actualizarVisibilidadBotonesInstalacion(true);
+            }
+        } catch { /* noop */ }
+        deferredInstallPrompt = null;
+    } else {
+        abrirGuiaInstalacionIOS();
+    }
 }
 
 function abrirGuiaInstalacionIOS() {
@@ -414,7 +448,7 @@ function entrarApp(perfil) {
     perfilActual = perfil;
     try { localStorage.setItem(SESSION_KEY, JSON.stringify(perfil)); } catch { /* noop */ }
     const userEl = document.getElementById("menuUserLabel");
-    if (userEl) userEl.textContent = perfil?.nombre || "Refacciones";
+    if (userEl) userEl.textContent = "Refacciones";
     document.getElementById("authGate").classList.add("oculto");
     document.getElementById("appShell").classList.remove("oculto");
     iniciarAppOperativa();
@@ -553,10 +587,11 @@ async function asegurarModeloCatalogo(modeloRaw) {
 
 async function sincronizarDatosOperativos() {
     const hoyKey = todayISO();
-    const [citasSnap, consumosSnap, notasSnap, excelRes] = await Promise.all([
+    const [citasSnap, consumosSnap, notasSnap, ideasSnap, excelRes] = await Promise.all([
         get(ref(dbCorporativo, "citas_diarias")).catch(() => null),
         get(ref(dbCorporativo, `consumos_inventario_dia/${hoyKey}`)).catch(() => null),
         get(ref(dbOrdenes, "notas")).catch(() => null),
+        get(ref(dbCorporativo, "ideas_gaeseon")).catch(() => null),
         fetchSharedExcelIfChanged(dbOrdenes, {
             metaPath: "excel_meta",
             dataPath: "excel_compartido",
@@ -569,6 +604,12 @@ async function sincronizarDatosOperativos() {
         citasCache = citasSnap.val() || {};
     } else if (citasSnap) {
         citasCache = {};
+    }
+
+    if (ideasSnap && ideasSnap.exists()) {
+        ideasKaizenCache = ideasSnap.val() || {};
+    } else if (ideasSnap) {
+        ideasKaizenCache = {};
     }
 
     if (consumosSnap && consumosSnap.exists()) {
@@ -600,7 +641,7 @@ async function sincronizarDatosOperativos() {
     renderPrepiking();
     renderOrdenes();
     actualizarBadgesNav();
-    if (vistaActual === "mas" && masTabActual === "planta") {
+    if (vistaActual === "planta") {
         await cargarPlantaConsulta();
     }
 }
@@ -702,25 +743,44 @@ function renderCotizadorItems() {
         const dispClass = !Number.isNaN(dispNum) && dispNum > 0 ? "ok" : "warn";
         return `
             <div class="cot-item-card" data-cot-idx="${idx}">
-                <div class="cot-item-top">
-                    <span class="status-pill ${dispClass}">Disp: ${escapeHtml(it.disponibilidad)}</span>
-                    <span style="font-size:0.72rem; color:var(--ink-muted);">📍 ${escapeHtml(it.ubicacion || "N/A")}</span>
-                    <button type="button" class="btn-ghost-sm" data-cot-del="${idx}" style="color:var(--err);">Quitar</button>
+                <div class="cot-item-row-part">
+                    <div class="cot-item-part-wrap">
+                        <label class="field-lbl">No. de Parte</label>
+                        <input type="text" class="r-input" value="${escapeHtml(it.numeroParte)}" placeholder="NO. PARTE" style="text-transform:uppercase; font-weight:700;" data-cot-field="numeroParte" data-idx="${idx}">
+                    </div>
+                    <button type="button" class="cot-item-del-btn" data-cot-del="${idx}">Quitar</button>
                 </div>
-                <div class="cot-item-grid">
-                    <input type="number" class="r-input" min="1" value="${escapeHtml(it.cantidad)}" data-cot-field="cantidad" data-idx="${idx}" aria-label="Cantidad">
-                    <input type="text" class="r-input" value="${escapeHtml(it.numeroParte)}" placeholder="NO. PARTE" style="text-transform:uppercase; font-weight:700;" data-cot-field="numeroParte" data-idx="${idx}">
-                    <input type="number" class="r-input" min="0" step="0.01" value="${escapeHtml(it.precioUnitario)}" placeholder="Precio" style="text-align:right;" data-cot-field="precioUnitario" data-idx="${idx}">
+
+                <div>
+                    <label class="field-lbl">Descripción</label>
+                    <input type="text" class="r-input" value="${escapeHtml(it.descripcion)}" placeholder="DESCRIPCIÓN DE LA REFACCIÓN" style="text-transform:uppercase;" data-cot-field="descripcion" data-idx="${idx}">
                 </div>
-                <input type="text" class="r-input" value="${escapeHtml(it.descripcion)}" placeholder="DESCRIPCIÓN" style="text-transform:uppercase;" data-cot-field="descripcion" data-idx="${idx}">
-                <div class="cot-item-bottom">
-                    <select class="r-select" style="width:auto; padding:5px 8px; font-size:0.76rem;" data-cot-field="disponibilidad" data-idx="${idx}">
-                        ${!Number.isNaN(dispNum) && dispNum > 0 ? `<option value="${escapeHtml(it.disponibilidad)}" selected>${escapeHtml(it.disponibilidad)} pz</option>` : ""}
-                        <option value="PDC" ${it.disponibilidad === "PDC" ? "selected" : ""}>PDC</option>
-                        <option value="BO" ${it.disponibilidad === "BO" ? "selected" : ""}>BO</option>
-                        <option value="0" ${it.disponibilidad === "0" ? "selected" : ""}>0</option>
-                    </select>
-                    <strong>Importe: ${formatMoney(imp)}</strong>
+
+                <div class="cot-item-qty-price">
+                    <div>
+                        <label class="field-lbl">Cantidad</label>
+                        <input type="number" class="r-input" min="1" inputmode="numeric" value="${escapeHtml(it.cantidad)}" data-cot-field="cantidad" data-idx="${idx}" aria-label="Cantidad">
+                    </div>
+                    <div>
+                        <label class="field-lbl">Precio Unitario</label>
+                        <input type="number" class="r-input" min="0" step="0.01" inputmode="decimal" value="${escapeHtml(it.precioUnitario)}" placeholder="0.00" style="text-align:right;" data-cot-field="precioUnitario" data-idx="${idx}">
+                    </div>
+                </div>
+
+                <div class="cot-item-footer">
+                    <div class="cot-item-meta-row">
+                        <span class="cot-item-ubi">📍 ${escapeHtml(it.ubicacion || "Sin ubicación")}</span>
+                        <span class="status-pill ${dispClass}">Disp: ${escapeHtml(it.disponibilidad)}</span>
+                    </div>
+                    <div class="cot-item-disp-imp">
+                        <select class="r-select cot-disp-select" data-cot-field="disponibilidad" data-idx="${idx}" aria-label="Disponibilidad">
+                            ${!Number.isNaN(dispNum) && dispNum > 0 ? `<option value="${escapeHtml(it.disponibilidad)}" selected>${escapeHtml(it.disponibilidad)} pz</option>` : ""}
+                            <option value="PDC" ${it.disponibilidad === "PDC" ? "selected" : ""}>PDC</option>
+                            <option value="BO" ${it.disponibilidad === "BO" ? "selected" : ""}>BO</option>
+                            <option value="0" ${it.disponibilidad === "0" ? "selected" : ""}>0</option>
+                        </select>
+                        <div class="cot-item-importe">Importe: ${formatMoney(imp)}</div>
+                    </div>
                 </div>
             </div>
         `;
@@ -1123,12 +1183,24 @@ function abrirSheetDetalleAnaquel(anaquelKey) {
 }
 
 // =========================================================================
-// 3. PREPIKING DE CITAS (UN TOQUE: LISTAS / FALTANTES / ENTREGADAS)
+// 3. PREPIKING DE CITAS (UN TOQUE: LISTAS / FALTANTE)
 // =========================================================================
+function obtenerAnioVehiculo(cita) {
+    const directo = String(cita?.Anio || cita?.anio || cita?.Modelo || cita?.modelo_anio || "").trim();
+    if (/^(19|20)\d{2}$/.test(directo)) return directo;
+    const mVeh = String(cita?.Vehiculo || "").match(/\b((?:19|20)\d{2})\b/);
+    if (mVeh) return mVeh[1];
+    const vin = String(cita?.VIN || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    if (vin.length >= 10) {
+        const anio = MAPA_ANIO_VIN[vin.charAt(9)];
+        if (anio) return String(anio);
+    }
+    return "";
+}
+
 function getEstadoPrepiking(cita) {
     const rp = cita?.refacciones_prepiking;
     if (!rp || typeof rp !== "object") return "pendiente";
-    if (rp.estado_entrega === "entregada") return "entregada";
     if (rp.estatus === "rechazada" || rp.estado_entrega === "faltante") return "rechazada";
     if (rp.estatus === "confirmada" || rp.estado_entrega === "lista_apartada") return "confirmada";
     return "pendiente";
@@ -1148,39 +1220,17 @@ function renderPrepiking() {
     const btnHoy = document.querySelector('[data-prep-dia="hoy"]');
     if (btnMan) {
         btnMan.textContent = `Próximo día (${futuras.length})`;
-        btnMan.classList.toggle("activa", prepDia === "manana" && !prepHist.activo);
+        btnMan.classList.toggle("activa", prepDia === "manana");
     }
     if (btnHoy) {
         btnHoy.textContent = `Hoy (${deHoy.length})`;
-        btnHoy.classList.toggle("activa", prepDia === "hoy" && !prepHist.activo);
+        btnHoy.classList.toggle("activa", prepDia === "hoy");
     }
 
-    let base = [];
-    if (prepHist.activo && (prepHist.fromISO || prepHist.toISO)) {
-        const fromInt = prepHist.fromISO ? parseDMYInt(prepHist.fromISO) : 0;
-        const toInt = prepHist.toISO ? parseDMYInt(prepHist.toISO) : 0;
-        base = todas.filter((c) => {
-            const cInt = parseDMYInt(c.Fecha);
-            if (!cInt) return false;
-            if (fromInt && cInt < fromInt) return false;
-            if (toInt && cInt > toInt) return false;
-            return true;
-        });
-    } else {
-        base = prepDia === "manana" ? futuras : deHoy;
-    }
+    const base = prepDia === "manana" ? futuras : deHoy;
 
-    const q = normalizeText(prepSearch);
     const filtradas = base
-        .filter((c) => {
-            const est = getEstadoPrepiking(c);
-            if (prepEstado !== "todos" && est !== prepEstado) return false;
-            if (q) {
-                const hay = normalizeText(`${c.Folio || ""} ${c.Cliente || ""} ${c.Vehiculo || ""} ${c.VIN || ""} ${c.Placas || ""} ${c.Servicio || ""} ${c.Asesor || ""}`);
-                if (!hay.includes(q)) return false;
-            }
-            return true;
-        })
+        .filter((c) => prepEstado === "todos" || getEstadoPrepiking(c) === prepEstado)
         .sort((a, b) => parseDMYInt(a.Fecha) - parseDMYInt(b.Fecha) || String(a.Hora || "").localeCompare(String(b.Hora || "")));
 
     if (filtradas.length === 0) {
@@ -1191,13 +1241,18 @@ function renderPrepiking() {
     listEl.innerHTML = filtradas.map((c) => {
         const est = getEstadoPrepiking(c);
         const rp = c.refacciones_prepiking || {};
-        const cardCls = est === "confirmada" ? "st-ok" : (est === "rechazada" ? "st-err" : (est === "entregada" ? "st-info" : ""));
-        const pillCls = est === "confirmada" ? "ok" : (est === "rechazada" ? "err" : (est === "entregada" ? "info" : "warn"));
+        const cardCls = est === "confirmada" ? "st-ok" : (est === "rechazada" ? "st-err" : "");
+        const pillCls = est === "confirmada" ? "ok" : (est === "rechazada" ? "err" : "warn");
         const pillTxt = est === "confirmada"
             ? "Listas"
-            : (est === "rechazada" ? "Faltante" : (est === "entregada" ? "Entregada" : "Pendiente"));
+            : (est === "rechazada" ? "Faltante" : "Pendiente");
         const folioStr = String(c.Folio || "");
         const expanded = expandedPrepFolios.has(folioStr);
+        const esLista = est === "confirmada";
+        const vehCompleto = String(c.Vehiculo || "").trim() || "Vehículo sin especificar";
+        const anioVeh = obtenerAnioVehiculo(c);
+        const vinClean = String(c.VIN || "").trim().toUpperCase();
+        const tieneVin = Boolean(vinClean && vinClean !== "S/V" && vinClean !== "N/D");
 
         return `
             <article class="op-card prep-card ${cardCls} ${expanded ? "is-expanded" : ""}" data-prep-folio="${escapeHtml(folioStr)}">
@@ -1209,8 +1264,13 @@ function renderPrepiking() {
                         </div>
                         <span class="status-pill ${pillCls}">${escapeHtml(pillTxt)}</span>
                     </div>
+                    <div class="prep-veh-row">
+                        <span class="prep-veh-name">${escapeHtml(vehCompleto)}</span>
+                        ${anioVeh ? `<span class="prep-anio-pill">${escapeHtml(anioVeh)}</span>` : ""}
+                    </div>
+                    <div class="prep-serv-line">${escapeHtml(c.Servicio || "Servicio sin especificar")}</div>
                     <div class="prep-row-2">
-                        <div class="prep-client-veh"><strong>${escapeHtml(c.Cliente || "Sin nombre")}</strong>${c.Vehiculo ? ` · ${escapeHtml(c.Vehiculo)}` : ""}</div>
+                        <div class="prep-client-veh"><strong>${escapeHtml(c.Cliente || "Sin nombre")}</strong></div>
                         <button type="button" class="prep-toggle-btn" data-prep-toggle="${escapeHtml(folioStr)}" aria-expanded="${expanded ? "true" : "false"}">
                             <span>${expanded ? "Ocultar" : "Detalle"}</span>
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
@@ -1219,15 +1279,19 @@ function renderPrepiking() {
                 </div>
                 ${rp.faltante ? `<div class="prep-faltante-bar">Faltante: ${escapeHtml(rp.faltante)}</div>` : ""}
                 <div class="prep-details">
+                    <div><strong>Modelo / Año:</strong> ${escapeHtml(vehCompleto)}${anioVeh ? ` (${escapeHtml(anioVeh)})` : ""}</div>
                     <div><strong>Fecha:</strong> ${escapeHtml(c.Fecha || "—")} · <strong>Asesor:</strong> ${escapeHtml(c.Asesor || "—")}</div>
-                    <div><strong>VIN:</strong> ${escapeHtml(c.VIN || "S/V")} · <strong>Placas:</strong> ${escapeHtml(c.Placas || "S/P")}</div>
-                    <div><strong>Servicio:</strong> ${escapeHtml(c.Servicio || "—")}</div>
-                    ${rp.entregada_a ? `<div><strong>Entregada a:</strong> ${escapeHtml(rp.entregada_a)}</div>` : ""}
+                    <div><strong>Placas:</strong> ${escapeHtml(c.Placas || "S/P")}</div>
+                    <div class="prep-vin-row">
+                        <strong>VIN:</strong>
+                        ${tieneVin
+                            ? `<button type="button" class="prep-vin-btn" data-copy-vin="${escapeHtml(vinClean)}" title="Toca para copiar VIN">${escapeHtml(vinClean)} · Copiar</button>`
+                            : `<span>S/V</span>`}
+                    </div>
                 </div>
-                <div class="op-tap-actions">
-                    <button type="button" class="tap-btn tap-ok ${est === "confirmada" ? "is-current" : ""}" data-prep-act="lista" data-folio="${escapeHtml(folioStr)}">Listas</button>
-                    <button type="button" class="tap-btn tap-err ${est === "rechazada" ? "is-current" : ""}" data-prep-act="faltante" data-folio="${escapeHtml(folioStr)}">Faltante</button>
-                    <button type="button" class="tap-btn tap-info ${est === "entregada" ? "is-current" : ""}" data-prep-act="entregada" data-folio="${escapeHtml(folioStr)}">Entregada</button>
+                <div class="op-tap-actions ${esLista ? "single-col" : ""}">
+                    <button type="button" class="tap-btn tap-ok ${esLista ? "is-current" : ""}" data-prep-act="lista" data-folio="${escapeHtml(folioStr)}">Listas</button>
+                    ${esLista ? "" : `<button type="button" class="tap-btn tap-err ${est === "rechazada" ? "is-current" : ""}" data-prep-act="faltante" data-folio="${escapeHtml(folioStr)}">Faltante</button>`}
                 </div>
             </article>
         `;
@@ -1320,35 +1384,6 @@ async function actualizarEstadoPrepiking(folio, accion) {
         });
         return;
     }
-
-    if (accion === "entregada") {
-        openSheet(
-            `Entregar Refacciones · Folio ${folio}`,
-            `${cita.Cliente || ""} · ${cita.Vehiculo || ""}`,
-            `
-                <label class="field-lbl">Entregadas a (Orden o Mecánico)</label>
-                <input type="text" id="sheetEntregaDest" class="r-input" value="${escapeHtml(cita.refacciones_prepiking?.entregada_a || cita.tecnico || "")}" placeholder="Ej. Mecánico Daniel / Orden N12345">
-                <button type="button" class="btn-primary" id="btnConfirmarEntregaPrep" style="width:100%;">Confirmar Entrega</button>
-            `
-        );
-        document.getElementById("btnConfirmarEntregaPrep")?.addEventListener("click", async () => {
-            const destino = String(document.getElementById("sheetEntregaDest")?.value || "").trim() || "Taller / Orden";
-            const payload = {
-                estatus: "confirmada",
-                estado_entrega: "entregada",
-                faltante: "",
-                entregada_a: destino,
-                ts: Date.now(),
-                fechaStr
-            };
-            await update(ref(dbCorporativo, `citas_diarias/${folio}`), { refacciones_prepiking: payload });
-            cita.refacciones_prepiking = payload;
-            closeSheet();
-            renderPrepiking();
-            actualizarBadgesNav();
-            showToast(`Entregadas a ${destino} ✓`);
-        });
-    }
 }
 
 // =========================================================================
@@ -1377,6 +1412,10 @@ function getOrdenesExtraidas() {
     return out;
 }
 
+function esOrdenPedidoRegular(o) {
+    return o.estatusPieza === "En Pedido" && !esSeguimientoBO(o.comentario);
+}
+
 function renderOrdenes() {
     const listEl = document.getElementById("ordList");
     if (!listEl) return;
@@ -1384,7 +1423,7 @@ function renderOrdenes() {
     const todas = getOrdenesExtraidas().filter((o) => !o.esPorCancelar);
 
     const counts = {
-        pedido: todas.filter((o) => o.estatusPieza === "En Pedido").length,
+        pedido: todas.filter(esOrdenPedidoRegular).length,
         incompletos: todas.filter((o) => o.letra === "A" && o.estatusPieza === "Llegó Incompleto").length,
         bo: todas.filter((o) => esSeguimientoBO(o.comentario)).length,
         garantias: todas.filter((o) => o.letra === "G" && o.cargaGarantia === "Pendiente de Cargar").length,
@@ -1412,7 +1451,7 @@ function renderOrdenes() {
 
     const filtradas = todas
         .filter((o) => {
-            if (ordTab === "pedido" && o.estatusPieza !== "En Pedido") return false;
+            if (ordTab === "pedido" && !esOrdenPedidoRegular(o)) return false;
             if (ordTab === "incompletos" && !(o.letra === "A" && o.estatusPieza === "Llegó Incompleto")) return false;
             if (ordTab === "bo" && !esSeguimientoBO(o.comentario)) return false;
             if (ordTab === "garantias" && !(o.letra === "G" && o.cargaGarantia === "Pendiente de Cargar")) return false;
@@ -1440,28 +1479,43 @@ function renderOrdenes() {
 
     listEl.innerHTML = filtradas.slice(0, 120).map((o) => {
         const st = o.estatusPieza || "Sin estatus";
-        const cardCls = st === "Pieza Llegó" ? "st-ok" : (st === "Llegó Incompleto" || st === "En Pedido" ? "st-err" : (st === "Entregada" ? "st-info" : ""));
-        const pillCls = st === "Pieza Llegó" ? "ok" : (st === "Entregada" ? "info" : (st === "Llegó Incompleto" || st === "En Pedido" ? "err" : "warn"));
+        const esBo = esSeguimientoBO(o.comentario);
+        const cardCls = st === "Pieza Llegó" ? "st-ok" : (st === "Llegó Incompleto" || st === "En Pedido" || esBo ? "st-err" : (st === "Entregada" ? "st-info" : ""));
+        const pillCls = st === "Pieza Llegó" ? "ok" : (st === "Entregada" ? "info" : (st === "Llegó Incompleto" || st === "En Pedido" || esBo ? "err" : "warn"));
+        const pillTxt = esBo && st === "En Pedido" ? "Back Order" : st;
+        const ordId = String(o.orden || "");
+        const expanded = expandedOrdIds.has(ordId);
 
         return `
-            <article class="op-card ${cardCls}" data-orden="${escapeHtml(o.orden)}">
-                <div class="op-top">
-                    <div>
-                        <strong>${escapeHtml(o.orden)} · ${o.dias}d</strong>
-                        <div class="op-meta">
-                            <strong>${escapeHtml(o.cliente || "Sin nombre")}</strong> · ${escapeHtml(o.vehiculo)}<br>
-                            Asesor: ${escapeHtml(o.asesor || "—")}${o.fechaPromesa ? ` · Promesa: ${escapeHtml(o.fechaPromesa)}` : ""}
+            <article class="op-card prep-card ord-card ${cardCls} ${expanded ? "is-expanded" : ""}" data-orden="${escapeHtml(ordId)}">
+                <div class="prep-card-head" data-ord-toggle="${escapeHtml(ordId)}">
+                    <div class="prep-row-1">
+                        <div>
+                            <span class="prep-folio">${escapeHtml(ordId)}</span>
+                            <span class="prep-hora">· ${o.dias}d</span>
                         </div>
+                        <span class="status-pill ${pillCls}">${escapeHtml(pillTxt)}</span>
                     </div>
-                    <span class="status-pill ${pillCls}">${escapeHtml(st)}</span>
+                    <div class="prep-row-2">
+                        <div class="prep-client-veh"><strong>${escapeHtml(o.cliente || "Sin nombre")}</strong>${o.vehiculo ? ` · ${escapeHtml(o.vehiculo)}` : ""}</div>
+                        <button type="button" class="prep-toggle-btn" data-ord-toggle="${escapeHtml(ordId)}" aria-expanded="${expanded ? "true" : "false"}">
+                            <span>${expanded ? "Ocultar" : "Detalle"}</span>
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                        </button>
+                    </div>
                 </div>
-                ${o.comentario ? `<div style="font-size:0.75rem;"><strong>Seg.:</strong> ${escapeHtml(o.comentario)}</div>` : ""}
-                ${o.detalleIncompleto ? `<div style="font-size:0.75rem; color:var(--err); font-weight:700;">Faltante: ${escapeHtml(o.detalleIncompleto)}</div>` : ""}
-                ${o.entregadaA ? `<div style="font-size:0.75rem; color:var(--info); font-weight:700;">Entregada a: ${escapeHtml(o.entregadaA)}</div>` : ""}
+                ${o.detalleIncompleto ? `<div class="prep-faltante-bar">Faltante: ${escapeHtml(o.detalleIncompleto)}</div>` : ""}
+                <div class="prep-details">
+                    <div><strong>Asesor:</strong> ${escapeHtml(o.asesor || "—")}${o.fechaPromesa ? ` · <strong>Promesa:</strong> ${escapeHtml(o.fechaPromesa)}` : ""}</div>
+                    <div><strong>Seguimiento:</strong> ${escapeHtml(o.comentario || "Sin seguimiento")}</div>
+                    ${o.detalleIncompleto ? `<div><strong>Faltante:</strong> ${escapeHtml(o.detalleIncompleto)}</div>` : ""}
+                    ${o.entregadaA ? `<div><strong>Entregada a:</strong> ${escapeHtml(o.entregadaA)}</div>` : ""}
+                    <div><strong>VIN:</strong> ${escapeHtml(o.vin || "S/V")}</div>
+                </div>
                 <div class="op-tap-actions">
-                    <button type="button" class="tap-btn tap-ok ${st === "Pieza Llegó" ? "is-current" : ""}" data-ord-act="lista" data-orden="${escapeHtml(o.orden)}">Listas / Apartadas</button>
-                    <button type="button" class="tap-btn tap-err ${st === "En Pedido" || st === "Llegó Incompleto" ? "is-current" : ""}" data-ord-act="faltante" data-orden="${escapeHtml(o.orden)}">Faltantes / Por pedir</button>
-                    <button type="button" class="tap-btn tap-info ${st === "Entregada" ? "is-current" : ""}" data-ord-act="entregada" data-orden="${escapeHtml(o.orden)}">Entregadas</button>
+                    <button type="button" class="tap-btn tap-ok ${st === "Pieza Llegó" ? "is-current" : ""}" data-ord-act="lista" data-orden="${escapeHtml(ordId)}">Listas</button>
+                    <button type="button" class="tap-btn tap-err ${st === "En Pedido" || st === "Llegó Incompleto" ? "is-current" : ""}" data-ord-act="faltante" data-orden="${escapeHtml(ordId)}">Faltante</button>
+                    <button type="button" class="tap-btn tap-info ${st === "Entregada" ? "is-current" : ""}" data-ord-act="entregada" data-orden="${escapeHtml(ordId)}">Entregada</button>
                 </div>
             </article>
         `;
@@ -1594,18 +1648,39 @@ function actualizarBadgesNav() {
 
     const todasOrd = getOrdenesExtraidas().filter((o) => !o.esPorCancelar);
     const ordPend = todasOrd.filter((o) =>
-        o.estatusPieza === "En Pedido"
+        esOrdenPedidoRegular(o)
+        || esSeguimientoBO(o.comentario)
         || (o.letra === "A" && o.estatusPieza === "Llegó Incompleto")
         || (o.letra === "G" && o.cargaGarantia === "Pendiente de Cargar")
     ).length;
 
-    const ordTxt = ordPend > 99 ? "99+" : String(ordPend);
-    ["navBadgeOrdenes", "menuBtnBadgeOrdenes"].forEach((id) => {
+    const setBadge = (id, count) => {
         const el = document.getElementById(id);
         if (!el) return;
-        el.textContent = ordTxt;
-        el.classList.toggle("oculto", ordPend <= 0);
-    });
+        const n = Math.max(0, Number(count) || 0);
+        el.textContent = n > 99 ? "99+" : String(n);
+        el.classList.toggle("oculto", n <= 0);
+    };
+
+    const kaizenPend = Object.values(ideasKaizenCache || {}).filter((idea) => {
+        if (!idea || typeof idea !== "object") return false;
+        const est = String(idea.estado || "");
+        if (est === "Implementada (validada)" || est === "Descartada / Pospuesta") return false;
+        const esDeRefacciones = idea.autorRolId === "refacciones:area"
+            || normalizeText(idea.autorArea || "").includes("REFACCION")
+            || normalizeText(idea.areaAplica || "").includes("REFACCION");
+        return esDeRefacciones;
+    }).length;
+
+    const vacPend = 0;
+    const audPend = 0;
+    const totalMenu = ordPend + kaizenPend + vacPend + audPend;
+
+    setBadge("navBadgeOrdenes", ordPend);
+    setBadge("navBadgeKaizen", kaizenPend);
+    setBadge("navBadgeVacaciones", vacPend);
+    setBadge("navBadgeAuditoria", audPend);
+    setBadge("menuBtnBadgeTotal", totalMenu);
 }
 
 // =========================================================================
@@ -1679,19 +1754,35 @@ function renderPlantaTabla() {
     });
 
     if (filtradas.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="empty-td">Sin registros para el periodo o filtro.</td></tr>`;
+        tbody.innerHTML = `<div class="empty-state">Sin registros para el periodo o filtro.</div>`;
         return;
     }
 
-    tbody.innerHTML = filtradas.map((r) => `
-        <tr>
-            <td>${escapeHtml(r.catLbl)}</td>
-            <td><strong>${escapeHtml(r.concepto)}</strong></td>
-            <td style="text-align:right;">${escapeHtml(r.obj)}</td>
-            <td style="text-align:right; font-weight:700;">${escapeHtml(r.real)}</td>
-            <td style="text-align:right; font-weight:700;">${escapeHtml(r.res)}</td>
-        </tr>
-    `).join("");
+    tbody.innerHTML = filtradas.map((r) => {
+        const isVentas = r.cat === "VENTAS";
+        const pillCls = isVentas ? "ok" : "info";
+        return `
+            <article class="planta-card ${isVentas ? "is-ventas" : "is-compras"}">
+                <div class="planta-card-top">
+                    <div class="planta-card-title-wrap">
+                        <span class="planta-card-concepto">${escapeHtml(r.concepto)}</span>
+                        <span class="status-pill ${pillCls}">${escapeHtml(r.catLbl)}</span>
+                    </div>
+                    <span class="planta-card-res">${escapeHtml(r.res)}</span>
+                </div>
+                <div class="planta-card-grid">
+                    <div class="planta-metric">
+                        <span>Objetivo</span>
+                        <strong>${escapeHtml(r.obj)}</strong>
+                    </div>
+                    <div class="planta-metric">
+                        <span>Real</span>
+                        <strong>${escapeHtml(r.real)}</strong>
+                    </div>
+                </div>
+            </article>
+        `;
+    }).join("");
 }
 
 // =========================================================================
@@ -1717,7 +1808,8 @@ function asegurarPanelTareas() {
                 db: dbCorporativo,
                 rtdbApi,
                 rolId: "refacciones:area",
-                isSupervisor: false
+                isSupervisor: false,
+                hideRefreshBtn: true
             });
         }
     }
@@ -1732,7 +1824,8 @@ function asegurarPanelKaizen() {
                 rtdbApi,
                 rolId: "refacciones:area",
                 isGerencia: false,
-                defaultArea: "Refacciones"
+                defaultArea: "Refacciones",
+                submitOnly: true
             });
         }
     }
@@ -1872,39 +1965,26 @@ function registrarEventosDOM() {
         }
     });
 
-    // Instalación PWA (Android nativo + guía iOS)
-    const btnInstall = document.getElementById("btnInstallApp");
-    const isStandalone = Boolean(
-        (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches)
-        || window.navigator?.standalone === true
-    );
-    if (btnInstall && isStandalone) {
-        btnInstall.classList.add("oculto");
-    }
+    // Instalación PWA (Android automático + guía iOS, sincronizada en Login y Menú)
+    actualizarVisibilidadBotonesInstalacion();
     window.addEventListener("beforeinstallprompt", (e) => {
         e.preventDefault();
         deferredInstallPrompt = e;
-        btnInstall?.classList.remove("oculto");
+        actualizarVisibilidadBotonesInstalacion(false);
     });
     window.addEventListener("appinstalled", () => {
         deferredInstallPrompt = null;
-        btnInstall?.classList.add("oculto");
+        actualizarVisibilidadBotonesInstalacion(true);
         showToast("App instalada ✓");
     });
-    btnInstall?.addEventListener("click", async () => {
-        if (deferredInstallPrompt) {
-            try {
-                deferredInstallPrompt.prompt();
-                await deferredInstallPrompt.userChoice;
-            } catch { /* noop */ }
-            deferredInstallPrompt = null;
-        } else {
-            abrirGuiaInstalacionIOS();
-        }
-    });
+    document.getElementById("btnInstallApp")?.addEventListener("click", dispararInstalacionApp);
+    document.getElementById("btnInstallAppMenu")?.addEventListener("click", dispararInstalacionApp);
 
     document.getElementById("btnLogout")?.addEventListener("click", cerrarSesion);
-    document.getElementById("btnMenuSheet")?.addEventListener("click", abrirMenuSheet);
+    document.getElementById("checkbox")?.addEventListener("change", (e) => {
+        if (e.target.checked) abrirMenuSheet();
+        else cerrarMenuSheet();
+    });
     document.getElementById("btnCloseMenuSheet")?.addEventListener("click", cerrarMenuSheet);
     document.getElementById("menuBackdrop")?.addEventListener("click", (e) => {
         if (e.target.id === "menuBackdrop") cerrarMenuSheet();
@@ -2084,38 +2164,21 @@ function registrarEventosDOM() {
         const btn = e.target.closest("[data-prep-dia]");
         if (!btn) return;
         prepDia = btn.dataset.prepDia;
-        prepHist.activo = false;
-        renderPrepiking();
-    });
-    document.getElementById("prepStatusChips")?.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-prep-est]");
-        if (!btn) return;
-        prepEstado = btn.dataset.prepEst;
-        document.querySelectorAll("[data-prep-est]").forEach((b) => b.classList.toggle("activa", b.dataset.prepEst === prepEstado));
-        renderPrepiking();
-    });
-    document.getElementById("prepSearchInput")?.addEventListener("input", (e) => {
-        prepSearch = e.target.value || "";
-        renderPrepiking();
-    });
-    document.getElementById("btnPrepToggleHist")?.addEventListener("click", () => {
-        document.getElementById("prepHistBox")?.classList.toggle("oculto");
-    });
-    document.getElementById("btnPrepHistApply")?.addEventListener("click", () => {
-        prepHist = {
-            activo: true,
-            fromISO: document.getElementById("prepHistFrom")?.value || "",
-            toISO: document.getElementById("prepHistTo")?.value || ""
-        };
-        renderPrepiking();
-    });
-    document.getElementById("btnPrepHistClear")?.addEventListener("click", () => {
-        prepHist = { activo: false, fromISO: "", toISO: "" };
-        document.getElementById("prepHistFrom").value = "";
-        document.getElementById("prepHistTo").value = "";
         renderPrepiking();
     });
     document.getElementById("prepList")?.addEventListener("click", (e) => {
+        const copyBtn = e.target.closest("[data-copy-vin]");
+        if (copyBtn) {
+            e.stopPropagation();
+            const vin = String(copyBtn.dataset.copyVin || "").trim();
+            if (!vin) return;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(vin).then(() => showToast(`VIN copiado: ${vin}`)).catch(() => showToast(`VIN: ${vin}`));
+            } else {
+                showToast(`VIN: ${vin}`);
+            }
+            return;
+        }
         const actBtn = e.target.closest("[data-prep-act]");
         if (actBtn) {
             actualizarEstadoPrepiking(actBtn.dataset.folio, actBtn.dataset.prepAct);
@@ -2167,7 +2230,24 @@ function registrarEventosDOM() {
     });
     document.getElementById("ordList")?.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-ord-act]");
-        if (btn) actualizarEstadoOrden(btn.dataset.orden, btn.dataset.ordAct);
+        if (btn) {
+            actualizarEstadoOrden(btn.dataset.orden, btn.dataset.ordAct);
+            return;
+        }
+        const toggleEl = e.target.closest("[data-ord-toggle]");
+        if (toggleEl) {
+            const ordId = toggleEl.dataset.ordToggle;
+            const card = toggleEl.closest(".ord-card");
+            if (!ordId || !card) return;
+            const nowExpanded = !card.classList.contains("is-expanded");
+            card.classList.toggle("is-expanded", nowExpanded);
+            if (nowExpanded) expandedOrdIds.add(ordId);
+            else expandedOrdIds.delete(ordId);
+            const btnTxt = card.querySelector(".prep-toggle-btn span");
+            const btnEl = card.querySelector(".prep-toggle-btn");
+            if (btnTxt) btnTxt.textContent = nowExpanded ? "Ocultar" : "Detalle";
+            if (btnEl) btnEl.setAttribute("aria-expanded", nowExpanded ? "true" : "false");
+        }
     });
 
     // Ventas y Compras (Planta) — solo consulta
