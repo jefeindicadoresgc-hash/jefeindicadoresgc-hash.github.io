@@ -1015,6 +1015,62 @@ html, body {
     color: var(--ink-muted);
     margin-left: 4px;
 }
+.prep-veh-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+.prep-veh-name {
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: var(--hyundai);
+    line-height: 1.25;
+    word-break: break-word;
+}
+.prep-anio-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--hyundai);
+    color: #FFFFFF;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+.prep-serv-line {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+    line-height: 1.32;
+    word-break: break-word;
+}
+.prep-vin-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+.prep-vin-btn {
+    border: 1px solid rgba(0, 44, 95, 0.25);
+    background: var(--surface);
+    color: var(--hyundai);
+    border-radius: 8px;
+    padding: 4px 9px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.76rem;
+    font-weight: 800;
+    cursor: pointer;
+    letter-spacing: 0.03em;
+}
+.prep-vin-btn:active {
+    background: var(--hyundai);
+    color: #FFFFFF;
+}
 .prep-row-2 {
     display: flex;
     justify-content: space-between;
