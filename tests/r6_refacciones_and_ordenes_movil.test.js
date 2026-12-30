@@ -232,13 +232,28 @@ test('R4 movil-refacciones: omits excluded modules/VIN history, unlocks Cotizado
         await flush(30);
         assert.equal(fbMock.getRtdb(ORDENES_DB_URL, 'notas/N7003/estatus_pieza'), 'Entregada');
 
-        // 5. Ventas y Compras (Planta) strictly read-only table, no summary cards
-        env.document.querySelector('[data-nav="mas"]').click();
+        // 5. Ventas y Compras (Planta) strictly read-only table, no summary cards (via menu drawer)
+        env.document.querySelector('[data-nav="planta"]').click();
         await flush(40);
         const plantaPanel = env.document.getElementById('mas-panel-planta');
         assert.equal(plantaPanel.querySelectorAll('input[type="file"], button[type="submit"]').length, 0);
         assert.match(env.document.getElementById('plantaTbody').textContent, /MOBIS/);
         assert.match(env.document.getElementById('plantaTbody').textContent, /Mostrador/);
+
+        // 6. Mobile-first refactor checks: 4-tab nav, menu views, rack level chips, compact Prepiking expandable detail & SW v3
+        assert.equal(env.document.querySelectorAll('.r-nav .nav-item').length, 4, 'Bottom nav must have exactly 4 tabs');
+        assert.equal(env.document.querySelector('h1.auth-title').textContent.trim(), 'Refacciones');
+        assert.equal(env.document.querySelector('.auth-sub'), null);
+        assert.equal(env.document.querySelector('.auth-hint'), null);
+        assert.ok(env.document.getElementById('btnInstallApp'), 'Install button must exist on login');
+
+        env.document.querySelector('[data-nav="layout"]').click();
+        env.document.querySelector('[data-shelf-key="A1"]').click();
+        assert.ok(env.document.querySelector('[data-lvl-filter="1"]'), 'Rack sheet must show N1 level filter chip');
+        assert.ok(env.document.querySelector('.rack-item-card.lvl-1'), 'Rack part card must have lvl-1 class');
+
+        const swTxt = fs.readFileSync(path.join(REPO_ROOT, 'movil-refacciones/sw.js'), 'utf8');
+        assert.match(swTxt, /refacciones-hyundai-movil-v3/);
     } finally {
         env.cleanup();
     }

@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#002C5F">
+    <meta name="theme-color" content="#071326">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <meta name="apple-mobile-web-app-title" content="Refacciones Coatza">
-    <title>Hyundai Coatza · Almacén y Refacciones</title>
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Refacciones">
+    <title>Refacciones · Hyundai Coatzacoalcos</title>
 
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" type="image/svg+xml" href="./icon.svg">
@@ -20,8 +20,8 @@
 </head>
 <body>
 
-    <!-- 1. PANTALLA DE ACCESO (CLAVE REFACCIONES) -->
-    <div id="authGate" class="auth-gate" aria-label="Acceso Almacén y Refacciones">
+    <!-- 1. PANTALLA DE ACCESO (ESTILO GALA NOCTURNA PORTAL · ESCALADO MÓVIL) -->
+    <div id="authGate" class="auth-gate" aria-label="Acceso Refacciones">
         <div class="auth-card">
             <div class="auth-brand-badge" aria-hidden="true">
                 <svg viewBox="0 0 180 100" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -29,53 +29,56 @@
                     <path d="M46 79 L65 21 L81 21 L72 47 C85 42 101 42 112 37 L120 21 L136 21 L117 79 L101 79 L110 53 C96 58 80 59 69 64 L62 79 Z" fill="#FFFFFF"/>
                 </svg>
             </div>
-            <h1 class="auth-title">Almacén y Refacciones</h1>
-            <p class="auth-sub">Hyundai Coatzacoalcos · App Operativa Móvil</p>
+            <h1 class="auth-title">Refacciones</h1>
 
             <form id="authForm" class="auth-form" autocomplete="off">
-                <label class="field-lbl" for="authKeyInput">Clave de acceso Refacciones</label>
-                <input type="password" id="authKeyInput" class="r-input auth-input" placeholder="Ingresa tu clave (ej. YCD0)" autocapitalize="characters" required>
+                <input type="password" id="authKeyInput" class="r-input auth-input" placeholder="Ingresa tu clave" aria-label="Ingresa tu clave" autocapitalize="characters" required>
                 <div class="auth-error" id="authError"></div>
                 <button type="submit" id="btnAuthSubmit" class="btn-primary auth-submit">Ingresar</button>
             </form>
 
-            <p class="auth-hint">Acceso exclusivo para personal de Almacén / Refacciones.</p>
+            <button type="button" id="btnInstallApp" class="btn-install-subtle" aria-label="Instalar aplicación en tu teléfono">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span id="installAppLabel">Instalar app en tu teléfono</span>
+            </button>
         </div>
     </div>
 
     <!-- 2. APP SHELL -->
     <div id="appShell" class="app-shell oculto">
 
-        <!-- HEADER COMPACTO -->
+        <!-- BARRA SUPERIOR MINIMALISTA (2 BOTONES 44x44 + TÍTULO CORTO) -->
         <header class="r-header">
-            <div class="r-brand">
-                <span class="r-logo-mark" aria-hidden="true">
-                    <svg viewBox="0 0 180 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <ellipse cx="90" cy="50" rx="78" ry="41" stroke="#FFFFFF" stroke-width="10"/>
-                        <path d="M46 79 L65 21 L81 21 L72 47 C85 42 101 42 112 37 L120 21 L136 21 L117 79 L101 79 L110 53 C96 58 80 59 69 64 L62 79 Z" fill="#FFFFFF"/>
-                    </svg>
-                </span>
-                <div class="r-brand-txt">
-                    <div class="r-title" id="headerViewTitle">Cotizador</div>
-                    <div class="r-subtitle" id="headerSyncMeta">Sin actualizar</div>
-                </div>
+            <button type="button" class="r-top-btn" id="btnRefreshNow" title="Actualizar ahora" aria-label="Actualizar ahora">
+                <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                    <polyline points="21 3 21 9 15 9"/>
+                </svg>
+            </button>
+
+            <div class="r-header-center">
+                <h2 class="r-header-title" id="headerViewTitle">Cotizar</h2>
             </div>
-            <div class="r-header-actions">
-                <button type="button" class="r-pill-btn" id="btnRefreshNow" title="Actualizar ahora">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-                    <span>Actualizar ahora</span>
-                </button>
-                <button type="button" class="r-icon-btn" id="btnLogout" title="Cambiar usuario" aria-label="Cambiar usuario">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-                </button>
-            </div>
+
+            <button type="button" class="r-top-btn r-top-menu-btn" id="btnMenuSheet" title="Menú" aria-label="Abrir menú">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                    <line x1="3" y1="6" x2="21" y2="6"/>
+                    <line x1="3" y1="12" x2="21" y2="12"/>
+                    <line x1="3" y1="18" x2="21" y2="18"/>
+                </svg>
+                <span class="top-menu-badge oculto" id="menuBtnBadgeOrdenes">0</span>
+            </button>
         </header>
 
-        <!-- CONTENIDO PRINCIPAL -->
-        <main class="r-main">
+        <!-- CONTENIDO PRINCIPAL (CON SWIPE HORIZONTAL ENTRE LAS 4 PESTAÑAS) -->
+        <main class="r-main" id="rMainSwipe">
 
-            <!-- ==================== VISTA 1: COTIZADOR (SIN CANDADO NI BÚSQUEDA VIN PASADA) ==================== -->
-            <section id="view-cotizador" class="r-view activa">
+            <!-- ==================== VISTA 1: COTIZADOR ==================== -->
+            <section id="view-cotizador" class="r-view activa" data-tab-index="0">
                 <div class="card">
                     <div class="card-head">
                         <div>
@@ -144,7 +147,7 @@
                 </div>
 
                 <!-- Partidas cotizadas -->
-                <div class="card">
+                <div class="card cot-summary-card">
                     <div class="card-head">
                         <div>
                             <h2 class="card-title">Partidas</h2>
@@ -163,20 +166,20 @@
                         <div class="tot-row tot-grand"><span>Total</span><strong id="cotTotal">$0.00</strong></div>
                     </div>
 
-                    <div class="r-actions-2">
+                    <div class="r-actions-2 cot-bottom-actions">
                         <button type="button" class="btn-wa" id="btnCotWhatsApp">WhatsApp</button>
                         <button type="button" class="btn-primary" id="btnCotGuardar">Guardar Cotización</button>
                     </div>
                 </div>
             </section>
 
-            <!-- ==================== VISTA 2: LAYOUT DEL ALMACÉN (MÓVIL SIN ÓRDENES) ==================== -->
-            <section id="view-layout" class="r-view">
+            <!-- ==================== VISTA 2: ALMACÉN / LAYOUT ==================== -->
+            <section id="view-layout" class="r-view" data-tab-index="1">
                 <div class="card">
                     <div class="card-head">
                         <div>
                             <h2 class="card-title">Layout del Almacén</h2>
-                            <div class="card-sub">Busca piezas o asigna su ubicación física al acomodar</div>
+                            <div class="card-sub">Busca piezas o asigna su ubicación física</div>
                         </div>
                     </div>
 
@@ -188,7 +191,7 @@
                     <div id="layoutSearchResult" class="layout-result-box oculto"></div>
 
                     <div class="r-actions-1" style="margin-top:10px;">
-                        <button type="button" class="btn-secondary" id="btnLayoutAsignarDirecto">📍 Colocar / Actualizar ubicación de una pieza</button>
+                        <button type="button" class="btn-secondary" id="btnLayoutAsignarDirecto">Colocar / Actualizar ubicación de pieza</button>
                     </div>
                 </div>
 
@@ -197,7 +200,7 @@
                     <div class="card-head">
                         <div>
                             <h2 class="card-title">Mapa de Anaqueles</h2>
-                            <div class="card-sub">Toca un anaquel para ver piezas o acomodar</div>
+                            <div class="card-sub">Toca un anaquel para ver niveles y piezas</div>
                         </div>
                     </div>
                     <div id="layoutMobileMap" class="mobile-map-wrap"></div>
@@ -205,7 +208,7 @@
             </section>
 
             <!-- ==================== VISTA 3: PREPIKING DE CITAS ==================== -->
-            <section id="view-prepiking" class="r-view">
+            <section id="view-prepiking" class="r-view" data-tab-index="2">
                 <div class="card compact-card">
                     <div class="seg-row" id="prepDiaBtns">
                         <button type="button" class="seg-btn activa" data-prep-dia="manana">Próximo día (0)</button>
@@ -215,13 +218,13 @@
                     <div class="chip-strip" id="prepStatusChips">
                         <button type="button" class="filter-chip activa" data-prep-est="todos">Todas</button>
                         <button type="button" class="filter-chip" data-prep-est="pendiente">Pendientes</button>
-                        <button type="button" class="filter-chip" data-prep-est="confirmada">Listas / Apartadas</button>
+                        <button type="button" class="filter-chip" data-prep-est="confirmada">Listas</button>
                         <button type="button" class="filter-chip" data-prep-est="rechazada">Faltantes</button>
                         <button type="button" class="filter-chip" data-prep-est="entregada">Entregadas</button>
                     </div>
 
                     <div class="search-row">
-                        <input type="search" id="prepSearchInput" class="r-input" placeholder="Buscar folio, cliente, VIN, servicio...">
+                        <input type="search" id="prepSearchInput" class="r-input" placeholder="Buscar folio, cliente, vehículo...">
                         <button type="button" class="btn-secondary btn-sm" id="btnPrepToggleHist">Fechas ant.</button>
                     </div>
 
@@ -243,7 +246,14 @@
                 </div>
             </section>
 
-            <!-- ==================== VISTA 4: CONTROL DE ÓRDENES ==================== -->
+            <!-- ==================== VISTA 4: TAREAS (4ta PESTAÑA PRINCIPAL) ==================== -->
+            <section id="view-tareas" class="r-view" data-tab-index="3">
+                <div id="movilTareasRoot" class="card"></div>
+            </section>
+
+            <!-- ==================== VISTAS DEL MENÚ HAMBURGUESA ==================== -->
+
+            <!-- MENÚ A: CONTROL DE ÓRDENES -->
             <section id="view-ordenes" class="r-view">
                 <div class="card compact-card">
                     <div class="chip-strip" id="ordTabChips">
@@ -278,95 +288,200 @@
                 </div>
             </section>
 
-            <!-- ==================== VISTA 5: MÁS (PLANTA SOLO CONSULTA · MIS TAREAS · IDEA GAESEON) ==================== -->
-            <section id="view-mas" class="r-view">
-                <div class="card compact-card">
-                    <div class="seg-row seg-3" id="masSubTabs">
-                        <button type="button" class="seg-btn activa" data-mas-tab="planta">Ventas/Compras</button>
-                        <button type="button" class="seg-btn" data-mas-tab="tareas">Mis Tareas</button>
-                        <button type="button" class="seg-btn" data-mas-tab="gaeseon">Idea Gaeseon</button>
-                    </div>
-                </div>
+            <!-- MENÚ B: IDEAS KAIZEN (IDEA GAESEON) -->
+            <section id="view-kaizen" class="r-view">
+                <div id="movilGaeseonRoot" class="card"></div>
+            </section>
 
-                <!-- Subpanel 5A: Ventas y Compras (Planta) — STRICTLY READ-ONLY TABLE ONLY, NO SUMMARY CARDS -->
-                <div id="mas-panel-planta" class="mas-panel">
-                    <div class="card">
-                        <div class="card-head">
-                            <div>
-                                <h2 class="card-title">Ventas y Compras (Planta)</h2>
-                                <div class="card-sub">Solo consulta · Tabla mensual</div>
-                            </div>
-                        </div>
-
-                        <div class="r-grid-2" style="margin-bottom:8px;">
-                            <input type="month" id="plantaMonthInput" class="r-input" aria-label="Mes a consultar">
-                            <select id="plantaTipoSelect" class="r-select" aria-label="Categoría">
-                                <option value="TODOS">Todas</option>
-                                <option value="VENTAS">Ventas</option>
-                                <option value="COMPRAS">Compras</option>
-                            </select>
-                        </div>
-                        <input type="search" id="plantaSearchInput" class="r-input" placeholder="Buscar línea o concepto..." style="margin-bottom:10px;">
-
-                        <div class="table-scroll">
-                            <table class="clean-table">
-                                <thead>
-                                    <tr>
-                                        <th>Categoría</th>
-                                        <th>Concepto</th>
-                                        <th style="text-align:right;">Objetivo</th>
-                                        <th style="text-align:right;">Real</th>
-                                        <th style="text-align:right;">Resultado</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="plantaTbody">
-                                    <tr><td colspan="5" class="empty-td">Cargando consulta...</td></tr>
-                                </tbody>
-                            </table>
+            <!-- MENÚ C: VENTAS Y COMPRAS (PLANTA) — SOLO CONSULTA SIN TARJETAS -->
+            <section id="view-planta" class="r-view">
+                <div id="mas-panel-planta" class="card">
+                    <div class="card-head">
+                        <div>
+                            <h2 class="card-title">Ventas y Compras (Planta)</h2>
+                            <div class="card-sub">Solo consulta · Tabla mensual</div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Subpanel 5B: Mis Tareas -->
-                <div id="mas-panel-tareas" class="mas-panel oculto">
-                    <div id="movilTareasRoot" class="card"></div>
-                </div>
+                    <div class="r-grid-2" style="margin-bottom:8px;">
+                        <input type="month" id="plantaMonthInput" class="r-input" aria-label="Mes a consultar">
+                        <select id="plantaTipoSelect" class="r-select" aria-label="Categoría">
+                            <option value="TODOS">Todas</option>
+                            <option value="VENTAS">Ventas</option>
+                            <option value="COMPRAS">Compras</option>
+                        </select>
+                    </div>
+                    <input type="search" id="plantaSearchInput" class="r-input" placeholder="Buscar línea o concepto..." style="margin-bottom:10px;">
 
-                <!-- Subpanel 5C: Idea Gaeseon -->
-                <div id="mas-panel-gaeseon" class="mas-panel oculto">
-                    <div id="movilGaeseonRoot" class="card"></div>
+                    <div class="table-scroll">
+                        <table class="clean-table">
+                            <thead>
+                                <tr>
+                                    <th>Categoría</th>
+                                    <th>Concepto</th>
+                                    <th style="text-align:right;">Objetivo</th>
+                                    <th style="text-align:right;">Real</th>
+                                    <th style="text-align:right;">Resultado</th>
+                                </tr>
+                            </thead>
+                            <tbody id="plantaTbody">
+                                <tr><td colspan="5" class="empty-td">Cargando consulta...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- MENÚ D: SOLICITUD DE VACACIONES Y PERMISOS (EN DESARROLLO) -->
+            <section id="view-vacaciones" class="r-view">
+                <div class="card placeholder-card">
+                    <div class="placeholder-ico" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="4" width="18" height="18" rx="2"/>
+                            <line x1="16" y1="2" x2="16" y2="6"/>
+                            <line x1="8" y1="2" x2="8" y2="6"/>
+                            <line x1="3" y1="10" x2="21" y2="10"/>
+                        </svg>
+                    </div>
+                    <span class="status-pill warn">En desarrollo</span>
+                    <h2 class="placeholder-title">Solicitud de vacaciones y permisos</h2>
+                    <p class="placeholder-desc">Próximamente podrás enviar solicitudes de vacaciones o permisos y ver el estatus de aprobación desde tu teléfono.</p>
+                </div>
+            </section>
+
+            <!-- MENÚ E: AUDITORÍA (BASE LISTA PARA OPERAR) -->
+            <section id="view-auditoria" class="r-view">
+                <div class="card placeholder-card">
+                    <div class="placeholder-ico is-hyundai" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9 11l3 3L22 4"/>
+                            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                        </svg>
+                    </div>
+                    <span class="status-pill info">Base lista · Por trabajarse</span>
+                    <h2 class="placeholder-title">Auditoría de Almacén</h2>
+                    <p class="placeholder-desc">Espacio preparado para futuras revisiones de anaqueles, conteos cíclicos y control de discrepancias en piso.</p>
                 </div>
             </section>
         </main>
 
-        <!-- NAVEGACIÓN INFERIOR (5 PESTAÑAS) -->
+        <!-- NAVEGACIÓN INFERIOR ESTILO INSTAGRAM (4 PESTAÑAS) -->
         <nav class="r-nav" aria-label="Navegación principal">
             <button type="button" class="nav-item activa" data-nav="cotizador">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="12" y2="14"/></svg>
+                <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="4" y="2" width="16" height="20" rx="2.5"/>
+                    <line x1="8" y1="6.5" x2="16" y2="6.5"/>
+                    <line x1="8" y1="11" x2="16" y2="11"/>
+                    <line x1="8" y1="15.5" x2="12.5" y2="15.5"/>
+                </svg>
                 <span>Cotizar</span>
             </button>
             <button type="button" class="nav-item" data-nav="layout">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+                <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+                    <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+                    <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+                    <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+                </svg>
                 <span>Almacén</span>
             </button>
             <button type="button" class="nav-item nav-rel" data-nav="prepiking">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 11l3 3L22 4"/>
+                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                </svg>
                 <span>Prepiking</span>
                 <span class="nav-badge oculto" id="navBadgePrepiking">0</span>
             </button>
-            <button type="button" class="nav-item nav-rel" data-nav="ordenes">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                <span>Órdenes</span>
-                <span class="nav-badge oculto" id="navBadgeOrdenes">0</span>
-            </button>
-            <button type="button" class="nav-item" data-nav="mas">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
-                <span>Más</span>
+            <button type="button" class="nav-item" data-nav="tareas">
+                <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="9" cy="7" r="3.5"/>
+                    <path d="M2 20c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5"/>
+                    <polyline points="17 11 19 13 23 9"/>
+                </svg>
+                <span>Tareas</span>
             </button>
         </nav>
     </div>
 
-    <!-- MODAL / BOTTOM SHEET GENÉRICO (PARA ASIGNAR UBICACIÓN O CAPTURAR FALTANTE / ENTREGA) -->
+    <!-- BOTTOM-SHEET DEL MENÚ HAMBURGUESA -->
+    <div id="menuBackdrop" class="sheet-backdrop oculto">
+        <div class="sheet-panel menu-sheet-panel" role="dialog" aria-modal="true" aria-label="Menú de Refacciones">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+                <div>
+                    <h3 id="menuUserLabel">Refacciones</h3>
+                    <p id="headerSyncMeta">Sin actualizar</p>
+                </div>
+                <button type="button" class="sheet-close" id="btnCloseMenuSheet" aria-label="Cerrar menú">✕</button>
+            </div>
+            <div class="menu-list">
+                <button type="button" class="menu-item" data-nav="ordenes" data-menu-nav="ordenes">
+                    <span class="menu-item-ico is-blue" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    </span>
+                    <span class="menu-item-txt">
+                        <strong>Órdenes</strong>
+                        <small>Control de Órdenes y estatus de piezas</small>
+                    </span>
+                    <span class="menu-item-badge oculto" id="navBadgeOrdenes">0</span>
+                </button>
+
+                <button type="button" class="menu-item" data-nav="kaizen" data-menu-nav="kaizen">
+                    <span class="menu-item-ico is-green" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+                    </span>
+                    <span class="menu-item-txt">
+                        <strong>Ideas Kaizen</strong>
+                        <small>Propuestas de mejora continua</small>
+                    </span>
+                </button>
+
+                <button type="button" class="menu-item" data-nav="planta" data-menu-nav="planta">
+                    <span class="menu-item-ico is-slate" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                    </span>
+                    <span class="menu-item-txt">
+                        <strong>Ventas y Compras (Planta)</strong>
+                        <small>Tabla mensual solo consulta</small>
+                    </span>
+                </button>
+
+                <button type="button" class="menu-item" data-nav="vacaciones" data-menu-nav="vacaciones">
+                    <span class="menu-item-ico is-amber" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    </span>
+                    <span class="menu-item-txt">
+                        <strong>Solicitud de vacaciones y permisos</strong>
+                        <small>En desarrollo</small>
+                    </span>
+                </button>
+
+                <button type="button" class="menu-item" data-nav="auditoria" data-menu-nav="auditoria">
+                    <span class="menu-item-ico is-purple" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                    </span>
+                    <span class="menu-item-txt">
+                        <strong>Auditoría</strong>
+                        <small>Base lista para operar</small>
+                    </span>
+                </button>
+
+                <div class="menu-divider"></div>
+
+                <button type="button" class="menu-item menu-item-logout" id="btnLogout">
+                    <span class="menu-item-ico is-red" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                    </span>
+                    <span class="menu-item-txt">
+                        <strong>Cerrar sesión</strong>
+                    </span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL / BOTTOM SHEET GENÉRICO (ANAQUELES, UBICACIÓN, FALTANTE, ENTREGA, INSTALACIÓN iOS) -->
     <div id="sheetBackdrop" class="sheet-backdrop oculto">
         <div class="sheet-panel" role="dialog" aria-modal="true">
             <div class="sheet-handle"></div>
@@ -375,7 +490,7 @@
                     <h3 id="sheetTitle">Detalle</h3>
                     <p id="sheetSub">—</p>
                 </div>
-                <button type="button" class="sheet-close" id="btnCloseSheet">✕</button>
+                <button type="button" class="sheet-close" id="btnCloseSheet" aria-label="Cerrar">✕</button>
             </div>
             <div class="sheet-body" id="sheetBody"></div>
         </div>

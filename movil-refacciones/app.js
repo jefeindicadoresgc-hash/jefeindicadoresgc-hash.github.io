@@ -162,9 +162,26 @@ const LINEAS_COMPRAS = ["MOBIS", "SEMI-SINTETICO", "SINTETICO", "WURTH", "LLANTA
 // =========================================================================
 // ESTADO DE LA APP
 // =========================================================================
+const MAIN_TABS = ["cotizador", "layout", "prepiking", "tareas"];
 let perfilActual = null;
 let vistaActual = "cotizador";
-let masTabActual = "planta";
+let deferredInstallPrompt = null;
+const expandedPrepFolios = new Set();
+
+function parseNivelSeccion(extraRaw) {
+    const txt = String(extraRaw || "").trim();
+    const mLvl = txt.match(/NIVEL\s*(\d+)/i) || txt.match(/\bN(\d+)\b/i);
+    const nivel = mLvl ? Math.min(7, Math.max(1, parseInt(mLvl[1], 10))) : 0;
+    const mSec = txt.match(/(S\d+(?:\s*-\s*S?\d+)?)/i);
+    const seccion = mSec ? mSec[1].replace(/\s+/g, "").toUpperCase() : "";
+    const mSecNum = seccion.match(/S(\d+)/i);
+    const seccionNum = mSecNum ? parseInt(mSecNum[1], 10) : 99;
+    const badgeCls = nivel >= 1 && nivel <= 7 ? `lvl-${nivel}` : "";
+    const label = nivel
+        ? `Nivel ${nivel}${seccion ? ` · ${seccion}` : ""}`
+        : (txt || "Sin nivel");
+    return { nivel, seccion, seccionNum, badgeCls, label };
+}
 
 // Inventario & Catálogo (decoupled from daily lock)
 let inventarioList = [];
@@ -360,15 +377,51 @@ async function autenticarClave(claveRaw) {
     return check;
 }
 
+function abrirMenuSheet() {
+    const userEl = document.getElementById("menuUserLabel");
+    if (userEl) userEl.textContent = perfilActual?.nombre || "Refacciones";
+    document.getElementById("menuBackdrop")?.classList.remove("oculto");
+}
+
+function cerrarMenuSheet() {
+    document.getElementById("menuBackdrop")?.classList.add("oculto");
+}
+
+function abrirGuiaInstalacionIOS() {
+    openSheet(
+        "Instalar Refacciones",
+        "Agrega la app a tu pantalla de inicio",
+        `
+            <div class="ios-install-steps">
+                <div class="ios-step">
+                    <span class="ios-step-num">1</span>
+                    <div>Toca el botón <strong>Compartir</strong> en la barra inferior de Safari (o el menú <strong>⋮</strong> en Chrome).</div>
+                </div>
+                <div class="ios-step">
+                    <span class="ios-step-num">2</span>
+                    <div>Selecciona <strong>"Agregar a pantalla de inicio"</strong> o <strong>"Instalar aplicación"</strong>.</div>
+                </div>
+                <div class="ios-step">
+                    <span class="ios-step-num">3</span>
+                    <div>Toca <strong>Agregar</strong> para abrir Refacciones en pantalla completa como app nativa.</div>
+                </div>
+            </div>
+        `
+    );
+}
+
 function entrarApp(perfil) {
     perfilActual = perfil;
     try { localStorage.setItem(SESSION_KEY, JSON.stringify(perfil)); } catch { /* noop */ }
+    const userEl = document.getElementById("menuUserLabel");
+    if (userEl) userEl.textContent = perfil?.nombre || "Refacciones";
     document.getElementById("authGate").classList.add("oculto");
     document.getElementById("appShell").classList.remove("oculto");
     iniciarAppOperativa();
 }
 
 function cerrarSesion() {
+    cerrarMenuSheet();
     try { localStorage.removeItem(SESSION_KEY); } catch { /* noop */ }
     perfilActual = null;
     if (poller) { poller.stop(); poller = null; }
@@ -376,8 +429,10 @@ function cerrarSesion() {
     if (gaeseonCtrl) { gaeseonCtrl.destroy(); gaeseonCtrl = null; }
     document.getElementById("appShell").classList.add("oculto");
     document.getElementById("authGate").classList.remove("oculto");
-    document.getElementById("authKeyInput").value = "";
-    document.getElementById("authError").textContent = "";
+    const inp = document.getElementById("authKeyInput");
+    if (inp) { inp.value = ""; inp.focus(); }
+    const errEl = document.getElementById("authError");
+    if (errEl) errEl.textContent = "";
 }
 
 // =========================================================================
@@ -822,11 +877,19 @@ function buscarPiezaEnLayout() {
     if (info) {
         highlightedAnaquelKey = info.anaquelKey || "";
         renderLayoutMobileMap();
+        const anaquelLbl = getAnaquelLabel(info.anaquelKey);
+        const lvl = parseNivelSeccion(info.extra || info.ubicacionStr);
         box.className = "layout-result-box";
         box.classList.remove("oculto");
         box.innerHTML = `
-            <div><strong>${escapeHtml(serieMostrar)}</strong> ${foundInv?.descripcion ? `· ${escapeHtml(foundInv.descripcion)}` : ""}</div>
-            <div>📍 Ubicación: <strong>${escapeHtml(info.ubicacionStr || info.anaquelKey)}</strong></div>
+            <div class="layout-res-head">
+                <div class="layout-res-code">${escapeHtml(serieMostrar)}</div>
+                ${foundInv?.descripcion ? `<div class="layout-res-desc">${escapeHtml(foundInv.descripcion)}</div>` : ""}
+            </div>
+            <div class="layout-res-loc">
+                <span class="anaquel-pill">${escapeHtml(anaquelLbl)}</span>
+                <span class="lvl-badge ${lvl.badgeCls}">${escapeHtml(lvl.label)}</span>
+            </div>
             <button type="button" class="btn-primary btn-sm" id="btnLayoutEditFound" data-parte="${escapeHtml(serieMostrar)}">Actualizar ubicación</button>
         `;
     } else {
@@ -954,40 +1017,109 @@ function abrirSheetDetalleAnaquel(anaquelKey) {
     const label = getAnaquelLabel(anaquelKey);
     const piezas = Object.entries(ubicacionesAlmacen)
         .filter(([, info]) => info && info.anaquelKey === anaquelKey)
-        .map(([clean, info]) => ({ clean, ...info, inv: inventarioMap.get(clean) || null }));
-
-    const listHtml = piezas.length
-        ? piezas.map((p) => `
-            <div class="op-card" style="padding:10px;">
-                <div class="op-top">
-                    <div>
-                        <strong>${escapeHtml(p.inv?.serie || p.clean)}</strong>
-                        <div class="op-meta">${escapeHtml(p.inv?.descripcion || "Sin descripción")} · ${escapeHtml(p.extra || "")}</div>
-                    </div>
-                    <button type="button" class="btn-secondary btn-sm" data-reubicar="${escapeHtml(p.inv?.serie || p.clean)}">Mover</button>
-                </div>
-            </div>
-        `).join("")
-        : `<div class="empty-state">No hay piezas asignadas a este anaquel todavía.</div>`;
-
-    openSheet(
-        label,
-        `${piezas.length} pieza(s) ubicadas aquí`,
-        `
-            <button type="button" class="btn-primary" id="btnSheetColocarAqui">+ Colocar pieza en ${escapeHtml(label)}</button>
-            <div class="stack-list">${listHtml}</div>
-        `
-    );
-
-    const body = document.getElementById("sheetBody");
-    body.querySelector("#btnSheetColocarAqui")?.addEventListener("click", () => {
-        abrirSheetAsignarUbicacion("", anaquelKey);
-    });
-    body.querySelectorAll("[data-reubicar]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            abrirSheetAsignarUbicacion(btn.dataset.reubicar, anaquelKey);
+        .map(([clean, info]) => {
+            const parsed = parseNivelSeccion(info.extra || info.ubicacionStr);
+            return {
+                clean,
+                ...info,
+                ...parsed,
+                inv: inventarioMap.get(clean) || null
+            };
         });
-    });
+
+    const nivelesPresentes = Array.from(new Set(piezas.map((p) => p.nivel).filter((n) => n >= 1 && n <= 7)))
+        .sort((a, b) => b - a);
+    let filtroNivel = "ALL";
+
+    const renderRackSheet = () => {
+        const filtradas = filtroNivel === "ALL"
+            ? piezas
+            : piezas.filter((p) => p.nivel === Number(filtroNivel));
+
+        const gruposMap = new Map();
+        filtradas.forEach((p) => {
+            const gKey = p.nivel || 0;
+            if (!gruposMap.has(gKey)) gruposMap.set(gKey, []);
+            gruposMap.get(gKey).push(p);
+        });
+
+        const nivelesOrden = Array.from(gruposMap.keys()).sort((a, b) => {
+            if (a === 0) return 1;
+            if (b === 0) return -1;
+            return b - a;
+        });
+
+        const chipsHtml = nivelesPresentes.length > 0
+            ? `<div class="lvl-filter-strip" id="rackLevelChips">
+                <button type="button" class="lvl-chip ${filtroNivel === "ALL" ? "activa" : ""}" data-lvl-filter="ALL">Todos (${piezas.length})</button>
+                ${nivelesPresentes.map((n) => {
+                    const cnt = piezas.filter((p) => p.nivel === n).length;
+                    return `<button type="button" class="lvl-chip lvl-${n} ${String(filtroNivel) === String(n) ? "activa" : ""}" data-lvl-filter="${n}">N${n} (${cnt})</button>`;
+                }).join("")}
+            </div>`
+            : "";
+
+        const gruposHtml = nivelesOrden.length
+            ? nivelesOrden.map((n) => {
+                const items = gruposMap.get(n).slice().sort((a, b) =>
+                    a.seccionNum - b.seccionNum
+                    || String(a.seccion).localeCompare(String(b.seccion))
+                    || String(a.inv?.serie || a.clean).localeCompare(String(b.inv?.serie || b.clean))
+                );
+                const tituloGrupo = n > 0
+                    ? `Nivel ${n} · ${items.length} ${items.length === 1 ? "pieza" : "piezas"}`
+                    : `Sin nivel · ${items.length} ${items.length === 1 ? "pieza" : "piezas"}`;
+                const dotCls = n > 0 ? `lvl-${n}` : "";
+                return `
+                    <div class="lvl-group" data-lvl-group="${n}">
+                        <div class="lvl-group-head">
+                            <span class="lvl-group-title"><span class="lvl-dot ${dotCls}"></span>${escapeHtml(tituloGrupo)}</span>
+                        </div>
+                        ${items.map((p) => `
+                            <div class="rack-item-card ${p.badgeCls}">
+                                <div class="rack-item-main">
+                                    <div class="rack-item-top">
+                                        <span class="rack-item-code">${escapeHtml(p.inv?.serie || p.clean)}</span>
+                                        <span class="lvl-badge ${p.badgeCls}">${escapeHtml(p.label)}</span>
+                                    </div>
+                                    <div class="rack-item-desc">${escapeHtml(p.inv?.descripcion || "Sin descripción")}</div>
+                                </div>
+                                <button type="button" class="btn-secondary btn-sm" data-reubicar="${escapeHtml(p.inv?.serie || p.clean)}">Mover</button>
+                            </div>
+                        `).join("")}
+                    </div>
+                `;
+            }).join("")
+            : `<div class="empty-state">No hay piezas asignadas en este nivel.</div>`;
+
+        openSheet(
+            label,
+            `${piezas.length} ${piezas.length === 1 ? "pieza ubicada" : "piezas ubicadas"} aquí`,
+            `
+                <button type="button" class="btn-primary" id="btnSheetColocarAqui">+ Colocar pieza en ${escapeHtml(label)}</button>
+                ${chipsHtml}
+                <div class="stack-list">${gruposHtml}</div>
+            `
+        );
+
+        const body = document.getElementById("sheetBody");
+        body.querySelector("#btnSheetColocarAqui")?.addEventListener("click", () => {
+            abrirSheetAsignarUbicacion("", anaquelKey);
+        });
+        body.querySelectorAll("[data-lvl-filter]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                filtroNivel = btn.dataset.lvlFilter;
+                renderRackSheet();
+            });
+        });
+        body.querySelectorAll("[data-reubicar]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                abrirSheetAsignarUbicacion(btn.dataset.reubicar, anaquelKey);
+            });
+        });
+    };
+
+    renderRackSheet();
 }
 
 // =========================================================================
@@ -1062,27 +1194,40 @@ function renderPrepiking() {
         const cardCls = est === "confirmada" ? "st-ok" : (est === "rechazada" ? "st-err" : (est === "entregada" ? "st-info" : ""));
         const pillCls = est === "confirmada" ? "ok" : (est === "rechazada" ? "err" : (est === "entregada" ? "info" : "warn"));
         const pillTxt = est === "confirmada"
-            ? "Listas / Apartadas"
-            : (est === "rechazada" ? "Faltantes / Por pedir" : (est === "entregada" ? `Entregada${rp.entregada_a ? ` (${rp.entregada_a})` : ""}` : "Pendiente"));
+            ? "Listas"
+            : (est === "rechazada" ? "Faltante" : (est === "entregada" ? "Entregada" : "Pendiente"));
+        const folioStr = String(c.Folio || "");
+        const expanded = expandedPrepFolios.has(folioStr);
 
         return `
-            <article class="op-card ${cardCls}" data-prep-folio="${escapeHtml(c.Folio)}">
-                <div class="op-top">
-                    <div>
-                        <strong>Folio ${escapeHtml(c.Folio)} · ${escapeHtml(c.Fecha)} ${escapeHtml(c.Hora || "")}</strong>
-                        <div class="op-meta">
-                            <strong>${escapeHtml(c.Cliente || "Sin nombre")}</strong> · ${escapeHtml(c.Vehiculo || "")}<br>
-                            VIN: ${escapeHtml(c.VIN || "S/V")} · Placas: ${escapeHtml(c.Placas || "S/P")}<br>
-                            Servicio: ${escapeHtml(c.Servicio || "—")}
+            <article class="op-card prep-card ${cardCls} ${expanded ? "is-expanded" : ""}" data-prep-folio="${escapeHtml(folioStr)}">
+                <div class="prep-card-head" data-prep-toggle="${escapeHtml(folioStr)}">
+                    <div class="prep-row-1">
+                        <div>
+                            <span class="prep-folio">Folio ${escapeHtml(folioStr)}</span>
+                            ${c.Hora ? `<span class="prep-hora">· ${escapeHtml(c.Hora)}</span>` : ""}
                         </div>
+                        <span class="status-pill ${pillCls}">${escapeHtml(pillTxt)}</span>
                     </div>
-                    <span class="status-pill ${pillCls}">${escapeHtml(pillTxt)}</span>
+                    <div class="prep-row-2">
+                        <div class="prep-client-veh"><strong>${escapeHtml(c.Cliente || "Sin nombre")}</strong>${c.Vehiculo ? ` · ${escapeHtml(c.Vehiculo)}` : ""}</div>
+                        <button type="button" class="prep-toggle-btn" data-prep-toggle="${escapeHtml(folioStr)}" aria-expanded="${expanded ? "true" : "false"}">
+                            <span>${expanded ? "Ocultar" : "Detalle"}</span>
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                        </button>
+                    </div>
                 </div>
-                ${rp.faltante ? `<div style="font-size:0.76rem; color:var(--err); font-weight:700;">Faltante: ${escapeHtml(rp.faltante)}</div>` : ""}
+                ${rp.faltante ? `<div class="prep-faltante-bar">Faltante: ${escapeHtml(rp.faltante)}</div>` : ""}
+                <div class="prep-details">
+                    <div><strong>Fecha:</strong> ${escapeHtml(c.Fecha || "—")} · <strong>Asesor:</strong> ${escapeHtml(c.Asesor || "—")}</div>
+                    <div><strong>VIN:</strong> ${escapeHtml(c.VIN || "S/V")} · <strong>Placas:</strong> ${escapeHtml(c.Placas || "S/P")}</div>
+                    <div><strong>Servicio:</strong> ${escapeHtml(c.Servicio || "—")}</div>
+                    ${rp.entregada_a ? `<div><strong>Entregada a:</strong> ${escapeHtml(rp.entregada_a)}</div>` : ""}
+                </div>
                 <div class="op-tap-actions">
-                    <button type="button" class="tap-btn tap-ok ${est === "confirmada" ? "is-current" : ""}" data-prep-act="lista" data-folio="${escapeHtml(c.Folio)}">Listas / Apartadas</button>
-                    <button type="button" class="tap-btn tap-err ${est === "rechazada" ? "is-current" : ""}" data-prep-act="faltante" data-folio="${escapeHtml(c.Folio)}">Faltantes / Por pedir</button>
-                    <button type="button" class="tap-btn tap-info ${est === "entregada" ? "is-current" : ""}" data-prep-act="entregada" data-folio="${escapeHtml(c.Folio)}">Entregadas</button>
+                    <button type="button" class="tap-btn tap-ok ${est === "confirmada" ? "is-current" : ""}" data-prep-act="lista" data-folio="${escapeHtml(folioStr)}">Listas</button>
+                    <button type="button" class="tap-btn tap-err ${est === "rechazada" ? "is-current" : ""}" data-prep-act="faltante" data-folio="${escapeHtml(folioStr)}">Faltante</button>
+                    <button type="button" class="tap-btn tap-info ${est === "entregada" ? "is-current" : ""}" data-prep-act="entregada" data-folio="${escapeHtml(folioStr)}">Entregada</button>
                 </div>
             </article>
         `;
@@ -1454,11 +1599,13 @@ function actualizarBadgesNav() {
         || (o.letra === "G" && o.cargaGarantia === "Pendiente de Cargar")
     ).length;
 
-    const bOrd = document.getElementById("navBadgeOrdenes");
-    if (bOrd) {
-        bOrd.textContent = ordPend > 99 ? "99+" : String(ordPend);
-        bOrd.classList.toggle("oculto", ordPend <= 0);
-    }
+    const ordTxt = ordPend > 99 ? "99+" : String(ordPend);
+    ["navBadgeOrdenes", "menuBtnBadgeOrdenes"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = ordTxt;
+        el.classList.toggle("oculto", ordPend <= 0);
+    });
 }
 
 // =========================================================================
@@ -1548,62 +1695,142 @@ function renderPlantaTabla() {
 }
 
 // =========================================================================
-// NAVEGACIÓN Y CICLO DE VIDA
+// NAVEGACIÓN, SWIPE HORIZONTAL Y CICLO DE VIDA
 // =========================================================================
 const VIEW_TITLES = {
-    cotizador: "Cotizador Móvil",
-    layout: "Layout del Almacén",
-    prepiking: "Prepiking de Citas",
-    ordenes: "Control de Órdenes",
-    mas: "Planta · Tareas · Gaeseon"
+    cotizador: "Cotizar",
+    layout: "Almacén",
+    prepiking: "Prepiking",
+    tareas: "Tareas",
+    ordenes: "Órdenes",
+    kaizen: "Ideas Kaizen",
+    planta: "Ventas y Compras",
+    vacaciones: "Vacaciones y permisos",
+    auditoria: "Auditoría"
 };
 
-function cambiarVista(vista) {
-    vistaActual = vista;
-    document.querySelectorAll(".r-view").forEach((el) => el.classList.remove("activa"));
-    document.getElementById(`view-${vista}`)?.classList.add("activa");
-    document.querySelectorAll(".r-nav .nav-item").forEach((btn) => {
-        btn.classList.toggle("activa", btn.dataset.nav === vista);
-    });
-    document.getElementById("headerViewTitle").textContent = VIEW_TITLES[vista] || "Refacciones";
-
-    if (vista === "mas") {
-        activarMasSubTab(masTabActual);
+function asegurarPanelTareas() {
+    if (!tareasCtrl) {
+        const root = document.getElementById("movilTareasRoot");
+        if (root) {
+            tareasCtrl = mountTeamTasksPanel(root, {
+                db: dbCorporativo,
+                rtdbApi,
+                rolId: "refacciones:area",
+                isSupervisor: false
+            });
+        }
     }
 }
 
-function activarMasSubTab(tab) {
-    masTabActual = tab;
-    document.querySelectorAll("[data-mas-tab]").forEach((b) => {
-        b.classList.toggle("activa", b.dataset.masTab === tab);
-    });
-    document.querySelectorAll(".mas-panel").forEach((p) => p.classList.add("oculto"));
-    document.getElementById(`mas-panel-${tab}`)?.classList.remove("oculto");
-
-    if (tab === "planta") {
-        cargarPlantaConsulta();
-    } else if (tab === "tareas" && !tareasCtrl) {
-        tareasCtrl = mountTeamTasksPanel(document.getElementById("movilTareasRoot"), {
-            db: dbCorporativo,
-            rtdbApi,
-            rolId: "refacciones:area",
-            isSupervisor: false
-        });
-    } else if (tab === "gaeseon" && !gaeseonCtrl) {
-        gaeseonCtrl = mountIdeaGaeseonPanel(document.getElementById("movilGaeseonRoot"), {
-            db: dbCorporativo,
-            rtdbApi,
-            rolId: "refacciones:area",
-            isGerencia: false,
-            defaultArea: "Refacciones"
-        });
+function asegurarPanelKaizen() {
+    if (!gaeseonCtrl) {
+        const root = document.getElementById("movilGaeseonRoot");
+        if (root) {
+            gaeseonCtrl = mountIdeaGaeseonPanel(root, {
+                db: dbCorporativo,
+                rtdbApi,
+                rolId: "refacciones:area",
+                isGerencia: false,
+                defaultArea: "Refacciones"
+            });
+        }
     }
+}
+
+function cambiarVista(vista, slideDir = "") {
+    if (!vista) return;
+    const prevIdx = MAIN_TABS.indexOf(vistaActual);
+    const nextIdx = MAIN_TABS.indexOf(vista);
+    let animDir = slideDir;
+    if (!animDir && prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
+        animDir = nextIdx > prevIdx ? "right" : "left";
+    }
+
+    vistaActual = vista;
+    cerrarMenuSheet();
+
+    document.querySelectorAll(".r-view").forEach((el) => {
+        el.classList.remove("activa", "slide-from-right", "slide-from-left");
+    });
+
+    const targetEl = document.getElementById(`view-${vista}`);
+    if (targetEl) {
+        targetEl.classList.add("activa");
+        if (animDir === "right") targetEl.classList.add("slide-from-right");
+        else if (animDir === "left") targetEl.classList.add("slide-from-left");
+    }
+
+    document.querySelectorAll(".r-nav .nav-item").forEach((btn) => {
+        btn.classList.toggle("activa", btn.dataset.nav === vista);
+    });
+    document.querySelectorAll("[data-menu-nav]").forEach((btn) => {
+        btn.classList.toggle("activa", btn.dataset.menuNav === vista);
+    });
+
+    const titleEl = document.getElementById("headerViewTitle");
+    if (titleEl) titleEl.textContent = VIEW_TITLES[vista] || "Refacciones";
+
+    if (vista === "tareas") {
+        asegurarPanelTareas();
+    } else if (vista === "kaizen") {
+        asegurarPanelKaizen();
+    } else if (vista === "planta") {
+        cargarPlantaConsulta();
+    }
+}
+
+function registrarSwipeTabs() {
+    const mainEl = document.getElementById("rMainSwipe");
+    if (!mainEl) return;
+
+    let startX = 0;
+    let startY = 0;
+    let tracking = false;
+
+    mainEl.addEventListener("touchstart", (e) => {
+        if (!e.touches || e.touches.length !== 1) return;
+        if (!MAIN_TABS.includes(vistaActual)) return;
+        const menuOpen = !document.getElementById("menuBackdrop")?.classList.contains("oculto");
+        const sheetOpen = !document.getElementById("sheetBackdrop")?.classList.contains("oculto");
+        if (menuOpen || sheetOpen) return;
+
+        const target = e.target;
+        if (target && target.closest && target.closest(".chip-strip, .lvl-filter-strip, .table-scroll, .micro-grid-mobile, input, textarea, select")) {
+            tracking = false;
+            return;
+        }
+
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        tracking = true;
+    }, { passive: true });
+
+    mainEl.addEventListener("touchend", (e) => {
+        if (!tracking || !e.changedTouches || !e.changedTouches.length) return;
+        tracking = false;
+        const dx = e.changedTouches[0].clientX - startX;
+        const dy = e.changedTouches[0].clientY - startY;
+
+        if (Math.abs(dx) < 58 || Math.abs(dx) <= Math.abs(dy) * 1.45) return;
+
+        const curIdx = MAIN_TABS.indexOf(vistaActual);
+        if (curIdx === -1) return;
+        if (dx < 0 && curIdx < MAIN_TABS.length - 1) {
+            cambiarVista(MAIN_TABS[curIdx + 1], "right");
+        } else if (dx > 0 && curIdx > 0) {
+            cambiarVista(MAIN_TABS[curIdx - 1], "left");
+        }
+    }, { passive: true });
+
+    mainEl.addEventListener("touchcancel", () => { tracking = false; }, { passive: true });
 }
 
 function iniciarAppOperativa() {
     generarFolioCotizador();
     renderCotizadorItems();
     renderLayoutMobileMap();
+    asegurarPanelTareas();
 
     cargarCatalogoBaseFirestore();
 
@@ -1613,7 +1840,7 @@ function iniciarAppOperativa() {
         onTick: sincronizarDatosOperativos,
         onStateChange: (st) => {
             const el = document.getElementById("headerSyncMeta");
-            if (el) el.textContent = `${perfilActual?.nombre || "Refacciones"} · ${st.lastUpdatedText}`;
+            if (el) el.textContent = `Actualizado · ${st.lastUpdatedText}`;
         }
     });
     poller.start();
@@ -1645,7 +1872,47 @@ function registrarEventosDOM() {
         }
     });
 
+    // Instalación PWA (Android nativo + guía iOS)
+    const btnInstall = document.getElementById("btnInstallApp");
+    const isStandalone = Boolean(
+        (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches)
+        || window.navigator?.standalone === true
+    );
+    if (btnInstall && isStandalone) {
+        btnInstall.classList.add("oculto");
+    }
+    window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        btnInstall?.classList.remove("oculto");
+    });
+    window.addEventListener("appinstalled", () => {
+        deferredInstallPrompt = null;
+        btnInstall?.classList.add("oculto");
+        showToast("App instalada ✓");
+    });
+    btnInstall?.addEventListener("click", async () => {
+        if (deferredInstallPrompt) {
+            try {
+                deferredInstallPrompt.prompt();
+                await deferredInstallPrompt.userChoice;
+            } catch { /* noop */ }
+            deferredInstallPrompt = null;
+        } else {
+            abrirGuiaInstalacionIOS();
+        }
+    });
+
     document.getElementById("btnLogout")?.addEventListener("click", cerrarSesion);
+    document.getElementById("btnMenuSheet")?.addEventListener("click", abrirMenuSheet);
+    document.getElementById("btnCloseMenuSheet")?.addEventListener("click", cerrarMenuSheet);
+    document.getElementById("menuBackdrop")?.addEventListener("click", (e) => {
+        if (e.target.id === "menuBackdrop") cerrarMenuSheet();
+    });
+    document.querySelectorAll("[data-menu-nav]").forEach((btn) => {
+        btn.addEventListener("click", () => cambiarVista(btn.dataset.menuNav));
+    });
+
     document.getElementById("btnCloseSheet")?.addEventListener("click", closeSheet);
     document.getElementById("sheetBackdrop")?.addEventListener("click", (e) => {
         if (e.target.id === "sheetBackdrop") closeSheet();
@@ -1653,24 +1920,32 @@ function registrarEventosDOM() {
 
     document.getElementById("btnRefreshNow")?.addEventListener("click", async () => {
         const btn = document.getElementById("btnRefreshNow");
-        if (btn) btn.disabled = true;
+        if (btn) {
+            btn.disabled = true;
+            btn.classList.add("is-syncing");
+        }
         try {
             await Promise.all([
                 cargarCatalogoBaseFirestore(),
                 poller ? poller.refreshNow({ force: true }) : sincronizarDatosOperativos()
             ]);
-            if (tareasCtrl && masTabActual === "tareas") await tareasCtrl.refresh();
-            if (gaeseonCtrl && masTabActual === "gaeseon") await gaeseonCtrl.refresh();
+            if (tareasCtrl && vistaActual === "tareas") await tareasCtrl.refresh();
+            if (gaeseonCtrl && vistaActual === "kaizen") await gaeseonCtrl.refresh();
+            if (vistaActual === "planta") await cargarPlantaConsulta();
             showToast("Datos actualizados ✓");
         } finally {
-            if (btn) btn.disabled = false;
+            if (btn) {
+                btn.disabled = false;
+                btn.classList.remove("is-syncing");
+            }
         }
     });
 
-    // Navegación inferior
+    // Navegación inferior (4 pestañas) + Swipe horizontal
     document.querySelectorAll(".r-nav .nav-item").forEach((btn) => {
         btn.addEventListener("click", () => cambiarVista(btn.dataset.nav));
     });
+    registrarSwipeTabs();
 
     // Cotizador eventos
     document.getElementById("cotVin")?.addEventListener("input", (e) => {
@@ -1841,8 +2116,25 @@ function registrarEventosDOM() {
         renderPrepiking();
     });
     document.getElementById("prepList")?.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-prep-act]");
-        if (btn) actualizarEstadoPrepiking(btn.dataset.folio, btn.dataset.prepAct);
+        const actBtn = e.target.closest("[data-prep-act]");
+        if (actBtn) {
+            actualizarEstadoPrepiking(actBtn.dataset.folio, actBtn.dataset.prepAct);
+            return;
+        }
+        const toggleEl = e.target.closest("[data-prep-toggle]");
+        if (toggleEl) {
+            const folio = toggleEl.dataset.prepToggle;
+            const card = toggleEl.closest(".prep-card");
+            if (!folio || !card) return;
+            const nowExpanded = !card.classList.contains("is-expanded");
+            card.classList.toggle("is-expanded", nowExpanded);
+            if (nowExpanded) expandedPrepFolios.add(folio);
+            else expandedPrepFolios.delete(folio);
+            const btnTxt = card.querySelector(".prep-toggle-btn span");
+            const btnEl = card.querySelector(".prep-toggle-btn");
+            if (btnTxt) btnTxt.textContent = nowExpanded ? "Ocultar" : "Detalle";
+            if (btnEl) btnEl.setAttribute("aria-expanded", nowExpanded ? "true" : "false");
+        }
     });
 
     // Control de Órdenes eventos
@@ -1878,11 +2170,7 @@ function registrarEventosDOM() {
         if (btn) actualizarEstadoOrden(btn.dataset.orden, btn.dataset.ordAct);
     });
 
-    // Más (Planta / Mis Tareas / Idea Gaeseon)
-    document.getElementById("masSubTabs")?.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-mas-tab]");
-        if (btn) activarMasSubTab(btn.dataset.masTab);
-    });
+    // Ventas y Compras (Planta) — solo consulta
     document.getElementById("plantaMonthInput")?.addEventListener("change", cargarPlantaConsulta);
     document.getElementById("plantaTipoSelect")?.addEventListener("change", renderPlantaTabla);
     document.getElementById("plantaSearchInput")?.addEventListener("input", renderPlantaTabla);
