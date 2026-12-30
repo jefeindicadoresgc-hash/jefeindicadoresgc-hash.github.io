@@ -137,7 +137,9 @@ const titulosAdmin = {
     prepiking: "Citas, Prepiking y Auditoría · Hyundai Coatzacoalcos",
     auditoria: "Citas, Prepiking y Auditoría · Hyundai Coatzacoalcos",
     taller: "Taller · Hyundai Coatzacoalcos",
-    psfu: "PSFU · Hyundai Coatzacoalcos"
+    psfu: "PSFU · Hyundai Coatzacoalcos",
+    equipo: "Equipo y Tareas · Hyundai Coatzacoalcos",
+    gaeseon: "Idea Gaeseon · Mejora Continua"
 };
 
 const GRUPOS_ADMIN = {
@@ -297,6 +299,37 @@ window.cambiarVistaAdmin = function (vista) {
     if (vista === 'psfu') {
         if (typeof window.activarVistaPsfu === 'function') window.activarVistaPsfu();
         else if (typeof window.renderizarPsfuAdmin === 'function') window.renderizarPsfuAdmin();
+    }
+    if (vista === 'equipo') {
+        window.HyundaiGerenciaHubs?.refreshTasks?.();
+    }
+    if (vista === 'gaeseon') {
+        window.HyundaiGerenciaHubs?.refreshGaeseon?.();
+    }
+};
+
+window.actualizarTodoGerencia = async function () {
+    const btn = document.getElementById('btnAdminActualizarAhora');
+    if (btn) btn.disabled = true;
+    try {
+        const tareas = [];
+        if (window.DataHub?.refreshNow) tareas.push(window.DataHub.refreshNow());
+        if (typeof window.refrescarTelemetriaOrdenes === 'function') tareas.push(window.refrescarTelemetriaOrdenes(true));
+        if (typeof window.escucharRefaccionesEnVivo === 'function') tareas.push(window.escucharRefaccionesEnVivo(true));
+        if (typeof window.cargarAccesoriosEnVivo === 'function') tareas.push(window.cargarAccesoriosEnVivo(true));
+        if (typeof window.refrescarPsfuAgregados === 'function') tareas.push(window.refrescarPsfuAgregados());
+        if (window.HyundaiGerenciaHubs?.refreshAll) tareas.push(window.HyundaiGerenciaHubs.refreshAll());
+        if (window.vistaAdminActual === 'refacciones' && typeof window.cargarKpiAlmacenRefacciones === 'function') {
+            tareas.push(window.cargarKpiAlmacenRefacciones(true));
+        }
+        await Promise.allSettled(tareas);
+        const syncEl = document.getElementById('adminSyncMeta');
+        if (syncEl && window.DataHub?.getLastUpdatedText) {
+            syncEl.textContent = window.DataHub.getLastUpdatedText();
+        }
+        window.mostrarToast?.('Datos actualizados.');
+    } finally {
+        if (btn) btn.disabled = false;
     }
 };
 
@@ -483,15 +516,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (elMes) elMes.addEventListener('change', () => {
         window.cargarSnapshotMes(true);
+        window.DataHub?.refreshNow?.('ordenes_facturadas_detalle');
         if (typeof window.renderizarVentasPerdidasAdmin === 'function') window.renderizarVentasPerdidasAdmin();
         if (typeof window.renderizarPsfuAdmin === 'function') window.renderizarPsfuAdmin();
         if (window.vistaAdminActual === 'refacciones' && typeof window.cargarKpiAlmacenRefacciones === 'function') window.cargarKpiAlmacenRefacciones();
     });
     if (elAnio) elAnio.addEventListener('change', () => {
         window.cargarSnapshotMes(true);
+        window.DataHub?.refreshNow?.('ordenes_facturadas_detalle');
         if (typeof window.renderizarVentasPerdidasAdmin === 'function') window.renderizarVentasPerdidasAdmin();
         if (typeof window.renderizarPsfuAdmin === 'function') window.renderizarPsfuAdmin();
         if (window.vistaAdminActual === 'refacciones' && typeof window.cargarKpiAlmacenRefacciones === 'function') window.cargarKpiAlmacenRefacciones();
+    });
+
+    document.getElementById('btnAdminActualizarAhora')?.addEventListener('click', () => {
+        window.actualizarTodoGerencia();
     });
 
     const dockMenu = document.getElementById('dockMenu');

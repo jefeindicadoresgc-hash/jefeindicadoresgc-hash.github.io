@@ -1621,6 +1621,11 @@ window.renderizarPrepiking = function () {
         fechaFiltro = `${d}/${m}/${a}`;
     }
 
+    const hist = window.prepHistRango || { active: false, fromISO: '', toISO: '', text: '' };
+    const histFromInt = hist.active && hist.fromISO ? parseInt(hist.fromISO.replace(/-/g, ''), 10) : 0;
+    const histToInt = hist.active && hist.toISO ? parseInt(hist.toISO.replace(/-/g, ''), 10) : 0;
+    const histTxt = hist.active && hist.text ? hist.text.trim().toLowerCase() : '';
+
     const indiceAnalisis = construirIndiceAnalisisNoShow();
 
     const listaBase = Object.values(window.datosCitasRaw || {}).filter(c => {
@@ -1628,8 +1633,16 @@ window.renderizarPrepiking = function () {
         const p = String(c.Fecha).split('/');
         if (p.length < 3) return false;
         const fNorm = `${p[0].trim().padStart(2, '0')}/${p[1].trim().padStart(2, '0')}/${p[2].trim()}`;
+        const fInt = parsearFechaValorPrepiking(fNorm);
 
-        if (window.modoPrepikingMes) {
+        if (hist.active) {
+            if (histFromInt && fInt < histFromInt) return false;
+            if (histToInt && fInt > histToInt) return false;
+            if (histTxt) {
+                const hayH = `${c.Folio || ''} ${c.Cliente || c.cliente || ''} ${c.Placas || ''} ${c.Vehiculo || c.vehiculo || ''} ${c.Asesor || ''} ${c.Servicio || c.servicio || ''}`.toLowerCase();
+                if (!hayH.includes(histTxt)) return false;
+            }
+        } else if (window.modoPrepikingMes) {
             if (p[1].trim().padStart(2, '0') !== mesSel || p[2].trim() !== anioSel) return false;
         } else if (fechaFiltro && fNorm !== fechaFiltro) {
             return false;
@@ -1871,11 +1884,23 @@ document.addEventListener("DOMContentLoaded", () => {
     const inputFecha = document.getElementById('prepiking-fecha');
     const hoy = new Date();
     const hoyISO = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+    const limpiarPrepHistRango = () => {
+        window.prepHistRango = { active: false, fromISO: '', toISO: '', text: '' };
+        if (document.getElementById('prepHistFrom')) document.getElementById('prepHistFrom').value = '';
+        if (document.getElementById('prepHistTo')) document.getElementById('prepHistTo').value = '';
+        if (document.getElementById('prepHistText')) document.getElementById('prepHistText').value = '';
+    };
+
     if (inputFecha) {
         inputFecha.value = hoyISO;
-        inputFecha.addEventListener('change', () => { window.modoPrepikingMes = false; window.renderizarPrepiking(); });
+        inputFecha.addEventListener('change', () => {
+            limpiarPrepHistRango();
+            window.modoPrepikingMes = false;
+            window.renderizarPrepiking();
+        });
     }
     document.getElementById('btnPrepikingHoy')?.addEventListener('click', () => {
+        limpiarPrepHistRango();
         window.modoPrepikingMes = false;
         if (inputFecha) inputFecha.value = hoyISO;
         window.renderizarPrepiking();
@@ -1887,12 +1912,14 @@ document.addEventListener("DOMContentLoaded", () => {
     if (btnProx) {
         btnProx.innerText = prox.getDay() === 1 && hoy.getDay() === 6 ? 'Próximo (Lunes)' : 'Mañana';
         btnProx.addEventListener('click', () => {
+            limpiarPrepHistRango();
             window.modoPrepikingMes = false;
             if (inputFecha) inputFecha.value = proxISO;
             window.renderizarPrepiking();
         });
     }
     document.getElementById('btnPrepikingMes')?.addEventListener('click', () => {
+        limpiarPrepHistRango();
         window.modoPrepikingMes = true;
         window.renderizarPrepiking();
     });
@@ -1908,5 +1935,22 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
     document.getElementById('prepiking-buscar')?.addEventListener('input', window.renderizarPrepiking);
+
+    document.getElementById('btnPrepHistToggle')?.addEventListener('click', () => {
+        document.getElementById('prepHistBox')?.classList.toggle('oculto');
+    });
+    document.getElementById('btnPrepHistBuscar')?.addEventListener('click', () => {
+        window.prepHistRango = {
+            active: true,
+            fromISO: document.getElementById('prepHistFrom')?.value || '',
+            toISO: document.getElementById('prepHistTo')?.value || '',
+            text: document.getElementById('prepHistText')?.value || ''
+        };
+        window.renderizarPrepiking();
+    });
+    document.getElementById('btnPrepHistLimpiar')?.addEventListener('click', () => {
+        limpiarPrepHistRango();
+        window.renderizarPrepiking();
+    });
 });
 // #endregion

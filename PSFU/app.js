@@ -1,6 +1,9 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
-import { getDatabase, ref, onValue, update, set } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
-import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
+import { getDatabase, ref, get, update, set } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
+import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
+import { createPeriodicPoller, safeRtdbGet } from "../JS/shared/firebase_sync.js";
+import { mountTeamTasksPanel } from "../JS/shared/team_tasks.js";
+import { mountIdeaGaeseonPanel } from "../JS/shared/idea_gaeseon.js";
 
 // #region 1. CONFIGURACIÓN FIREBASE Y ESTADO GLOBAL
 const firebaseConfig = {
@@ -363,15 +366,20 @@ function cerrarConfirmacion() {
 // #endregion
 
 // #region 3. FUSIÓN DE DATOS (45 DÍAS), SÁBANA Y ÓRDENES FACTURADAS
-function reconstruirBaseActiva45Dias() {
+const rtdbApiPsfu = { ref, get, update, set };
+let psfuPoller = null;
+let psfuTasksCtrl = null;
+let psfuGaeseonCtrl = null;
+
+function reconstruirBaseActiva45Dias(incluirHistorico = false) {
     const combinados = [];
     Object.keys(rawHistorialData || {}).forEach(key => {
         const reg = { ...rawHistorialData[key], id: key, _nodoOrigen: "historial_completado" };
-        if (estaEnVentana45Dias(reg)) combinados.push(reg);
+        if (incluirHistorico || estaEnVentana45Dias(reg)) combinados.push(reg);
     });
     Object.keys(rawPsfuAgregados || {}).forEach(key => {
         const reg = { ...rawPsfuAgregados[key], id: key, _nodoOrigen: "psfu_agregados" };
-        if (estaEnVentana45Dias(reg)) combinados.push(reg);
+        if (incluirHistorico || estaEnVentana45Dias(reg)) combinados.push(reg);
     });
     allFirebaseData = combinados;
 }
@@ -397,75 +405,69 @@ function extraerMantenimientoDesdeSnapCrudo(listaFilas, nombreAsesor) {
     return out;
 }
 
-function escucharSabanaFirestore() {
+async function cargarSabanaFirestore() {
     try {
-        onSnapshot(collection(dbFirestore, "comisiones_app"), (snapshot) => {
-            const nuevoMapa = new Map();
-            let detalleDoc = null;
-            let serviciosDataDoc = null;
-            const snapsCrudos = [];
+        const snapshot = await getDocs(collection(dbFirestore, "comisiones_app"));
+        const nuevoMapa = new Map();
+        let detalleDoc = null;
+        let serviciosDataDoc = null;
+        const snapsCrudos = [];
 
-            snapshot.forEach(docSnap => {
-                const d = docSnap.data()?.datos;
-                if (docSnap.id === "servicios_facturas_detalle" && d && typeof d === "object") {
-                    detalleDoc = d;
-                } else if (docSnap.id === "servicios_data" && d && typeof d === "object") {
-                    serviciosDataDoc = d;
-                } else if (docSnap.id.startsWith("snap_crudo_") && Array.isArray(d)) {
-                    const ase = docSnap.id.replace("snap_crudo_", "");
-                    snapsCrudos.push({ asesor: ase, filas: d });
+        snapshot.forEach(docSnap => {
+            const d = docSnap.data()?.datos;
+            if (docSnap.id === "servicios_facturas_detalle" && d && typeof d === "object") {
+                detalleDoc = d;
+            } else if (docSnap.id === "servicios_data" && d && typeof d === "object") {
+                serviciosDataDoc = d;
+            } else if (docSnap.id.startsWith("snap_crudo_") && Array.isArray(d)) {
+                const ase = docSnap.id.replace("snap_crudo_", "");
+                snapsCrudos.push({ asesor: ase, filas: d });
+            }
+        });
+
+        snapsCrudos.forEach(({ asesor, filas }) => {
+            extraerMantenimientoDesdeSnapCrudo(filas, asesor).forEach(item => {
+                const k = normalizarClaveFactura(item.factura);
+                if (k && !nuevoMapa.has(k)) nuevoMapa.set(k, item);
+            });
+        });
+
+        if (detalleDoc) {
+            Object.entries(detalleDoc).forEach(([asesor, lista]) => {
+                if (!Array.isArray(lista)) return;
+                lista.forEach(item => {
+                    const k = normalizarClaveFactura(item.factura);
+                    if (k) nuevoMapa.set(k, { ...item, asesor: item.asesor || asesor });
+                });
+            });
+        }
+
+        let totServ = 0;
+        if (serviciosDataDoc) {
+            Object.values(serviciosDataDoc).forEach(objAsesor => {
+                if (objAsesor && typeof objAsesor === "object") {
+                    Object.values(objAsesor).forEach(v => { totServ += Number(v) || 0; });
                 }
             });
+        }
 
-            // 1. Cargar desde snaps crudos primero (respaldo automático de datos ya subidos)
-            snapsCrudos.forEach(({ asesor, filas }) => {
-                extraerMantenimientoDesdeSnapCrudo(filas, asesor).forEach(item => {
-                    const k = normalizarClaveFactura(item.factura);
-                    if (k && !nuevoMapa.has(k)) nuevoMapa.set(k, item);
-                });
-            });
-
-            // 2. Sobrescribir/enriquecer con servicios_facturas_detalle (fuente ligera optimizada)
-            if (detalleDoc) {
-                Object.entries(detalleDoc).forEach(([asesor, lista]) => {
-                    if (!Array.isArray(lista)) return;
-                    lista.forEach(item => {
-                        const k = normalizarClaveFactura(item.factura);
-                        if (k) nuevoMapa.set(k, { ...item, asesor: item.asesor || asesor });
-                    });
-                });
-            }
-
-            let totServ = 0;
-            if (serviciosDataDoc) {
-                Object.values(serviciosDataDoc).forEach(objAsesor => {
-                    if (objAsesor && typeof objAsesor === "object") {
-                        Object.values(objAsesor).forEach(v => { totServ += Number(v) || 0; });
-                    }
-                });
-            }
-
-            facturasMantenimientoMap = nuevoMapa;
-            sabanaServiciosTotal = totServ || nuevoMapa.size;
-            sabanaFuenteTxt = nuevoMapa.size > 0
-                ? `Sábana conectada (${nuevoMapa.size} facturas de servicio)`
-                : "Sábana sin facturas de mantenimiento aún";
-
-            renderizarVistaActiva();
-        }, (err) => {
-            console.error("Error leyendo Firestore comisiones_app:", err);
-            sabanaFuenteTxt = "Error conectando Sábana";
-        });
-    } catch (e) {
-        console.error("Firestore no disponible:", e);
+        facturasMantenimientoMap = nuevoMapa;
+        sabanaServiciosTotal = totServ || nuevoMapa.size;
+        sabanaFuenteTxt = nuevoMapa.size > 0
+            ? `Sábana conectada (${nuevoMapa.size} facturas de servicio)`
+            : "Sábana sin facturas de mantenimiento aún";
+    } catch (err) {
+        console.error("Error leyendo Firestore comisiones_app:", err);
+        sabanaFuenteTxt = "Error conectando Sábana";
     }
 }
 
+function escucharSabanaFirestore() {
+    cargarSabanaFirestore().then(() => renderizarVistaActiva());
+}
+
 function escucharOrdenesFacturadasMain() {
-    onValue(ref(database, "ordenes_facturadas_detalle"), (snap) => {
-        ordenesFacturadasPorMes = snap.val() || {};
-        renderizarVistaActiva();
-    }, (err) => console.error("Error leyendo ordenes_facturadas_detalle:", err));
+    // Cargado en polling R2 por psfuPoller
 }
 
 function obtenerTodasOrdenesFacturadasArray() {
@@ -1393,6 +1395,8 @@ async function guardarDrawer(pasarAlSiguiente = false) {
     try {
         await update(ref(database), updates);
         Object.assign(row, nuevosValores);
+        if (row._nodoOrigen === "psfu_agregados" && rawPsfuAgregados[id]) Object.assign(rawPsfuAgregados[id], nuevosValores);
+        else if (rawHistorialData[id]) Object.assign(rawHistorialData[id], nuevosValores);
         updateDatalists();
         renderizarVistaActiva();
 
@@ -1436,6 +1440,10 @@ function renderizarTablaCompleta() {
 
     const resetBtn = document.getElementById("resetBtn");
     if (resetBtn) resetBtn.classList.toggle("oculto", !startStr && !endStr);
+
+    const hayConsultaHistorica = Boolean(searchTerm || (startStr && endStr));
+    if (hayConsultaHistorica) reconstruirBaseActiva45Dias(true);
+    else reconstruirBaseActiva45Dias(false);
 
     let datosMostrar = allFirebaseData.filter(row => !row.descartado);
 
@@ -1620,7 +1628,9 @@ const TITULOS_VISTA = {
     objetivo: "PSFU · Objetivo Diario",
     cortes: "PSFU · Cortes Quincenales y Conciliación",
     tabla: "PSFU · Tabla General (45 Días) y JD Power",
-    ocultos: "PSFU · Registros Ocultos"
+    ocultos: "PSFU · Registros Ocultos",
+    tareas: "PSFU · Mis Tareas",
+    gaeseon: "PSFU · Idea Gaeseon"
 };
 
 function cambiarVista(vista) {
@@ -1631,7 +1641,7 @@ function cambiarVista(vista) {
         btn.classList.toggle("activa", btn.dataset.view === vista);
     });
 
-    ["objetivo", "cortes", "tabla", "ocultos"].forEach(v => {
+    ["objetivo", "cortes", "tabla", "ocultos", "tareas", "gaeseon"].forEach(v => {
         document.getElementById(`vista-${v}`)?.classList.toggle("oculto", v !== vista);
     });
 
@@ -2605,28 +2615,57 @@ function refrescarTrasCambioRTDB() {
 }
 
 function iniciarEscuchaFirebase() {
-    onValue(ref(database, "historial_completado"), (snapshot) => {
-        rawHistorialData = snapshot.val() || {};
-        refrescarTrasCambioRTDB();
-    }, (error) => {
-        console.error("Error Firebase historial_completado:", error);
-        const syncDot = document.getElementById("syncDot");
-        const syncTexto = document.getElementById("syncTexto");
-        if (syncDot) { syncDot.classList.remove("online"); syncDot.classList.add("error"); }
-        if (syncTexto) syncTexto.innerText = "Error de conexión con Firebase";
-        if (!primeraCargaLista) {
-            document.getElementById("loaderText").innerText = `Error de red: ${error.message}`;
+    psfuPoller = createPeriodicPoller({
+        intervalMs: 90000,
+        onTick: async () => {
+            const [histVal, agrVal, facVal] = await Promise.all([
+                safeRtdbGet(database, "historial_completado", {}, rtdbApiPsfu),
+                safeRtdbGet(database, "psfu_agregados", {}, rtdbApiPsfu),
+                safeRtdbGet(database, "ordenes_facturadas_detalle", {}, rtdbApiPsfu)
+            ]);
+            rawHistorialData = histVal || {};
+            rawPsfuAgregados = agrVal || {};
+            ordenesFacturadasPorMes = facVal || {};
+            await cargarSabanaFirestore();
+            refrescarTrasCambioRTDB();
+        },
+        onStateChange: (st) => {
+            const syncTexto = document.getElementById("syncTexto");
+            if (syncTexto && st.lastUpdatedAt) {
+                const activos = allFirebaseData.filter(r => !r.descartado).length;
+                syncTexto.innerText = `ÚLTIMOS ${VENTANA_DIAS} DÍAS · ${activos} REGISTROS · ${st.lastUpdatedText}`;
+            }
         }
-        mostrarToast("Error de conexión con Firebase.");
     });
 
-    onValue(ref(database, "psfu_agregados"), (snapshot) => {
-        rawPsfuAgregados = snapshot.val() || {};
-        if (primeraCargaLista) refrescarTrasCambioRTDB();
-    }, (error) => console.error("Error Firebase psfu_agregados:", error));
+    document.getElementById("btnPsfuActualizarAhora")?.addEventListener("click", () => {
+        psfuPoller?.refreshNow();
+        psfuTasksCtrl?.refresh?.();
+        psfuGaeseonCtrl?.refresh?.();
+    });
 
-    escucharOrdenesFacturadasMain();
-    escucharSabanaFirestore();
+    const tMount = document.getElementById("psfuTasksMount");
+    if (tMount) {
+        psfuTasksCtrl = mountTeamTasksPanel(tMount, {
+            db: database,
+            rtdbApi: rtdbApiPsfu,
+            rolId: "psfu:area",
+            isSupervisor: false
+        });
+    }
+    const gMount = document.getElementById("psfuGaeseonMount");
+    if (gMount) {
+        psfuGaeseonCtrl = mountIdeaGaeseonPanel(gMount, {
+            db: database,
+            rtdbApi: rtdbApiPsfu,
+            rolId: "psfu:area",
+            isGerencia: false,
+            defaultArea: "PSFU",
+            defaultNombre: "Seguimiento PSFU"
+        });
+    }
+
+    psfuPoller.start();
 }
 
 function inicializarApp() {

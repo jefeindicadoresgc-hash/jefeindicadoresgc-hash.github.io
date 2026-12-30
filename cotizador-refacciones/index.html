@@ -101,6 +101,22 @@
                     </span>
                     <span class="action-content" data-content="Venta de Accesorios"></span>
                 </button>
+
+                <div class="dock-divider"></div>
+
+                <button type="button" class="action menu-btn" id="btn-nav-tareas" data-libre="true">
+                    <span class="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                    </span>
+                    <span class="action-content" data-content="Mis Tareas"></span>
+                </button>
+
+                <button type="button" class="action menu-btn" id="btn-nav-idea-gaeseon" data-libre="true">
+                    <span class="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2v.3h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/></svg>
+                    </span>
+                    <span class="action-content" data-content="Idea Gaeseon"></span>
+                </button>
             </nav>
         </div>
 
@@ -122,7 +138,8 @@
                 <div class="subtitulo-centrado">CRUFER 2000 S. DE R.L. DE C.V. · SISTEMA INTEGRAL DE ALMACÉN</div>
             </div>
 
-            <div class="admin-controles">
+            <div class="admin-controles" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <button type="button" class="btn-pildora" id="btn-ref-actualizar-ahora" style="padding:6px 12px; font-size:12px;">↻ Actualizar ahora</button>
                 <div class="status-pill" id="candado-status">
                     <i class='bx bx-lock-alt'></i> Candado VIN Activo
                 </div>
@@ -199,78 +216,6 @@
             <h2 style="margin-top:0; text-transform: uppercase; font-weight:700; letter-spacing:-0.01em;"
                 id="titulo-ver-anaquel">🔍 COMMAND CENTER</h2>
             <div id="contenedor-micro-grid-ver" style="margin-top: 14px;"></div>
-        </div>
-    </div>
-
-    <!-- 5. Modal Gestión de Asesores (Módulo Accesorios) -->
-    <div id="modal-acc-asesores" class="modal-overlay">
-        <div class="modal-content" style="max-width: 780px;">
-            <span class="modal-close" id="btn-acc-cerrar-asesores">&times;</span>
-            <h3 style="margin-top:0;">Directorio de Asesores (Accesorios)</h3>
-            <p class="subtitle" style="margin-bottom: 18px;">Registra el ID de vendedor del reporte para cruzarlo automáticamente con su nombre.</p>
-
-            <div style="display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap;">
-                <input type="text" id="acc-input-id" placeholder="ID (Ej. 241)" style="max-width: 160px;">
-                <input type="text" id="acc-input-nombre" placeholder="Nombre completo del asesor" style="flex: 1; min-width: 220px;">
-                <button type="button" class="btn-oscuro" id="btn-acc-guardar-asesor">+ Añadir</button>
-            </div>
-
-            <div class="modal-table-container" style="max-height: 320px;">
-                <table>
-                    <thead>
-                        <tr>
-                            <th style="width: 20%;">ID</th>
-                            <th style="width: 60%; text-align:left;">Nombre</th>
-                            <th style="width: 20%; text-align: center;">Acción</th>
-                        </tr>
-                    </thead>
-                    <tbody id="acc-lista-asesores"></tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- 6. Modal Analítica KPI (Módulo Accesorios) -->
-    <div id="modal-acc-kpi" class="modal-overlay">
-        <div class="modal-content" style="max-width: 1020px;">
-            <span class="modal-close" id="btn-acc-cerrar-kpi">&times;</span>
-            <h3 style="margin-top:0;">Analítica de Ventas de Accesorios (KPI)</h3>
-
-            <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap;">
-                <label style="font-size: 12px; font-weight: 700; color: var(--texto-secundario); text-transform: uppercase;">Filtrar Rendimiento:</label>
-                <select id="acc-filtro-anio-kpi" class="admin-select" style="width: 110px;"></select>
-                <select id="acc-filtro-mes-kpi" class="admin-select" style="width: 220px;">
-                    <option value="ANUAL">TODO EL AÑO (ANUAL)</option>
-                    <option value="ENERO">Enero</option>
-                    <option value="FEBRERO">Febrero</option>
-                    <option value="MARZO">Marzo</option>
-                    <option value="ABRIL">Abril</option>
-                    <option value="MAYO">Mayo</option>
-                    <option value="JUNIO">Junio</option>
-                    <option value="JULIO">Julio</option>
-                    <option value="AGOSTO">Agosto</option>
-                    <option value="SEPTIEMBRE">Septiembre</option>
-                    <option value="OCTUBRE">Octubre</option>
-                    <option value="NOVIEMBRE">Noviembre</option>
-                    <option value="DICIEMBRE">Diciembre</option>
-                </select>
-            </div>
-
-            <div class="modal-table-container" style="max-height: 420px;">
-                <table>
-                    <thead>
-                        <tr>
-                            <th style="text-align:left;">Asesor</th>
-                            <th style="text-align: center;">Facturas Emitidas</th>
-                            <th style="text-align: right;">Costo Acum.</th>
-                            <th style="text-align: right;">Venta Neta Acum.</th>
-                            <th style="text-align: right;">Venta c/IVA Acum.</th>
-                            <th style="text-align: right;">Utilidad Generada</th>
-                        </tr>
-                    </thead>
-                    <tbody id="acc-tbody-kpi"></tbody>
-                </table>
-            </div>
         </div>
     </div>
 

@@ -11,6 +11,9 @@ import { extraerVinFila, extraerPlacasFila, normalizarVin, normalizarPlaca, fech
 import { cargarCacheExcelLocal, obtenerExcelDesdeNube } from "../ordenes/excel.js";
 import { MODELOS_CATALOGO, KM_OPCIONES, detectarModeloCatalogo, obtenerPreciosServicio } from "../../CRM/js/logic/preciosServicio.js";
 import { inicializarAvisoNovedades } from "../core/aviso_novedades.js";
+import { escapeHtml, normalizeText, parseDMYInt, createPeriodicPoller, safeRtdbGet } from "../../../JS/shared/firebase_sync.js";
+import { mountTeamTasksPanel } from "../../../JS/shared/team_tasks.js";
+import { mountIdeaGaeseonPanel } from "../../../JS/shared/idea_gaeseon.js";
 
 const app = initializeApp({
     apiKey: "AIzaSyA-x8ZZvJXAOK7Q18PVWPybmfPZ7xDBNHo",
@@ -50,7 +53,9 @@ let chartAsesorNoShow = null;
 let listaAprendizajePiezas = [];
 let datosCitasCache = {};
 let datosAdicTallerCache = {};
+let datosPausasTallerCache = {};
 let datosHistorialCache = {};
+let asesorHistFiltro = { activo: false, fromISO: "", toISO: "", text: "" };
 let notasAsesorCache = {};
 let datosAdicionalesMesCache = {};
 let adicMesSeleccionado = "";
@@ -139,7 +144,14 @@ if (contenedorPrincipal) {
                         <span class="action-icon">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
                         </span>
-                        <span class="action-content" data-content="Tareas"></span>
+                        <span class="action-content" data-content="Mis Tareas"></span>
+                    </button>
+
+                    <button type="button" class="action" data-view="gaeseon">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Idea Gaeseon"></span>
                     </button>
 
                     <button type="button" class="action" id="btnMensajesTallerAsesor">
@@ -206,6 +218,9 @@ if (contenedorPrincipal) {
                     <button type="button" class="btn-icono-tabla" id="btnSinCita" title="Agregar Sin Cita">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" width="18" height="18"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                     </button>
+                    <button type="button" class="btn-pildora-barra" id="btnAsesorActualizarAhora" title="Actualizar datos ahora">↻ Actualizar ahora</button>
+                    <button type="button" class="btn-pildora-barra" id="btnAsesorHistToggle" title="Buscador de fechas anteriores">Historial</button>
+                    <span id="asesorSyncEstado" style="font-size:0.72rem; color:var(--texto-secundario); margin-left:4px;">Sincronizando...</span>
                 </div>
 
                 <div class="tira-kpis-der" id="panel-metricas">
@@ -217,6 +232,15 @@ if (contenedorPrincipal) {
 
             <!-- PREPIKING -->
             <section class="tarjeta-panel tabla-zoom tabla-asesor-compacta" id="vista-prepiking">
+                <div id="asesorHistBox" class="oculto" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--fondo-pagina); border:1px solid var(--borde-suave); border-radius:12px; padding:10px; margin-bottom:10px;">
+                    <strong style="font-size:0.78rem;">Buscador de fechas anteriores:</strong>
+                    <input type="date" id="asesorHistFrom" style="padding:4px 8px; border-radius:8px; border:1px solid var(--borde-suave);">
+                    <input type="date" id="asesorHistTo" style="padding:4px 8px; border-radius:8px; border:1px solid var(--borde-suave);">
+                    <input type="text" id="asesorHistBuscar" placeholder="Folio, cliente, placas..." style="padding:4px 8px; border-radius:8px; border:1px solid var(--borde-suave);">
+                    <button type="button" id="btnAsesorHistAplicar" class="btn-oscuro" style="height:30px; padding:0 12px; font-size:0.74rem;">Buscar</button>
+                    <button type="button" id="btnAsesorHistLimpiar" class="btn-pildora" style="padding:4px 10px; font-size:0.74rem;">Volver a Hoy</button>
+                </div>
+                <div id="asesorPausasBanner" class="oculto" style="background:#fff7ed; border:1px solid #fed7aa; border-left:4px solid #d97706; border-radius:12px; padding:10px 12px; margin-bottom:10px; font-size:0.78rem;"></div>
                 <div class="tabla-scroll">
                     <table>
                         <thead>
@@ -460,12 +484,14 @@ if (contenedorPrincipal) {
                 </div>
             </section>
 
-            <!-- TAREAS -->
+            <!-- MIS TAREAS (R6) -->
             <section class="tarjeta-panel oculto" id="vista-tareas">
-                <h3 style="margin-top:0;">Tareas</h3>
-                <p style="color:var(--texto-secundario); margin-bottom:0;">
-                    Espacio listo para gestionar las tareas operativas de ${ASESOR.nombreCorto}.
-                </p>
+                <div id="asesorTeamTasksMount"></div>
+            </section>
+
+            <!-- IDEA GAESEON (R7) -->
+            <section class="tarjeta-panel oculto" id="vista-gaeseon">
+                <div id="asesorIdeaGaeseonMount"></div>
             </section>
         </main>
 
@@ -823,7 +849,8 @@ const titulosPorVista = {
     perdidas: `Ventas Perdidas · ${ASESOR.nombreCorto}`,
     objetivo: `Objetivo · ${ASESOR.nombreCorto}`,
     graficas: `Gráficas · ${ASESOR.nombreCorto}`,
-    tareas: `Tareas · ${ASESOR.nombreCorto}`
+    tareas: `Mis Tareas · ${ASESOR.nombreCorto}`,
+    gaeseon: `Idea Gaeseon · ${ASESOR.nombreCorto}`
 };
 
 // Navegación multi-página en la misma pestaña para liberar 100% de RAM en PCs de 4 GB
@@ -1021,21 +1048,76 @@ try {
     }
 } catch { /* sin caché previa */ }
 
-// 2. Prioridad 1: citas_diarias en tiempo real
-onValue(ref(db, "citas_diarias"), (snapshot) => {
-    datosCitasCache = snapshot.val() || {};
-    try { localStorage.setItem(CACHE_CITAS_KEY, JSON.stringify(datosCitasCache)); } catch { /* cuota llena */ }
-    renderizarTablasAsesor();
-    if (vistaActual === "graficas") renderizarGraficasAsesor();
-    if (vistaActual === "perdidas") renderizarVentasPerdidas();
-    if (lepaAsesorLista) actualizarDatosLepa(datosCitasCache, datosHistorialCache);
-    // Verificación automática ultra-ligera de llegadas de órdenes citadas
-    sincronizarVerificadorLlegadas(datosCitasCache, db);
-}, (error) => {
-    console.error("Error leyendo citas_diarias:", error);
-    document.getElementById("tbody-prepiking").innerHTML =
-        `<tr><td colspan="10" style="text-align:center; color:#b83227; padding:18px;">Error al conectar con Firebase: ${error.message}</td></tr>`;
+// 2. Prioridad 1 (R2): polling cada 90s pausado en segundo plano + botón "Actualizar ahora"
+const rtdbApiAsesor = { ref, get, update, set };
+const asesorPoller = createPeriodicPoller({
+    intervalMs: 90000,
+    onTick: async () => {
+        const [citasVal, adicTallerVal, pausasVal] = await Promise.all([
+            safeRtdbGet(db, "citas_diarias", {}, rtdbApiAsesor),
+            safeRtdbGet(db, "trabajos_adicionales_taller", {}, rtdbApiAsesor),
+            safeRtdbGet(db, "pausas_taller_reprogramacion", {}, rtdbApiAsesor)
+        ]);
+        datosCitasCache = citasVal || {};
+        datosAdicTallerCache = adicTallerVal || {};
+        datosPausasTallerCache = pausasVal || {};
+        try { localStorage.setItem(CACHE_CITAS_KEY, JSON.stringify(datosCitasCache)); } catch { /* cuota llena */ }
+        renderizarTablasAsesor();
+        renderizarBannerPausasAsesor();
+        if (vistaActual === "graficas") renderizarGraficasAsesor();
+        if (vistaActual === "perdidas") renderizarVentasPerdidas();
+        if (lepaAsesorLista) actualizarDatosLepa(datosCitasCache, datosHistorialCache);
+        sincronizarVerificadorLlegadas(datosCitasCache, db);
+    },
+    onStateChange: (st) => {
+        const el = document.getElementById("asesorSyncEstado");
+        if (el) el.textContent = st.lastUpdatedText;
+    }
 });
+
+document.getElementById("btnAsesorActualizarAhora")?.addEventListener("click", () => asesorPoller.refreshNow());
+document.getElementById("btnAsesorHistToggle")?.addEventListener("click", () => {
+    document.getElementById("asesorHistBox")?.classList.toggle("oculto");
+});
+document.getElementById("btnAsesorHistAplicar")?.addEventListener("click", () => {
+    asesorHistFiltro = {
+        activo: true,
+        fromISO: document.getElementById("asesorHistFrom")?.value || "",
+        toISO: document.getElementById("asesorHistTo")?.value || "",
+        text: document.getElementById("asesorHistBuscar")?.value || ""
+    };
+    renderizarTablasAsesor();
+});
+document.getElementById("btnAsesorHistLimpiar")?.addEventListener("click", () => {
+    asesorHistFiltro = { activo: false, fromISO: "", toISO: "", text: "" };
+    document.getElementById("asesorHistBox")?.classList.add("oculto");
+    renderizarTablasAsesor();
+});
+
+asesorPoller.start();
+
+// Montar Mis Tareas (R6) & Idea Gaeseon (R7) del Asesor
+const rolAsesorId = `asesor:${String(ASESOR.id || "jared").toLowerCase()}`;
+const asesorTareasMount = document.getElementById("asesorTeamTasksMount");
+if (asesorTareasMount) {
+    mountTeamTasksPanel(asesorTareasMount, {
+        db,
+        rtdbApi: rtdbApiAsesor,
+        rolId: rolAsesorId,
+        isSupervisor: false
+    });
+}
+const asesorGaeseonMount = document.getElementById("asesorIdeaGaeseonMount");
+if (asesorGaeseonMount) {
+    mountIdeaGaeseonPanel(asesorGaeseonMount, {
+        db,
+        rtdbApi: rtdbApiAsesor,
+        rolId: rolAsesorId,
+        isGerencia: false,
+        defaultArea: "Asesores",
+        defaultNombre: ASESOR.nombreCorto
+    });
+}
 
 // 3. Prioridad 2 (solo datos ligeros del arranque; Órdenes, Historial y Comisiones se cargan bajo demanda)
 setTimeout(() => {
@@ -1548,11 +1630,24 @@ function renderizarTablasAsesor() {
     `;
     };
 
+    const arrPrepikingBase = asesorHistFiltro.activo
+        ? misCitasActivas.filter(c => {
+            const fInt = parseDMYInt(c.Fecha);
+            const fromInt = asesorHistFiltro.fromISO ? parseDMYInt(asesorHistFiltro.fromISO) : 0;
+            const toInt = asesorHistFiltro.toISO ? parseDMYInt(asesorHistFiltro.toISO) : 0;
+            const q = normalizeText(asesorHistFiltro.text);
+            if (fromInt && (!fInt || fInt < fromInt)) return false;
+            if (toInt && (!fInt || fInt > toInt)) return false;
+            if (q && !normalizeText(`${c.Folio} ${c.Cliente} ${c.Vehiculo} ${c.Placas} ${c.Servicio}`).includes(q)) return false;
+            return true;
+        }).sort((a, b) => fechaAEntero(b.Fecha) - fechaAEntero(a.Fecha) || (a.Hora || "").localeCompare(b.Hora || ""))
+        : arrPrepiking;
+
     // Renderizado perezoso (Modo PC Ligera): solo construye el DOM de la pestaña visible
     if (vistaActual === "prepiking") {
-        tbodyPrepiking.innerHTML = arrPrepiking.length === 0
+        tbodyPrepiking.innerHTML = arrPrepikingBase.length === 0
             ? `<tr><td colspan="10" style="text-align:center; color:var(--texto-secundario); padding:20px;">Sin citas activas para ${ASESOR.nombreCorto}.</td></tr>`
-            : arrPrepiking.map(cita => {
+            : arrPrepikingBase.map(cita => {
                 const btnCotiza = renderBotonRefacciones(cita.VIN, cita.Fecha, "dia");
                 const clsAsistio = cita.asistio === "Sí" ? 'class="fila-asistio"' : "";
                 const badgeRefHoy = renderBadgeRefaccionesAsesor(cita, true, true);
@@ -2844,7 +2939,7 @@ function asignarEventosTabla() {
                 actualizaciones.fechaHoraNoShow = "";
                 actualizaciones.timeAsis = "";
             }
-            update(ref(db, `citas_diarias/${folio}`), actualizaciones);
+            update(ref(db, `citas_diarias/${folio}`), actualizaciones).then(() => asesorPoller.refreshNow({ force: true }));
         });
     });
 
@@ -2869,7 +2964,7 @@ function asignarEventosTabla() {
     document.querySelectorAll(".btn-regresar-noshow").forEach(btn => {
         btn.addEventListener("click", (e) => {
             const folio = e.currentTarget.dataset.folio;
-            update(ref(db, `citas_diarias/${folio}`), { asistio: "", timeAsis: "", fechaHoraNoShow: "" });
+            update(ref(db, `citas_diarias/${folio}`), { asistio: "", timeAsis: "", fechaHoraNoShow: "" }).then(() => asesorPoller.refreshNow({ force: true }));
         });
     });
 
@@ -4053,7 +4148,10 @@ document.getElementById("btnSinCita").addEventListener("click", () => {
             oculto: false,
             tipo_ingreso: "Sin Cita"
         };
-        update(ref(db, `citas_diarias/${f}`), nCita).then(() => document.getElementById(rowId).remove());
+        update(ref(db, `citas_diarias/${f}`), nCita).then(() => {
+            document.getElementById(rowId)?.remove();
+            asesorPoller.refreshNow({ force: true });
+        });
     });
 });
 // #endregion
@@ -4402,6 +4500,7 @@ document.getElementById("btnGuardarAdic")?.addEventListener("click", async () =>
 
         await update(ref(db), updates);
         cerrarModalAdicional();
+        asesorPoller.refreshNow({ force: true });
         mostrarToast(
             `⚡ Adicional guardado${piezasConStock > 0 ? ` · ${piezasConStock} pieza(s) descontadas en Refacciones` : ""}${enviarTaller ? " · Nuevo trabajo enviado a Taller" : ""}.`
         );
@@ -4472,15 +4571,54 @@ document.getElementById("adicMesSelect")?.addEventListener("change", (e) => {
     asegurarAdicionalesMes(e.target.value);
 });
 
-// Iniciar escucha de adicionales del mes actual y trabajos de taller en vivo
-asegurarAdicionalesMes(obtenerMesActualClave());
+function obtenerPausasPorFolioAsesor(folioStr, trabajoKeyStr = "") {
+    const fClean = String(folioStr || "").trim();
+    const tClean = String(trabajoKeyStr || "").trim();
+    return Object.entries(datosPausasTallerCache || {})
+        .filter(([, p]) => p && typeof p === "object")
+        .map(([k, p]) => ({ ...p, id: p.id || k }))
+        .filter((p) => (fClean && String(p.folio || "").trim() === fClean) || (tClean && String(p.trabajoKey || "").trim() === tClean))
+        .sort((a, b) => (b.actualizadoTs || b.ts || 0) - (a.actualizadoTs || a.ts || 0));
+}
 
-onValue(ref(db, "trabajos_adicionales_taller"), (snap) => {
-    datosAdicTallerCache = snap.val() || {};
-    if (["prepiking", "sleeping", "companero"].includes(vistaActual)) {
-        renderizarTablasAsesor();
+function renderizarBannerPausasAsesor() {
+    const box = document.getElementById("asesorPausasBanner");
+    if (!box) return;
+    const miRolId = `asesor:${String(ASESOR.id || "jared").toLowerCase()}`;
+    const pausasMias = Object.entries(datosPausasTallerCache || {})
+        .filter(([, p]) => p && typeof p === "object" && p.estado !== "cerrado")
+        .map(([k, p]) => ({ ...p, id: p.id || k }))
+        .filter((p) => {
+            if (p.asesorId && String(p.asesorId).toLowerCase() === miRolId) return true;
+            if (p.asesorNombre && String(p.asesorNombre).toUpperCase().includes(ASESOR.id)) return true;
+            const c = p.folio ? datosCitasCache[p.folio] : null;
+            if (c && String(c.Asesor || "").toUpperCase().includes(ASESOR.id)) return true;
+            const ad = p.trabajoKey ? datosAdicTallerCache[p.trabajoKey] : null;
+            if (ad && String(ad.Asesor || "").toUpperCase().includes(ASESOR.id)) return true;
+            return false;
+        })
+        .sort((a, b) => (b.actualizadoTs || b.ts || 0) - (a.actualizadoTs || a.ts || 0));
+
+    if (pausasMias.length === 0) {
+        box.classList.add("oculto");
+        box.innerHTML = "";
+        return;
     }
-}, (err) => console.error("Error leyendo trabajos_adicionales_taller:", err));
+
+    box.classList.remove("oculto");
+    box.innerHTML = `
+        <div style="font-weight:800; color:#9a3412; margin-bottom:4px;">⏸ Avisos de Pausa y Reprogramación de Taller (${pausasMias.length})</div>
+        <div style="display:flex; flex-direction:column; gap:4px;">
+            ${pausasMias.slice(0, 6).map((p) => {
+                const segHoy = p.nuevoHorarioHoy ? ` · 🕒 Encargado reprogramó hoy: <strong>${escapeHtml(p.nuevoHorarioHoy)}</strong>` : "";
+                const citasConf = p.estado === "confirmado_citas"
+                    ? ` · 📅 Citas confirmó: <strong>${escapeHtml(p.fechaConfirmadaCitas || "")}${p.horaConfirmadaCitas ? ` ${escapeHtml(p.horaConfirmadaCitas)}` : ""}</strong>${p.comentarioCitas ? ` (${escapeHtml(p.comentarioCitas)})` : ""}`
+                    : (p.requiereMasTiempoDiagnostico ? ` · ⏳ Solicitado a Citas (${escapeHtml(p.fechaSolicitada || "próx. día")})` : "");
+                return `<div>• <strong>#${escapeHtml(p.folio || "-")} ${escapeHtml(p.cliente || "")}</strong> (${escapeHtml(p.vehiculo || "")}) — Motivo: <strong>${escapeHtml(p.motivo || "-")}</strong>${p.comentarioTecnico ? ` ("${escapeHtml(p.comentarioTecnico)}")` : ""}${segHoy}${citasConf}</div>`;
+            }).join("")}
+        </div>
+    `;
+}
 
 function nombreTecnicoCorto(id) {
     const k = String(id || "").trim().toLowerCase();
@@ -4518,15 +4656,30 @@ function renderEstatusTallerAsesor(cita) {
         principalHtml = `<span style="color:var(--texto-secundario);">${escaparHtmlAsesor(cita.estatus || "—")}</span>`;
     }
 
-    // Si tiene trabajos adicionales activos/terminados en Progreso de Trabajo, mostrar avance compacto debajo
     const folioStr = String(cita.Folio || "").trim();
+    const pausasFolio = obtenerPausasPorFolioAsesor(folioStr);
+    let pausaPill = "";
+    if (pausasFolio.length > 0 && pausasFolio[0].estado !== "cerrado") {
+        const pz = pausasFolio[0];
+        if (pz.estado === "confirmado_citas") {
+            pausaPill = `<span class="est-taller-pill adic-sub" style="background:#dcfce7; color:#166534;" title="Citas confirmó espacio para diagnóstico extendido">📅 ${escaparHtmlAsesor(pz.fechaConfirmadaCitas || "Confirmado")}${pz.horaConfirmadaCitas ? ` ${escaparHtmlAsesor(pz.horaConfirmadaCitas)}` : ""}</span>`;
+        } else if (pz.nuevoHorarioHoy) {
+            pausaPill = `<span class="est-taller-pill adic-sub asignado" title="Motivo: ${escaparHtmlAsesor(pz.motivo || "")}">🕒 Reprog. ${escaparHtmlAsesor(pz.nuevoHorarioHoy)}</span>`;
+        } else {
+            pausaPill = `<span class="est-taller-pill adic-sub" style="background:#fee2e2; color:#991b1b;" title="${escaparHtmlAsesor(pz.comentarioTecnico || pz.motivo || "")}">⏸ ${escaparHtmlAsesor(pz.motivo || "Pausado")}</span>`;
+        }
+    }
+
+    // Si tiene trabajos adicionales activos/terminados en Progreso de Trabajo, mostrar avance compacto debajo
     const adicTrabajos = folioStr
         ? Object.values(datosAdicTallerCache || {})
             .filter(t => t && !t.oculto && t.estado_taller !== "archivado" && String(t.FolioOrigen || t.Folio || "").trim() === folioStr)
             .sort((a, b) => (b.ts_creacion || 0) - (a.ts_creacion || 0))
         : [];
 
-    if (adicTrabajos.length === 0) return principalHtml;
+    if (adicTrabajos.length === 0) {
+        return pausaPill ? `<div class="est-taller-stack">${principalHtml}${pausaPill}</div>` : principalHtml;
+    }
 
     const ult = adicTrabajos[0];
     const estA = String(ult.estado_taller || "").trim().toLowerCase();
@@ -4545,7 +4698,7 @@ function renderEstatusTallerAsesor(cita) {
         adicPill = `<span class="est-taller-pill adic-sub espera" title="Adicional en espera de bahía · ${escaparHtmlAsesor(ult.Servicio || "")}">⚡⏳ Espera</span>`;
     }
 
-    return `<div class="est-taller-stack">${principalHtml}${adicPill}</div>`;
+    return `<div class="est-taller-stack">${principalHtml}${pausaPill}${adicPill}</div>`;
 }
 // #endregion
 

@@ -1,7 +1,11 @@
 //#region SECCIÓN 1: IMPORTS DE MÓDULOS Y DEPENDENCIAS
 import { arrayUnion, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { ref as rtdbRef, get as rtdbGet, update as rtdbUpdate, set as rtdbSet } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
 import { db, collection, getDocs, doc, writeBatch, updateDoc } from './config/firebaseConfig.js?v=4.0';
 import { secondaryDb } from './config/firebaseSecondary.js?v=4.0';
+import { createPeriodicPoller } from "../../../JS/shared/firebase_sync.js";
+import { mountTeamTasksPanel } from "../../../JS/shared/team_tasks.js";
+import { mountIdeaGaeseonPanel } from "../../../JS/shared/idea_gaeseon.js";
 import { processMainBaseActivos, crossReferenceServicesActivos, enrichClientDataActivos, markEffectiveAppointments, confirmPrepikingAppointments } from './logic/activosLogic.js?v=4.2';
 import { processPrimerServicioBase } from './logic/primerServicioLogic.js?v=4.0';
 import { processMainBaseInactivos } from './logic/inactivosLogic.js?v=4.0';
@@ -29,6 +33,9 @@ const loadedIds = new Set();
 const loadedMonths = new Set();
 let papeleraLoaded = false;
 let lepaCrmApi = null;
+let crmTasksCtrl = null;
+let crmGaeseonCtrl = null;
+let crmPoller = null;
 let activeTab = 'activos';
 let papeleraSubTab = 'activos'; 
 let currentFilter = 'all'; 
@@ -263,6 +270,38 @@ document.addEventListener('DOMContentLoaded', () => {
     initAuth(syncWithFirebase, renderTable);
     initPipelineManager(database, syncWithFirebase, renderTable);
     inicializarAvisoNovedades({ rol: 'crm', usuarioId: 'CRM_CITAS' });
+
+    const rtdbApiCrm = { ref: rtdbRef, get: rtdbGet, update: rtdbUpdate, set: rtdbSet };
+    const mountCrmEquipoPanels = () => {
+        const tEl = document.getElementById('crmTasksMount');
+        const gEl = document.getElementById('crmGaeseonMount');
+        if (tEl && !crmTasksCtrl) {
+            crmTasksCtrl = mountTeamTasksPanel(tEl, {
+                db: secondaryDb,
+                rtdbApi: rtdbApiCrm,
+                rolId: 'crm:area',
+                isSupervisor: false
+            });
+        }
+        if (gEl && !crmGaeseonCtrl) {
+            crmGaeseonCtrl = mountIdeaGaeseonPanel(gEl, {
+                db: secondaryDb,
+                rtdbApi: rtdbApiCrm,
+                rolId: 'crm:area',
+                isGerencia: false,
+                defaultArea: 'CRM',
+                defaultNombre: 'CRM Retención'
+            });
+        }
+    };
+    mountCrmEquipoPanels();
+
+    document.getElementById('btn-crm-refresh')?.addEventListener('click', async () => {
+        if (crmPoller) await crmPoller.refreshNow({ force: true });
+        else await syncWithFirebase();
+        crmTasksCtrl?.refresh?.();
+        crmGaeseonCtrl?.refresh?.();
+    });
 });
 //#endregion
 
@@ -442,6 +481,22 @@ function initLepaDiferida() {
     }, 900);
 }
 
+function ensureCrmPoller() {
+    if (crmPoller) return;
+    crmPoller = createPeriodicPoller({
+        intervalMs: 90000,
+        immediate: false,
+        onTick: () => syncWithFirebase(),
+        onStateChange: (st) => {
+            const btn = document.getElementById('btn-crm-refresh');
+            if (btn && st.lastUpdatedAt) {
+                btn.title = `Actualizar cartera, tareas e ideas (${st.lastUpdatedText})`;
+            }
+        }
+    });
+    crmPoller.start();
+}
+
 async function syncWithFirebase() {
     uploadStatus.textContent = "Sincronizando cartera activa ☁️...";
     try {
@@ -464,6 +519,7 @@ async function syncWithFirebase() {
         renderTable();
         registrarMetaDiariaSilenciosa(database);
         initLepaDiferida();
+        ensureCrmPoller();
         uploadStatus.textContent = "Nube sincronizada ✅";
         setTimeout(() => uploadStatus.textContent = "", 2800);
     } catch (e) {
@@ -478,6 +534,7 @@ async function syncWithFirebase() {
             renderTable();
             registrarMetaDiariaSilenciosa(database);
             initLepaDiferida();
+            ensureCrmPoller();
             uploadStatus.textContent = "Nube sincronizada ✅";
             setTimeout(() => uploadStatus.textContent = "", 2800);
         } catch (errFull) {
@@ -1472,6 +1529,21 @@ function renderTable() {
         document.getElementById('stats-panel').classList.remove('hidden');
         document.getElementById('view-filters').classList.remove('hidden');
         document.getElementById('papelera-filters').classList.add('hidden');
+    }
+
+    const tareasSection = document.getElementById('crm-tareas-section');
+    const gaeseonSection = document.getElementById('crm-gaeseon-section');
+
+    if (activeTab === 'tareas' || activeTab === 'gaeseon') {
+        document.getElementById('upload-panel')?.classList.add('hidden');
+        if (tableSection) tableSection.classList.add('hidden');
+        if (kpiSection) kpiSection.classList.add('hidden');
+        if (tareasSection) tareasSection.classList.toggle('hidden', activeTab !== 'tareas');
+        if (gaeseonSection) gaeseonSection.classList.toggle('hidden', activeTab !== 'gaeseon');
+        return;
+    } else {
+        if (tareasSection) tareasSection.classList.add('hidden');
+        if (gaeseonSection) gaeseonSection.classList.add('hidden');
     }
 
     // Vista exclusiva de KPIs Directivos (solo Admin)

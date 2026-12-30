@@ -236,25 +236,75 @@ window.actualizarRelojRefacciones = function () {
     // Mantenido por compatibilidad con accesorios
 };
 
-window.escucharRefaccionesEnVivo = function () {
+let refaccionesPoller = null;
+
+function aplicarSnapshotRespaldoRef(data) {
+    ultimoRespaldoRefacciones = data || {};
+    const obsoletosRaw = ultimoRespaldoRefacciones.obsoletos || [];
+    const obsoletos = Array.isArray(obsoletosRaw) ? obsoletosRaw : Object.values(obsoletosRaw);
+
+    let g3_count = 0, g3_imp = 0, g4_count = 0, g4_imp = 0;
+    obsoletos.forEach(item => {
+        if (!item || !item.clasificacion) return;
+        const clas = String(item.clasificacion).toUpperCase();
+        if (clas.includes("G3")) { g3_count++; g3_imp += window.parseNumero(item.importe); }
+        if (clas.includes("G4")) { g4_count++; g4_imp += window.parseNumero(item.importe); }
+    });
+    if (document.getElementById('g3-sku-val')) document.getElementById('g3-sku-val').innerText = g3_count;
+    if (document.getElementById('g3-monto-val')) document.getElementById('g3-monto-val').innerText = window.mxnFormat.format(g3_imp);
+    if (document.getElementById('g4-sku-val')) document.getElementById('g4-sku-val').innerText = g4_count;
+    if (document.getElementById('g4-monto-val')) document.getElementById('g4-monto-val').innerText = window.mxnFormat.format(g4_imp);
+}
+
+function asegurarPollerRefacciones() {
+    if (refaccionesPoller) return refaccionesPoller;
+    const tick = () => Promise.all([
+        window.escucharRefaccionesEnVivo(true),
+        window.cargarAccesoriosEnVivo(true)
+    ]);
+    if (window.HyundaiSync && typeof window.HyundaiSync.createPeriodicPoller === 'function') {
+        refaccionesPoller = window.HyundaiSync.createPeriodicPoller({
+            intervalMs: 90000,
+            immediate: false,
+            onTick: tick
+        }).start();
+    } else {
+        let timerId = null;
+        const arm = () => {
+            if (timerId) clearInterval(timerId);
+            if (document.visibilityState === 'hidden') return;
+            timerId = setInterval(() => {
+                if (document.visibilityState === 'hidden') { clearInterval(timerId); timerId = null; return; }
+                tick().catch(() => {});
+            }, 90000);
+            if (timerId && typeof timerId.unref === 'function') timerId.unref();
+        };
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') { if (timerId) { clearInterval(timerId); timerId = null; } }
+            else { arm(); tick().catch(() => {}); }
+        });
+        arm();
+        refaccionesPoller = { refreshNow: tick };
+    }
+    return refaccionesPoller;
+}
+
+window.escucharRefaccionesEnVivo = async function (desdePoller = false) {
     const mes = document.getElementById('select-mes')?.value || '01';
     const anio = document.getElementById('select-anio')?.value || '2026';
     const llaveMes = `${anio}-${mes}`;
-
-    if (refRefaccionesManualActual && listenerRefaccionesManual) {
-        refRefaccionesManualActual.off('value', listenerRefaccionesManual);
-    }
-    if (refRefaccionesActual && listenerRefacciones) {
-        refRefaccionesActual.off('value', listenerRefacciones);
-    }
     if (!window.appPython) return;
 
+    if (!desdePoller) asegurarPollerRefacciones();
     const dbPy = window.appPython.database();
 
-    // 1. Nodo EXCLUSIVO de Erick (refacciones_manual/{YYYY-MM}) — nadie de Refacciones puede sobrescribirlo
-    refRefaccionesManualActual = dbPy.ref(`refacciones_manual/${llaveMes}`);
-    listenerRefaccionesManual = refRefaccionesManualActual.on('value', (snap) => {
-        const manualData = snap.val();
+    try {
+        const [manualSnap, respSnap] = await Promise.all([
+            dbPy.ref(`refacciones_manual/${llaveMes}`).once('value'),
+            dbPy.ref(`respaldos/${llaveMes}`).once('value')
+        ]);
+
+        const manualData = manualSnap.val();
         const stEl = document.getElementById('ref-manual-estado');
         const pill = document.getElementById('refacciones-fecha-act');
 
@@ -267,45 +317,24 @@ window.escucharRefaccionesEnVivo = function () {
             if (stEl) stEl.innerText = 'Sin captura manual aún en este mes (puedes capturar o copiar del respaldo).';
             if (pill) pill.innerText = '🔒 Control Manual (Sin captura en este mes)';
         }
-    }, (err) => console.error("Error leyendo refacciones_manual:", err));
 
-    // 2. Solo Obsoletos G3/G4 (y cache de respaldo opcional) desde respaldos/{YYYY-MM}
-    refRefaccionesActual = dbPy.ref(`respaldos/${llaveMes}`);
-    listenerRefacciones = refRefaccionesActual.on('value', (snapshot) => {
-        const data = snapshot.val() || {};
-        ultimoRespaldoRefacciones = data;
-
-        const obsoletosRaw = data.obsoletos || [];
-        const obsoletos = Array.isArray(obsoletosRaw) ? obsoletosRaw : Object.values(obsoletosRaw);
-
-        let g3_count = 0, g3_imp = 0, g4_count = 0, g4_imp = 0;
-        obsoletos.forEach(item => {
-            if (!item || !item.clasificacion) return;
-            const clas = String(item.clasificacion).toUpperCase();
-            if (clas.includes("G3")) { g3_count++; g3_imp += window.parseNumero(item.importe); }
-            if (clas.includes("G4")) { g4_count++; g4_imp += window.parseNumero(item.importe); }
-        });
-        if (document.getElementById('g3-sku-val')) document.getElementById('g3-sku-val').innerText = g3_count;
-        if (document.getElementById('g3-monto-val')) document.getElementById('g3-monto-val').innerText = window.mxnFormat.format(g3_imp);
-        if (document.getElementById('g4-sku-val')) document.getElementById('g4-sku-val').innerText = g4_count;
-        if (document.getElementById('g4-monto-val')) document.getElementById('g4-monto-val').innerText = window.mxnFormat.format(g4_imp);
-    }, (err) => console.error("Error leyendo obsoletos de respaldos:", err));
+        aplicarSnapshotRespaldoRef(respSnap.val() || {});
+    } catch (err) {
+        console.error("Error leyendo refacciones_manual/respaldos:", err);
+    }
 };
 // #endregion
 
-// #region 2.2 VENTA DE ACCESORIOS EN VIVO
-window.cargarAccesoriosEnVivo = function () {
+// #region 2.2 VENTA DE ACCESORIOS (R2: ONCE + POLLING 90s)
+window.cargarAccesoriosEnVivo = async function (desdePoller = false) {
     const mesIdx = parseInt(document.getElementById('select-mes')?.value || '01', 10) - 1;
     const anio = document.getElementById('select-anio')?.value || '2026';
     const mesNombre = mesesNombres[mesIdx] || "ENERO";
-
-    if (refAccesoriosActual && listenerAccesorios) {
-        refAccesoriosActual.off('value', listenerAccesorios);
-    }
     if (!window.appPython) return;
+    if (!desdePoller) asegurarPollerRefacciones();
 
-    refAccesoriosActual = window.appPython.database().ref(`accesorios/ventas_${anio}/${mesNombre}`);
-    listenerAccesorios = refAccesoriosActual.on('value', (snapshot) => {
+    try {
+        const snapshot = await window.appPython.database().ref(`accesorios/ventas_${anio}/${mesNombre}`).once('value');
         window.actualizarRelojRefacciones();
         const data = snapshot.val();
         const agregados = {};
@@ -350,7 +379,9 @@ window.cargarAccesoriosEnVivo = function () {
 
         const cont = document.getElementById('tabla-accesorios-container');
         if (cont) cont.innerHTML = html;
-    }, (err) => console.error("Error leyendo accesorios:", err));
+    } catch (err) {
+        console.error("Error leyendo accesorios:", err);
+    }
 };
 // #endregion
 

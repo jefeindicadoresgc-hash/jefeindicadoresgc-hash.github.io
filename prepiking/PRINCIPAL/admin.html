@@ -16,20 +16,34 @@
     <h1>SUPER ADMIN</h1>
     <h2>PANEL DE EDICIÓN Y CONTROL TOTAL</h2>
 
-    <div style="display:flex; justify-content:center; align-items:center; gap:15px; margin-bottom:20px; background:#fff; padding:15px; border-radius:15px; box-shadow:0 5px 15px rgba(0,0,0,0.05);">
+    <div style="display:flex; justify-content:center; align-items:center; gap:15px; flex-wrap:wrap; margin-bottom:20px; background:#fff; padding:15px; border-radius:15px; box-shadow:0 5px 15px rgba(0,0,0,0.05);">
         <label style="font-family:'Poppins', sans-serif; font-weight:bold; color:#FF8C00; font-size:1.2rem;">📅 FILTRAR MES:</label>
         <input type="month" id="monthFilter" class="month-selector">
-        
+        <button class="btn-mac" id="btnAdminActualizarAhora" style="background:#002c5f; color:#fff;">↻ Actualizar ahora</button>
+        <span id="adminSyncEstado" style="font-size:0.82rem; color:#64748b; font-weight:600;">Sincronizando...</span>
+        <button class="btn-mac" id="btnAdminHistToggle" style="background:#475569; color:#fff;">Buscador de fechas anteriores</button>
+
         <div style="width:2px; height:30px; background:#ddd; margin: 0 10px;"></div>
 
         <button class="btn-mac" id="btnConfigMotivos" style="background:#FF8C00; color:#fff;">⚙️ MOTIVOS NO SHOW</button>
         <button class="btn-mac" id="btnLimpiarBase" style="background:#ff4757; color:#fff;">⚠️ REINICIAR DÍA</button>
     </div>
 
+    <div id="adminHistBox" style="display:none; justify-content:center; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:16px; background:#f8fafc; padding:12px; border-radius:12px; border:1px solid #cbd5e1;">
+        <strong style="font-size:0.85rem;">Buscador de fechas anteriores:</strong>
+        <input type="date" id="adminHistFrom" class="month-selector" style="font-size:0.9rem; padding:6px 10px;">
+        <input type="date" id="adminHistTo" class="month-selector" style="font-size:0.9rem; padding:6px 10px;">
+        <input type="text" id="adminHistText" placeholder="Folio, cliente, placas..." class="month-selector" style="font-size:0.9rem; padding:6px 10px;">
+        <button class="btn-mac" id="btnAdminHistAplicar" style="background:#002c5f; color:#fff;">Buscar historial</button>
+        <button class="btn-mac" id="btnAdminHistLimpiar" style="background:#94a3b8; color:#fff;">Volver al mes actual</button>
+    </div>
+
     <div class="tabs">
         <button class="tab-btn active" data-tab="prepiking">PREPIKING</button>
         <button class="tab-btn" data-tab="noshow">NO SHOW</button>
         <button class="tab-btn" data-tab="entregados">ENTREGADOS</button>
+        <button class="tab-btn" data-tab="tareas">MIS TAREAS</button>
+        <button class="tab-btn" data-tab="gaeseon">IDEA GAESEON</button>
     </div>
 
     <div class="table-container active" id="tab-prepiking">
@@ -68,6 +82,14 @@
         </table>
     </div>
 
+    <div class="table-container" id="tab-tareas">
+        <div id="adminTeamTasksMount" style="padding:12px;"></div>
+    </div>
+
+    <div class="table-container" id="tab-gaeseon">
+        <div id="adminIdeaGaeseonMount" style="padding:12px;"></div>
+    </div>
+
     <div id="modalMotivos" class="modal-overlay">
         <div class="card-modal" style="background:#fff; color:#333; border-color:#FF8C00; box-shadow: 0 10px 30px rgba(255,140,0,0.3);">
             <h3 style="color:#FF8C00; font-family:'Poppins', sans-serif; font-size:1.8rem; font-weight:900; text-align:center;">MOTIVOS NO SHOW</h3>
@@ -82,7 +104,10 @@
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
-        import { getDatabase, ref, onValue, update, get, set } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
+        import { getDatabase, ref, update, get, set } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
+        import { createPeriodicPoller, safeRtdbGet, parseDMYInt, normalizeText } from "../../JS/shared/firebase_sync.js";
+        import { mountTeamTasksPanel } from "../../JS/shared/team_tasks.js";
+        import { mountIdeaGaeseonPanel } from "../../JS/shared/idea_gaeseon.js";
 
         const app = initializeApp({
             apiKey: "AIzaSyA-x8ZZvJXAOK7Q18PVWPybmfPZ7xDBNHo",
@@ -91,12 +116,84 @@
             projectId: "tablero-pruebas"
         });
         const db = getDatabase(app);
+        const rtdbApiAdmin = { ref, get, update, set };
 
         let listaMotivos = []; let rawDataCitas = {}; let rawDataEntregados = {};
-        onValue(ref(db, 'config_prepiking/motivos'), (snapshot) => { listaMotivos = snapshot.val() || ["Se le hizo tarde", "Canceló la cita"]; });
+        let adminHistFiltro = { activo: false, fromISO: "", toISO: "", text: "" };
 
-        onValue(ref(db, 'citas_diarias'), (snap) => { rawDataCitas = snap.val() || {}; procesarTablas(); });
-        onValue(ref(db, 'historial_completado'), (snap) => { rawDataEntregados = snap.val() || {}; procesarEntregados(); });
+        get(ref(db, 'config_prepiking/motivos')).then((snapshot) => {
+            listaMotivos = snapshot.val() || ["Se le hizo tarde", "Canceló la cita"];
+        }).catch(() => { listaMotivos = ["Se le hizo tarde", "Canceló la cita"]; });
+
+        const adminPoller = createPeriodicPoller({
+            intervalMs: 90000,
+            onTick: async () => {
+                const [citasVal, entVal] = await Promise.all([
+                    safeRtdbGet(db, 'citas_diarias', {}, rtdbApiAdmin),
+                    safeRtdbGet(db, 'historial_completado', {}, rtdbApiAdmin)
+                ]);
+                rawDataCitas = citasVal || {};
+                rawDataEntregados = entVal || {};
+                procesarTablas();
+                procesarEntregados();
+            },
+            onStateChange: (st) => {
+                const el = document.getElementById('adminSyncEstado');
+                if (el) el.textContent = st.lastUpdatedText;
+            }
+        });
+
+        document.getElementById('btnAdminActualizarAhora')?.addEventListener('click', () => adminPoller.refreshNow());
+        document.getElementById('btnAdminHistToggle')?.addEventListener('click', () => {
+            const box = document.getElementById('adminHistBox');
+            if (box) box.style.display = box.style.display === 'flex' ? 'none' : 'flex';
+        });
+        document.getElementById('btnAdminHistAplicar')?.addEventListener('click', () => {
+            adminHistFiltro = {
+                activo: true,
+                fromISO: document.getElementById('adminHistFrom')?.value || '',
+                toISO: document.getElementById('adminHistTo')?.value || '',
+                text: document.getElementById('adminHistText')?.value || ''
+            };
+            procesarTablas();
+            procesarEntregados();
+        });
+        document.getElementById('btnAdminHistLimpiar')?.addEventListener('click', () => {
+            adminHistFiltro = { activo: false, fromISO: '', toISO: '', text: '' };
+            const box = document.getElementById('adminHistBox');
+            if (box) box.style.display = 'none';
+            procesarTablas();
+            procesarEntregados();
+        });
+
+        adminPoller.start();
+
+        let adminTasksCtrl = null;
+        let adminGaeseonCtrl = null;
+        adminTasksCtrl = mountTeamTasksPanel(document.getElementById('adminTeamTasksMount'), {
+            db,
+            rtdbApi: rtdbApiAdmin,
+            rolId: 'admin:main',
+            isSupervisor: true,
+            onIdeaConverted: (ideaId, createdTaskId) => {
+                if (ideaId && createdTaskId) {
+                    adminGaeseonCtrl?.markConverted?.(ideaId, createdTaskId);
+                }
+            }
+        });
+        adminGaeseonCtrl = mountIdeaGaeseonPanel(document.getElementById('adminIdeaGaeseonMount'), {
+            db,
+            rtdbApi: rtdbApiAdmin,
+            rolId: 'admin:main',
+            isGerencia: true,
+            defaultArea: 'Administración',
+            defaultNombre: 'Gerencia',
+            onConvertToTask: (prefill) => {
+                document.querySelector('.tab-btn[data-tab="tareas"]')?.click();
+                adminTasksCtrl?.openCreateForm?.(prefill);
+            }
+        });
+
         document.getElementById('monthFilter').addEventListener('change', () => { procesarTablas(); procesarEntregados(); });
 
         function procesarTablas() {
@@ -116,7 +213,18 @@
                 document.getElementById('monthFilter').value = `${partes[2]}-${partes[1]}`;
             } else { let partes = selectorMes.split('-'); targetSuffix = `${partes[1]}/${partes[0]}`; }
 
-            let arr = arrGeneral.filter(c => c.Fecha.endsWith(targetSuffix));
+            let arr = adminHistFiltro.activo
+                ? arrGeneral.filter(c => {
+                    const fInt = parseDMYInt(c.Fecha);
+                    const fromInt = adminHistFiltro.fromISO ? parseDMYInt(adminHistFiltro.fromISO) : 0;
+                    const toInt = adminHistFiltro.toISO ? parseDMYInt(adminHistFiltro.toISO) : 0;
+                    const q = normalizeText(adminHistFiltro.text);
+                    if (fromInt && (!fInt || fInt < fromInt)) return false;
+                    if (toInt && (!fInt || fInt > toInt)) return false;
+                    if (q && !normalizeText(`${c.Folio} ${c.Cliente} ${c.Vehiculo} ${c.Placas}`).includes(q)) return false;
+                    return true;
+                })
+                : arrGeneral.filter(c => c.Fecha && c.Fecha.endsWith(targetSuffix));
 
             arr.forEach(c => {
                 let esJared = c.Asesor.includes('JARED') && !c.Asesor.includes('GARANTÍA'); let esEugenia = c.Asesor.includes('EUGENIA') && !c.Asesor.includes('GARANTÍA'); let esGarJared = c.Asesor.includes('JARED') && c.Asesor.includes('GARANTÍA'); let esGarEugenia = c.Asesor.includes('EUGENIA') && c.Asesor.includes('GARANTÍA');
@@ -146,7 +254,18 @@
             const tbEnt = document.getElementById('tbody-entregados'); tbEnt.innerHTML = '';
             let arrGeneral = Object.values(rawDataEntregados).sort((a,b)=>b.timestampEntrega-a.timestampEntrega);
             let selectorMes = document.getElementById('monthFilter').value;
-            if(selectorMes) { let partes = selectorMes.split('-'); let targetSuffix = `${partes[1]}/${partes[0]}`; arrGeneral = arrGeneral.filter(c => c.Fecha.endsWith(targetSuffix)); }
+            if (adminHistFiltro.activo) {
+                const fromInt = adminHistFiltro.fromISO ? parseDMYInt(adminHistFiltro.fromISO) : 0;
+                const toInt = adminHistFiltro.toISO ? parseDMYInt(adminHistFiltro.toISO) : 0;
+                const q = normalizeText(adminHistFiltro.text);
+                arrGeneral = arrGeneral.filter(c => {
+                    const fInt = parseDMYInt(c.Fecha || c.timestampEntrega);
+                    if (fromInt && (!fInt || fInt < fromInt)) return false;
+                    if (toInt && (!fInt || fInt > toInt)) return false;
+                    if (q && !normalizeText(`${c.Folio} ${c.Cliente} ${c.Vehiculo} ${c.Placas}`).includes(q)) return false;
+                    return true;
+                });
+            } else if(selectorMes) { let partes = selectorMes.split('-'); let targetSuffix = `${partes[1]}/${partes[0]}`; arrGeneral = arrGeneral.filter(c => c.Fecha && c.Fecha.endsWith(targetSuffix)); }
             arrGeneral.forEach(c => {
                 let tr = document.createElement('tr');
                 tr.innerHTML = `<td><strong>${c.Asesor}</strong></td><td>${c.Folio}</td><td>${c.Cliente}</td><td>${c.Vehiculo}</td><td style="font-weight:bold;">${c.Placas}</td><td style="color:#00BFFF; font-weight:bold;">${c.calif.toUpperCase()}</td><td>${new Date(c.timestampEntrega).toLocaleString()}</td><td style="text-align:center;"><button class="btn-del-ent" data-id="${c.Folio}_${c.timestampEntrega}" style="background:transparent;border:none;font-size:1.5rem;cursor:pointer;">❌</button></td>`;

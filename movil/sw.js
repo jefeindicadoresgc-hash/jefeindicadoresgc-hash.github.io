@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kpi-hyundai-movil-v11';
+const CACHE_NAME = 'kpi-hyundai-movil-v12';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,9 @@ const SHELL_ASSETS = [
   './mod_comunicacion.js',
   './mod_operativo.js',
   './mod_taller_calidad.js',
+  '../JS/shared/firebase_sync.js',
+  '../JS/shared/team_tasks.js',
+  '../JS/shared/idea_gaeseon.js',
   './manifest.json',
   './icon.svg'
 ];

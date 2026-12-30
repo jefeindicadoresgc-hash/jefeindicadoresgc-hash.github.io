@@ -1,4 +1,4 @@
-const CACHE_NAME = 'asesor-hyundai-movil-v6';
+const CACHE_NAME = 'asesor-hyundai-movil-v8';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -6,7 +6,10 @@ const SHELL_ASSETS = [
   './catalogo_servicios.js',
   './app.js',
   './manifest.json',
-  './icon.svg'
+  './icon.svg',
+  '../JS/shared/firebase_sync.js',
+  '../JS/shared/team_tasks.js',
+  '../JS/shared/idea_gaeseon.js'
 ];
 
 self.addEventListener('install', (event) => {

@@ -139,6 +139,26 @@
                     <span class="lepa-banner-arrow">›</span>
                 </button>
 
+                <!-- Barra rápida R2 Actualizar ahora + R7 Idea Gaeseon -->
+                <div class="m-refresh-bar">
+                    <button type="button" id="btnMobActualizarAhora" class="m-refresh-btn">↻ Actualizar ahora</button>
+                    <button type="button" id="homeGaeseonQuickBtn" class="m-refresh-btn" data-nav="gestion" data-sub="gaeseon">💡 Idea Gaeseon (<strong id="homeGaeseonNuevas">0</strong>)</button>
+                </div>
+
+                <!-- R6 Contador Supervisor en pantalla principal -->
+                <button type="button" id="homeTareasCard" class="home-tareas-card" data-nav="gestion" data-sub="tareas">
+                    <div class="home-tareas-top">
+                        <strong>Equipo / Tareas · Supervisor</strong>
+                        <span id="homeTareasAtencionBadge" class="home-tareas-badge">0 por atender</span>
+                    </div>
+                    <div class="home-tareas-pills">
+                        <div class="ht-pill venc"><strong id="homeTareasVencidas">0</strong>Vencidas</div>
+                        <div class="ht-pill hoy"><strong id="homeTareasHoy">0</strong>Para hoy</div>
+                        <div class="ht-pill prox"><strong id="homeTareasProximas">0</strong>Próximas</div>
+                        <div class="ht-pill rev"><strong id="homeTareasRevisar">0</strong>Por revisar</div>
+                    </div>
+                </button>
+
                 <!-- Encabezado editorial sutil sobre las repisas -->
                 <div class="shelf-intro">
                     <div class="shelf-intro-txt">
@@ -430,6 +450,17 @@
                         </button>
                     </div>
 
+                    <details class="m-accordion" style="margin-bottom:10px;">
+                        <summary><span>Buscador de fechas anteriores</span><small>Consultar otro día</small></summary>
+                        <div class="m-accordion-body">
+                            <div class="m-hist-row">
+                                <input type="date" id="prepMobHistFecha" class="m-input-dark" style="flex:1; min-width:140px;" aria-label="Fecha anterior Prepiking">
+                                <button type="button" id="btnPrepMobHistBuscar" class="btn-primary-lg" style="height:38px;">Buscar</button>
+                                <button type="button" id="btnPrepMobHistLimpiar" class="btn-soft-lg" style="height:38px;">Hoy</button>
+                            </div>
+                        </div>
+                    </details>
+
                     <!-- Carrusel animado de métricas -->
                     <div class="kpi-marquee" id="prepCitasMarquee" aria-label="Resumen Prepiking">
                         <div class="kpi-marquee-track" id="prepCitasMarqueeTrack"></div>
@@ -649,9 +680,19 @@
                         <div class="division-list" id="tecnicosList"></div>
                     </article>
 
-                    <!-- Buscador de un carro en especial (sin listar historial por defecto) -->
+                    <!-- Buscador de fechas anteriores y carro en especial (sin listar historial por defecto) -->
                     <div class="section-head" style="margin-top:6px;">
-                        <h2>Buscar Unidad en Historial</h2>
+                        <h2>Buscador de fechas anteriores</h2>
+                    </div>
+                    <div class="m-hist-box">
+                        <div class="m-hist-row">
+                            <input type="date" id="mTalHistFrom" class="m-input-dark" style="flex:1; min-width:125px;" aria-label="Desde">
+                            <input type="date" id="mTalHistTo" class="m-input-dark" style="flex:1; min-width:125px;" aria-label="Hasta">
+                        </div>
+                        <div class="m-hist-row" style="justify-content:flex-end;">
+                            <button type="button" id="btnMobTalHistLimpiar" class="btn-soft-lg" style="height:36px;">Limpiar</button>
+                            <button type="button" id="btnMobTalHistBuscar" class="btn-primary-lg" style="height:36px;">Buscar historial</button>
+                        </div>
                     </div>
                     <div class="m-search-wrap">
                         <svg class="m-search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -735,6 +776,20 @@
                         </span>
                         <span>LEPA / Adic.</span>
                         <em class="mod-badge oculto" id="modLepaBadge">0</em>
+                    </button>
+                    <button type="button" class="mod-btn" data-view-target="gestion" data-subtab="tareas">
+                        <span class="mod-ico" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                        </span>
+                        <span>Tareas</span>
+                        <em class="mod-badge oculto" id="modTareasBadge">0</em>
+                    </button>
+                    <button type="button" class="mod-btn" data-view-target="gestion" data-subtab="gaeseon">
+                        <span class="mod-ico" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
+                        </span>
+                        <span>Idea Gaeseon</span>
+                        <em class="mod-badge oculto" id="modGaeseonBadge">0</em>
                     </button>
                 </div>
 
@@ -1005,6 +1060,16 @@
                         <div class="card-list" id="mAdicLista"></div>
                     </div>
                 </div>
+
+                <!-- 4G. TAREAS DEL EQUIPO (R6 SUPERVISOR) -->
+                <div id="sub-cal-tareas" class="sub-view">
+                    <div class="m-card" id="mobTeamTasksMount"></div>
+                </div>
+
+                <!-- 4H. IDEA GAESEON (R7 AGENCIA) -->
+                <div id="sub-cal-gaeseon" class="sub-view">
+                    <div class="m-card" id="mobIdeaGaeseonMount"></div>
+                </div>
             </section>
 
         </main>
@@ -1173,5 +1238,106 @@
     <script src="./mod_comunicacion.js" defer></script>
     <script src="./mod_operativo.js" defer></script>
     <script src="./mod_taller_calidad.js" defer></script>
+    <script type="module">
+        import "../JS/shared/firebase_sync.js";
+        import { mountTeamTasksPanel, buildGerenciaTasksSummary } from "../JS/shared/team_tasks.js";
+        import { mountIdeaGaeseonPanel } from "../JS/shared/idea_gaeseon.js";
+
+        let tasksCtrl = null;
+        let gaeseonCtrl = null;
+
+        function actualizarHomeTareas(summary) {
+            if (!summary || !summary.totales) return;
+            const t = summary.totales;
+            const atencion = (t.vencidas || 0) + (t.paraHoy || 0) + (t.porRevisar || 0);
+            const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+            set("homeTareasVencidas", t.vencidas || 0);
+            set("homeTareasHoy", t.paraHoy || 0);
+            set("homeTareasProximas", t.proximas || 0);
+            set("homeTareasRevisar", t.porRevisar || 0);
+            const b = document.getElementById("homeTareasAtencionBadge");
+            if (b) {
+                b.textContent = `${atencion} por atender`;
+                b.classList.toggle("alerta", (t.vencidas || 0) > 0);
+            }
+            const modB = document.getElementById("modTareasBadge");
+            if (modB) {
+                modB.textContent = atencion > 9 ? "9+" : String(atencion);
+                modB.classList.toggle("oculto", atencion <= 0);
+            }
+        }
+
+        function actualizarHomeGaeseon(ideas) {
+            const nuevas = (Array.isArray(ideas) ? ideas : []).filter((i) => i && i.estado === "Nueva / En revisión").length;
+            const el = document.getElementById("homeGaeseonNuevas");
+            if (el) el.textContent = String(nuevas);
+            const modB = document.getElementById("modGaeseonBadge");
+            if (modB) {
+                modB.textContent = nuevas > 9 ? "9+" : String(nuevas);
+                modB.classList.toggle("oculto", nuevas <= 0);
+            }
+        }
+
+        let mkpiReadyListenerBound = false;
+
+        function iniciarMovilHubs() {
+            const db = window.MKPI?.fb?.dbPython;
+            if (!db) {
+                if (!mkpiReadyListenerBound) {
+                    mkpiReadyListenerBound = true;
+                    window.addEventListener("mkpi-firebase-ready", () => iniciarMovilHubs(), { once: true });
+                }
+                return;
+            }
+            const tasksEl = document.getElementById("mobTeamTasksMount");
+            const gaeseonEl = document.getElementById("mobIdeaGaeseonMount");
+
+            if (tasksEl && !tasksCtrl) {
+                tasksCtrl = mountTeamTasksPanel(tasksEl, {
+                    db,
+                    rolId: "admin:main",
+                    isSupervisor: true,
+                    onTasksLoaded: (_tasks, summary) => actualizarHomeTareas(summary),
+                    onIdeaConverted: async (ideaId, taskId) => {
+                        if (gaeseonCtrl) await gaeseonCtrl.markConverted(ideaId, taskId);
+                    }
+                });
+            }
+
+            if (gaeseonEl && !gaeseonCtrl) {
+                gaeseonCtrl = mountIdeaGaeseonPanel(gaeseonEl, {
+                    db,
+                    rolId: "admin:main",
+                    isGerencia: true,
+                    defaultNombre: "Gerencia",
+                    defaultArea: "Administración",
+                    onIdeasLoaded: (ideas) => actualizarHomeGaeseon(ideas),
+                    onConvertToTask: (prefill) => {
+                        window.MKPI?.cambiarVista?.("gestion", "tareas");
+                        if (tasksCtrl) tasksCtrl.openCreateForm(prefill);
+                    }
+                });
+            }
+
+            window.HyundaiGerenciaMovilHubs = {
+                getTasksSummary: () => tasksCtrl?.getSummary?.() || buildGerenciaTasksSummary([]),
+                refreshTasks: () => tasksCtrl?.refresh(),
+                refreshGaeseon: async () => {
+                    await gaeseonCtrl?.refresh();
+                    actualizarHomeGaeseon(gaeseonCtrl?.getIdeas?.());
+                },
+                refreshAll: async () => {
+                    await Promise.allSettled([tasksCtrl?.refresh(), gaeseonCtrl?.refresh()]);
+                    actualizarHomeGaeseon(gaeseonCtrl?.getIdeas?.());
+                }
+            };
+        }
+
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", () => iniciarMovilHubs());
+        } else {
+            iniciarMovilHubs();
+        }
+    </script>
 </body>
 </html>

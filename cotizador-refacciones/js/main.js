@@ -1,6 +1,7 @@
 import "./utils/state.js";
-import { db } from "./config/firebase.js";
+import { db, dbCorporativo } from "./config/firebase.js";
 import { collection, query, where, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { ref as refRTDB, get as getRTDB, set as setRTDB, update as updateRTDB, push as pushRTDB } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 import { escapeHTML, formatMoney, getTodayDDMMYYYY, isSameDayEsMX, parseDDMMYYYYToTime } from "./utils/formatters.js";
 import { cargarSobrantesDesdeDB } from "./modules/sobrantes.js";
 import { cargarInventarioDesdeDB, actualizarBannerInventario, inicializarMonitorConsumosDia } from "./modules/inventario.js";
@@ -13,14 +14,17 @@ import { inicializarMonitorOrdenesPedidos, montarVistaOrdenesPedidos } from "./m
 import { inicializarMonitorPrepikingCitas, montarVistaPrepikingCitas } from "./modules/prepikingCitas.js";
 import { iniciarLepaRefacciones, evaluarAlertasLepa } from "./modules/lepa.js";
 import { inicializarAvisoNovedadesRefacciones } from "./modules/avisoNovedades.js";
+import { mountTeamTasksPanel } from "../../JS/shared/team_tasks.js";
+import { mountIdeaGaeseonPanel } from "../../JS/shared/idea_gaeseon.js";
 
 const VISTAS_PERMITIDAS = new Set([
     "nueva", "buscador", "inventario", "sobrantes",
-    "pedido", "layout", "prepiking", "ordenes", "acme", "accesorios"
+    "pedido", "layout", "prepiking", "ordenes", "acme", "accesorios",
+    "tareas", "idea-gaeseon"
 ]);
 
 // Vistas que no dependen de la carga diaria del inventario de refacciones
-const VISTAS_LIBRES = new Set(["inventario", "prepiking", "ordenes", "acme", "accesorios"]);
+const VISTAS_LIBRES = new Set(["inventario", "prepiking", "ordenes", "acme", "accesorios", "tareas", "idea-gaeseon"]);
 
 const TITULOS_VISTAS = {
     nueva: "Generar Cotización · Hyundai Coatzacoalcos",
@@ -32,8 +36,15 @@ const TITULOS_VISTAS = {
     prepiking: "Prepiking Citas (Confirmación) · Hyundai Coatzacoalcos",
     ordenes: "Control de Órdenes · Hyundai Coatzacoalcos",
     acme: "Ventas y Compras (Planta) · Hyundai Coatzacoalcos",
-    accesorios: "Venta de Accesorios · Hyundai Coatzacoalcos"
+    accesorios: "Venta de Accesorios · Hyundai Coatzacoalcos",
+    tareas: "Mis Tareas · Hyundai Coatzacoalcos",
+    "idea-gaeseon": "Idea Gaeseon · Mejora Continua"
 };
+
+let refTareasCtrl = null;
+let refGaeseonCtrl = null;
+let vistaActivaActual = "";
+const rtdbApiRefacciones = { ref: refRTDB, get: getRTDB, set: setRTDB, update: updateRTDB, push: pushRTDB };
 
 window.modoPrueba = false;
 let secretCode = "";
@@ -124,6 +135,35 @@ window.onload = async () => {
         areaTrabajo.classList.toggle("dock-oculto", escondido);
     });
 
+    document.getElementById("btn-ref-actualizar-ahora")?.addEventListener("click", async () => {
+        const btn = document.getElementById("btn-ref-actualizar-ahora");
+        if (btn) btn.disabled = true;
+        try {
+            if (vistaActivaActual === "acme" && window.refrescarAcmeConsulta) {
+                await window.refrescarAcmeConsulta();
+            } else if (vistaActivaActual === "accesorios" && window.refrescarAccesoriosConsulta) {
+                await window.refrescarAccesoriosConsulta();
+            } else if (vistaActivaActual === "tareas" && refTareasCtrl) {
+                await refTareasCtrl.refresh();
+            } else if (vistaActivaActual === "idea-gaeseon" && refGaeseonCtrl) {
+                await refGaeseonCtrl.refresh();
+            } else {
+                await Promise.all([
+                    cargarInventarioDesdeDB(),
+                    cargarCatalogoCotizadasDesdeDB()
+                ]);
+                if (vistaActivaActual === "buscador") {
+                    await window.cargarUltimasCotizaciones();
+                }
+            }
+            if (window.Swal) {
+                Swal.fire({ toast: true, position: "top-end", icon: "success", title: "Datos actualizados", showConfirmButton: false, timer: 1600 });
+            }
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+
     const vistaInicialParam = new URLSearchParams(window.location.search).get("vista");
     if (vistaInicialParam === "ordenes") {
         await window.cambiarVista("ordenes");
@@ -160,6 +200,7 @@ window.cambiarVista = async function (vista) {
     document.querySelectorAll(".menu-btn").forEach(btn => btn.classList.remove("active"));
     const botonActivo = document.getElementById(`btn-nav-${vista}`);
     if (botonActivo) botonActivo.classList.add("active");
+    vistaActivaActual = vista;
 
     const tituloEl = document.getElementById("tituloRefacciones");
     if (tituloEl) tituloEl.innerText = TITULOS_VISTAS[vista] || "Refacciones y Accesorios · Hyundai Coatzacoalcos";
@@ -189,6 +230,29 @@ window.cambiarVista = async function (vista) {
             if (vista === "pedido") actualizarBannerEstadistico();
             if (vista === "acme" && window.inicializarAcme) window.inicializarAcme();
             if (vista === "accesorios" && window.inicializarAccesorios) await window.inicializarAccesorios();
+            if (vista === "tareas") {
+                const root = document.getElementById("ref-tareas-root");
+                if (root && !refTareasCtrl) {
+                    refTareasCtrl = mountTeamTasksPanel(root, {
+                        db: dbCorporativo,
+                        rtdbApi: rtdbApiRefacciones,
+                        rolId: "refacciones:area",
+                        isSupervisor: false
+                    });
+                }
+            }
+            if (vista === "idea-gaeseon") {
+                const root = document.getElementById("ref-gaeseon-root");
+                if (root && !refGaeseonCtrl) {
+                    refGaeseonCtrl = mountIdeaGaeseonPanel(root, {
+                        db: dbCorporativo,
+                        rtdbApi: rtdbApiRefacciones,
+                        rolId: "refacciones:area",
+                        isGerencia: false,
+                        defaultArea: "Refacciones"
+                    });
+                }
+            }
 
             Swal.close();
         } catch (error) {
@@ -202,6 +266,9 @@ window.cambiarVista = async function (vista) {
         child.style.display = "none";
     });
     seccion.style.display = "block";
+
+    if (vista === "tareas" && refTareasCtrl) refTareasCtrl.refresh();
+    if (vista === "idea-gaeseon" && refGaeseonCtrl) refGaeseonCtrl.refresh();
 
     if (vista === "prepiking") {
         montarVistaPrepikingCitas();

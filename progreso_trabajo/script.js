@@ -1,10 +1,26 @@
 // #region 1. IMPORTACIONES Y CONFIGURACIÓN FIREBASE
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
-import { getDatabase, ref, onValue, update, set } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
+import { getDatabase, ref, onValue, get, push, update, set } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
 import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore.js";
 import { iniciarLepaTaller, actualizarLepaTaller, destruirLepaTaller } from "./lepa_taller.js";
 import { iniciarModuloJuegos, detenerJuego, destruirModuloJuegos } from "./juegos_lepa.js";
 import { iniciarMensajeriaLepa, detenerMensajeriaLepa, abrirModalMensajeLepa, abrirBandejaMensajesLepa, abrirGuiaFasePrueba, actualizarEstadoUnidadTaller } from "./mensajeria_lepa.js";
+import {
+    parseDMYInt,
+    formatDMY,
+    normalizeText,
+    createPeriodicPoller,
+    createRtdbClient
+} from "../JS/shared/firebase_sync.js";
+import {
+    esCitaVisibleParaTaller,
+    evaluarAtrasoMantenimiento,
+    canAlertCitasFromPause,
+    buildPausePayload,
+    resolverAsesorIdDesdeCita
+} from "../JS/shared/taller_rules.js";
+import { mountTeamTasksPanel } from "../JS/shared/team_tasks.js";
+import { mountIdeaGaeseonPanel } from "../JS/shared/idea_gaeseon.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyA-x8ZZvJXAOK7Q18PVWPybmfPZ7xDBNHo",
@@ -16,6 +32,8 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 const dbFirestore = getFirestore(app);
+const rtdbApi = { ref, get, push, update, set };
+const rtdb = createRtdbClient(db, rtdbApi);
 // #endregion
 
 // #region 2. CONFIGURACIÓN CENTRALIZADA Y ESTADO
@@ -56,9 +74,12 @@ const DEFAULT_ADICIONALES = ["Kit de Afinación", "Balatas Delanteras", "Balatas
 
 const TITULOS_VISTA = {
     todo:      "Centro de Servicio · Taller",
-    recepcion: "Recepción · Autos en espera",
+    recepcion: "Recepción · Preprogramados y Listos",
     bahias:    "Bahías · Trabajando",
     kpi:       "KPI · Trabajos terminados",
+    pausas:    "Pausas y Reprogramación",
+    tareas:    "Mis Tareas · Equipo",
+    gaeseon:   "Idea Gaeseon · Mejora Continua",
     destajo:   "Mi Pago Semanal",
     juegos:    "Juegos con Lepa"
 };
@@ -82,14 +103,21 @@ const state = {
     datosKpiTaller: {},
     datosHistorialPrepiking: {},
     datosOrdenesFact: {},
+    datosPausas: {},
     ultimaActOrdenes: "",
     costosMoMap: new Map(),
     sabanaTieneDatos: false,
+    // Historial bajo demanda
+    histOpen: false,
+    histQuery: { fromISO: "", toISO: "", text: "" },
     // Contadores del tablero en vivo (para Lepa)
     liveCounts: { espera: 0, devueltos: 0, porAceptar: 0, trabajando: 0, terminados: 0 },
     // Control UI
     asignandoKey: null,
     unsubs: [],
+    poller: null,
+    tasksPanel: null,
+    gaeseonPanel: null,
     relojTimer: null,
     toastTimer: null,
     lepaTimer: null
@@ -406,6 +434,33 @@ function iniciarSesion(user, isAdmin) {
         onToast: mostrarToast
     });
 
+    const myRolId = gestion ? "taller:jefe" : `taller:${state.userRole}`;
+    state.tasksPanel?.destroy();
+    const tareasCont = document.getElementById("tallerTareasContainer");
+    if (tareasCont) {
+        state.tasksPanel = mountTeamTasksPanel(tareasCont, {
+            db,
+            rtdbApi,
+            rolId: myRolId,
+            isSupervisor: false,
+            pollIntervalMs: 90000
+        });
+    }
+
+    state.gaeseonPanel?.destroy();
+    const gaeseonCont = document.getElementById("tallerGaeseonContainer");
+    if (gaeseonCont) {
+        state.gaeseonPanel = mountIdeaGaeseonPanel(gaeseonCont, {
+            db,
+            rtdbApi,
+            rolId: myRolId,
+            isGerencia: false,
+            defaultArea: "Taller",
+            defaultNombre: perfil?.nombre || user,
+            pollIntervalMs: 90000
+        });
+    }
+
     // Diferir arranque de Lepa para no afectar primer pintado
     clearTimeout(state.lepaTimer);
     state.lepaTimer = setTimeout(() => {
@@ -468,6 +523,12 @@ window.previsualizarAvisoNovedades = () => mostrarAvisoNovedadesTaller(state.use
 function cerrarSesion() {
     state.unsubs.forEach(fn => { try { fn(); } catch { /* noop */ } });
     state.unsubs = [];
+    state.poller?.stop();
+    state.poller = null;
+    state.tasksPanel?.destroy();
+    state.tasksPanel = null;
+    state.gaeseonPanel?.destroy();
+    state.gaeseonPanel = null;
     clearInterval(state.relojTimer);
     clearTimeout(state.lepaTimer);
     destruirLepaTaller();
@@ -481,6 +542,7 @@ function cerrarSesion() {
     state.datosKpiTaller = {};
     state.datosHistorialPrepiking = {};
     state.datosOrdenesFact = {};
+    state.datosPausas = {};
     state.costosMoMap = new Map();
     state.sabanaTieneDatos = false;
     state.filtroEspera = "todos";
@@ -581,9 +643,108 @@ function obtenerTrabajoPorKey(key) {
     return null;
 }
 
+function leerComisionesOnce() {
+    return new Promise((resolve) => {
+        let unsub = null;
+        let done = false;
+        try {
+            unsub = onSnapshot(collection(dbFirestore, "comisiones_app"), (snapshot) => {
+                if (done) return;
+                done = true;
+                if (typeof unsub === "function") setTimeout(() => { try { unsub(); } catch { /* noop */ } }, 0);
+                resolve(snapshot);
+            }, () => resolve(null));
+        } catch {
+            resolve(null);
+        }
+    });
+}
+
+function aplicarSnapshotComisiones(snapshot) {
+    if (!snapshot) return;
+    const mapa = new Map();
+    const snaps = [];
+    let costosAcum = null;
+
+    snapshot.forEach(docSnap => {
+        const d = docSnap.data()?.datos;
+        if (docSnap.id === "costos_mo_facturas" && d && typeof d === "object") {
+            costosAcum = d;
+        } else if (docSnap.id.startsWith("snap_crudo_") && Array.isArray(d)) {
+            snaps.push({ asesor: docSnap.id.replace("snap_crudo_", ""), filas: d });
+        }
+    });
+
+    if (costosAcum) {
+        Object.entries(costosAcum).forEach(([k, val]) => {
+            if (!val || typeof val !== "object") return;
+            const kFac = normFactura(val.factura || k);
+            if (!kFac) return;
+            const mto = parseNumeroSeguro(val.costo_mto);
+            const rep = parseNumeroSeguro(val.costo_rep);
+            const tot = parseNumeroSeguro(val.costo_total_mo) || (mto + rep);
+            mapa.set(kFac, {
+                factura: String(val.factura || k).toUpperCase(),
+                asesor: val.asesor || "",
+                costo_mto: mto,
+                costo_rep: rep,
+                costo_total_mo: tot,
+                horas_mo: parseNumeroSeguro(val.horas_mo),
+                tiene_mantenimiento: Boolean(val.tiene_mantenimiento || mto > 0),
+                descripcion_mto: val.descripcion_mto || ""
+            });
+        });
+    }
+
+    snaps.forEach(({ asesor, filas }) => agregarCostosDeSnapCrudo(mapa, filas, asesor));
+
+    state.costosMoMap = mapa;
+    state.sabanaTieneDatos = mapa.size > 0;
+}
+
+async function sincronizarDatosPesadosTaller({ incluirLive = false } = {}) {
+    const reqs = [
+        rtdb.getVal("pausas_taller_reprogramacion", {}),
+        rtdb.getVal("kpi_taller", {}),
+        rtdb.getVal("historial_completado", {}),
+        rtdb.getVal("ordenes_facturadas_detalle", {})
+    ];
+    if (incluirLive) {
+        reqs.push(rtdb.getVal("citas_diarias", {}), rtdb.getVal("trabajos_adicionales_taller", {}));
+    }
+    const [pausas, kpi, hist, ordFact, citasLive, adicLive] = await Promise.all(reqs);
+    state.datosPausas = pausas || {};
+    state.datosKpiTaller = kpi || {};
+    state.datosHistorialPrepiking = hist || {};
+    state.datosOrdenesFact = ordFact || {};
+    if (incluirLive) {
+        state.datosCitas = citasLive || {};
+        state.datosAdicionalesTaller = adicLive || {};
+    }
+
+    let maxTs = 0;
+    let ultStr = "";
+    Object.values(state.datosOrdenesFact).forEach(mesObj => {
+        if (mesObj && Number(mesObj.ts || 0) > maxTs) {
+            maxTs = Number(mesObj.ts || 0);
+            ultStr = mesObj.ultima_act || "";
+        }
+    });
+    state.ultimaActOrdenes = ultStr;
+
+    const comSnap = await leerComisionesOnce();
+    aplicarSnapshotComisiones(comSnap);
+
+    renderizarTaller();
+    renderizarPausasTaller();
+    renderizarDestajo();
+    renderizarHistorialTaller();
+}
+
 function conectarFirebase() {
     state.unsubs.forEach(fn => { try { fn(); } catch { /* noop */ } });
     state.unsubs = [];
+    state.poller?.stop();
 
     // Pintado instantáneo desde caché local
     try {
@@ -621,86 +782,25 @@ function conectarFirebase() {
         mostrarToast("Error al sincronizar el tablero con Firebase.", "error");
     });
 
-    // 3B. Trabajos adicionales registrados por los Asesores (aparecen como nuevo trabajo con mismos datos)
+    // 3B. Trabajos adicionales registrados por los Asesores
     const unsubAdicTaller = onValue(ref(db, "trabajos_adicionales_taller"), (snap) => {
         state.datosAdicionalesTaller = snap.val() || {};
         renderizarTaller();
         renderizarDestajo();
     }, (err) => console.error("Error leyendo trabajos_adicionales_taller:", err));
 
-    // 4. Histórico permanente de trabajos de taller (kpi_taller)
-    const unsubKpiTaller = onValue(ref(db, "kpi_taller"), (snap) => {
-        state.datosKpiTaller = snap.val() || {};
-        renderizarDestajo();
-    }, (err) => console.error("Error leyendo kpi_taller:", err));
-
-    // 5. Puente auxiliar Prepiking -> OrdenReparacion / VIN
-    const unsubHistorial = onValue(ref(db, "historial_completado"), (snap) => {
-        state.datosHistorialPrepiking = snap.val() || {};
-        renderizarDestajo();
-    }, (err) => console.error("Error leyendo historial_completado:", err));
-
-    // 6. Órdenes Facturadas (publicadas desde main)
-    const unsubOrdenes = onValue(ref(db, "ordenes_facturadas_detalle"), (snap) => {
-        state.datosOrdenesFact = snap.val() || {};
-        let maxTs = 0;
-        let ultStr = "";
-        Object.values(state.datosOrdenesFact).forEach(mesObj => {
-            if (mesObj && Number(mesObj.ts || 0) > maxTs) {
-                maxTs = Number(mesObj.ts || 0);
-                ultStr = mesObj.ultima_act || "";
-            }
-        });
-        state.ultimaActOrdenes = ultStr;
-        renderizarDestajo();
-    }, (err) => console.error("Error leyendo ordenes_facturadas_detalle:", err));
-
-    // 7. Sábana de Asesores en Firestore (costos MO acumulados + respaldo snap_crudo)
-    const unsubSabana = onSnapshot(collection(dbFirestore, "comisiones_app"), (snapshot) => {
-        const mapa = new Map();
-        const snaps = [];
-        let costosAcum = null;
-
-        snapshot.forEach(docSnap => {
-            const d = docSnap.data()?.datos;
-            if (docSnap.id === "costos_mo_facturas" && d && typeof d === "object") {
-                costosAcum = d;
-            } else if (docSnap.id.startsWith("snap_crudo_") && Array.isArray(d)) {
-                snaps.push({ asesor: docSnap.id.replace("snap_crudo_", ""), filas: d });
-            }
-        });
-
-        // Prioridad 1: acumulado histórico guardado por sabana_asesores/app.py
-        if (costosAcum) {
-            Object.entries(costosAcum).forEach(([k, val]) => {
-                if (!val || typeof val !== "object") return;
-                const kFac = normFactura(val.factura || k);
-                if (!kFac) return;
-                const mto = parseNumeroSeguro(val.costo_mto);
-                const rep = parseNumeroSeguro(val.costo_rep);
-                const tot = parseNumeroSeguro(val.costo_total_mo) || (mto + rep);
-                mapa.set(kFac, {
-                    factura: String(val.factura || k).toUpperCase(),
-                    asesor: val.asesor || "",
-                    costo_mto: mto,
-                    costo_rep: rep,
-                    costo_total_mo: tot,
-                    horas_mo: parseNumeroSeguro(val.horas_mo),
-                    tiene_mantenimiento: Boolean(val.tiene_mantenimiento || mto > 0),
-                    descripcion_mto: val.descripcion_mto || ""
-                });
-            });
+    // 4. Datasets pesados / históricos / pausas bajo polling de 90s (R2)
+    state.poller = createPeriodicPoller({
+        intervalMs: 90000,
+        onTick: ({ source }) => sincronizarDatosPesadosTaller({ incluirLive: source === "manual" }),
+        onStateChange: (st) => {
+            const el = document.getElementById("syncStatusTaller");
+            if (el) el.textContent = st.lastUpdatedText;
         }
+    });
+    state.poller.start();
 
-        // Prioridad 2 (respaldo inmediato): snapshots crudos actuales
-        snaps.forEach(({ asesor, filas }) => agregarCostosDeSnapCrudo(mapa, filas, asesor));
-
-        state.costosMoMap = mapa;
-        state.sabanaTieneDatos = mapa.size > 0;
-        renderizarDestajo();
-    }, (err) => console.error("Error leyendo Firestore comisiones_app:", err));
-
-    state.unsubs.push(unsubConn, unsubAdi, unsubCitas, unsubAdicTaller, unsubKpiTaller, unsubHistorial, unsubOrdenes, unsubSabana);
+    state.unsubs.push(unsubConn, unsubAdi, unsubCitas, unsubAdicTaller);
 }
 // #endregion
 
@@ -723,6 +823,9 @@ function cambiarVista(vista) {
     document.getElementById("zonaJefe").classList.toggle("oculto", !(gestion && (verTodo || vista === "recepcion")));
     document.getElementById("zonaBahias").classList.toggle("oculto", !(verTodo || vista === "bahias"));
     document.getElementById("zonaTerminados").classList.toggle("oculto", !(verTodo || vista === "kpi"));
+    document.getElementById("zonaPausas")?.classList.toggle("oculto", vista !== "pausas");
+    document.getElementById("zonaTareas")?.classList.toggle("oculto", vista !== "tareas");
+    document.getElementById("zonaGaeseon")?.classList.toggle("oculto", vista !== "gaeseon");
     document.getElementById("zonaDestajo").classList.toggle("oculto", vista !== "destajo");
     document.getElementById("zonaJuegos").classList.toggle("oculto", vista !== "juegos");
 
@@ -731,6 +834,9 @@ function cambiarVista(vista) {
     }
     if (vista === "destajo") {
         renderizarDestajo();
+    }
+    if (vista === "pausas") {
+        renderizarPausasTaller();
     }
 }
 
@@ -767,13 +873,33 @@ function inicializarZoom() {
 // #endregion
 
 // #region 7. RENDERIZADO DEL TABLERO Y KPI DIARIO
+function esCitaVisibleEnProgreso(cita) {
+    if (!cita || typeof cita !== "object") return false;
+    const fechaRaw = cita.Fecha || cita.fecha || "";
+    if (String(fechaRaw).trim()) {
+        return esCitaVisibleParaTaller(cita, new Date(), puedeGestionar() ? "jefe" : "tecnico");
+    }
+    return Boolean(cita.es_adicional === true || cita.asistio === "Sí" || cita.asistio === "Si");
+}
+
+function obtenerNotasRecepcion(cita) {
+    const out = [];
+    if (cita?.Observaciones) out.push(cita.Observaciones);
+    if (cita?.observaciones) out.push(cita.observaciones);
+    if (cita?.comentarios) out.push(cita.comentarios);
+    if (cita?.notas_recepcion) out.push(cita.notas_recepcion);
+    return Array.from(new Set(out.map(v => String(v || "").trim()).filter(Boolean)));
+}
+
 function renderizarTaller() {
     const entries = [
         ...Object.entries(state.datosCitas || {}),
         ...Object.entries(state.datosAdicionalesTaller || {})
     ];
     const gestion = puedeGestionar();
+    const hoyInt = parseDMYInt(new Date());
 
+    const preprogList = [];
     const esperaList = [];
     const bahiasList = [];
     const terminadosList = [];
@@ -784,11 +910,20 @@ function renderizarTaller() {
 
     for (const [key, cita] of entries) {
         if (!cita || typeof cita !== "object") continue;
-        if (cita.asistio !== "Sí" || cita.oculto || cita.estado_taller === "archivado") continue;
+        if (cita.oculto || cita.estado_taller === "archivado" || cita.asistio === "No") continue;
+        if (!esCitaVisibleEnProgreso(cita)) continue;
 
         const item = { key, cita };
         const estado = cita.estado_taller || "";
         const tech = String(cita.tecnico || "").trim().toLowerCase();
+        const llego = cita.asistio === "Sí" || cita.asistio === "Si" || cita.es_adicional === true;
+
+        if (!llego) {
+            if (gestion && parseDMYInt(cita.Fecha || cita.fecha || "") === hoyInt) {
+                preprogList.push(item);
+            }
+            continue;
+        }
 
         if (estado === "terminado") {
             if (gestion || state.userRole === tech) {
@@ -819,6 +954,8 @@ function renderizarTaller() {
         if (aRech !== bRech) return aRech - bRech;
         return String(a.cita.Hora || "").localeCompare(String(b.cita.Hora || ""));
     });
+
+    preprogList.sort((a, b) => String(a.cita.Hora || "").localeCompare(String(b.cita.Hora || "")));
 
     bahiasList.sort((a, b) => {
         const peso = (e) => (e === "pausado" ? 2 : (e === "confirmado" ? 1 : 0));
@@ -852,17 +989,27 @@ function renderizarTaller() {
     dockBadgeBahias.classList.toggle("oculto", bahiasList.length === 0);
 
     if (gestion) {
-        renderizarEspera(esperaList);
+        renderizarEspera(esperaList, preprogList);
     }
     renderizarBahias(bahiasList);
     renderizarTerminados(terminadosList);
     sincronizarLepa();
 }
 
-function renderizarEspera(lista) {
-    const filtrada = state.filtroEspera === "rechazado"
-        ? lista.filter(({ cita }) => cita.estado_taller === "rechazado")
-        : lista;
+function renderizarEspera(listaListos, listaPreprog = []) {
+    let filtrada = [];
+    if (state.filtroEspera === "rechazado") {
+        filtrada = listaListos.filter(({ cita }) => cita.estado_taller === "rechazado").map(x => ({ ...x, _preprog: false }));
+    } else if (state.filtroEspera === "preprogramado") {
+        filtrada = listaPreprog.map(x => ({ ...x, _preprog: true }));
+    } else if (state.filtroEspera === "listos") {
+        filtrada = listaListos.map(x => ({ ...x, _preprog: false }));
+    } else {
+        filtrada = [
+            ...listaListos.map(x => ({ ...x, _preprog: false })),
+            ...listaPreprog.map(x => ({ ...x, _preprog: true }))
+        ];
+    }
 
     document.getElementById("badgeEspera").textContent = filtrada.length;
     const grid = document.getElementById("grid-espera");
@@ -873,13 +1020,15 @@ function renderizarEspera(lista) {
                 <strong>Sin unidades en espera</strong>
                 ${state.filtroEspera === "rechazado"
                     ? "No hay vehículos devueltos por técnicos en este momento."
-                    : "Cuando los asesores marquen asistencia, las unidades aparecerán aquí."}
+                    : (state.filtroEspera === "preprogramado"
+                        ? "No hay citas preprogramadas pendientes de confirmar llegada hoy."
+                        : "Cuando los asesores marquen asistencia, las unidades aparecerán en Listos para trabajar.")}
             </div>
         `;
         return;
     }
 
-    grid.innerHTML = filtrada.map(({ key, cita }) => {
+    grid.innerHTML = filtrada.map(({ key, cita, _preprog }) => {
         const esRechazado = cita.estado_taller === "rechazado";
         const esAdic = Boolean(cita.es_adicional);
         const folio = escapeHtml(cita.Folio || key);
@@ -890,9 +1039,18 @@ function renderizarEspera(lista) {
         const fechaHora = escapeHtml(`${cita.Fecha || "-"} · ${cita.Hora || "-"}`);
         const servicio = escapeHtml(cita.Servicio || "Sin descripción");
         const notaAdic = esAdic && cita.adicional_notas ? escapeHtml(cita.adicional_notas) : "";
+        const notasRecep = obtenerNotasRecepcion(cita);
+
+        const cardCls = _preprog
+            ? "estado-preprogramado"
+            : (esRechazado ? "estado-rechazado" : "estado-espera");
+        const pillCls = _preprog ? "espera" : (esRechazado ? "rechazado" : "terminado");
+        const pillTxt = _preprog
+            ? "Preprogramado · Por confirmar llegada"
+            : (esRechazado ? "Devuelto por técnico" : "Listo para trabajar");
 
         return `
-            <article class="car-card ${esRechazado ? "estado-rechazado" : "estado-espera"} ${esAdic ? "car-adicional-card" : ""}">
+            <article class="car-card ${cardCls} ${esAdic ? "car-adicional-card" : ""}">
                 <div class="car-top">
                     <div>
                         <div class="car-modelo">${vehiculo}</div>
@@ -902,8 +1060,8 @@ function renderizarEspera(lista) {
                 </div>
 
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                    <span class="status-pill ${esRechazado ? "rechazado" : "espera"}">
-                        ${esRechazado ? "Devuelto por técnico" : "En espera de bahía"}
+                    <span class="status-pill ${pillCls}">
+                        ${pillTxt}
                     </span>
                     ${esAdic ? `<span class="badge-adicional-taller">⚡ ADICIONAL</span>` : ""}
                 </div>
@@ -921,13 +1079,16 @@ function renderizarEspera(lista) {
                         <div class="meta-label">${esAdic ? "Trabajo adicional vendido" : "Servicio solicitado"}</div>
                         <div class="meta-val servicio">${servicio}</div>
                         ${notaAdic ? `<div class="meta-val" style="font-size:0.74rem; color:#92400e; margin-top:3px;">Nota asesor: ${notaAdic}</div>` : ""}
+                        ${notasRecep.length ? `<div class="meta-val" style="font-size:0.74rem; color:#1e40af; margin-top:3px;">Recepción: ${escapeHtml(notasRecep.join(" · "))}</div>` : ""}
                     </div>
                 </div>
 
                 <div class="car-actions">
-                    <button type="button" class="btn-card primary" data-action="abrir-asignar" data-key="${escapeHtml(key)}">
-                        Asignar a Bahía
-                    </button>
+                    ${!_preprog ? `
+                        <button type="button" class="btn-card primary" data-action="abrir-asignar" data-key="${escapeHtml(key)}">
+                            Asignar a Bahía
+                        </button>
+                    ` : ""}
                     <button type="button" class="btn-card" data-action="mensaje" data-key="${escapeHtml(key)}">
                         💬 Mensaje
                     </button>
@@ -1031,9 +1192,11 @@ function renderizarBahias(lista) {
             ? `⏸ Pausado${cita.pausa_motivo ? ` (${escapeHtml(cita.pausa_motivo)})` : ""} · ${escapeHtml(nombreTecnico(techId))}`
             : `${isConfirmado ? "Trabajando" : "Por aceptar"} · ${escapeHtml(nombreTecnico(techId))}`;
         const ultCom = String(cita.ultimo_comentario_tecnico || "").trim();
+        const atrasoMto = evaluarAtrasoMantenimiento(cita, Date.now());
+        const notasRecep = obtenerNotasRecepcion(cita);
 
         return `
-            <article class="car-card estado-${estadoCls} ${esAdic ? "car-adicional-card" : ""}">
+            <article class="car-card estado-${estadoCls} ${atrasoMto.atrasado ? "estado-atraso-mto" : ""} ${esAdic ? "car-adicional-card" : ""}">
                 <div class="car-top">
                     <div>
                         <div class="car-modelo">${vehiculo}</div>
@@ -1046,6 +1209,8 @@ function renderizarBahias(lista) {
                     <span class="status-pill ${estadoCls}">
                         ${estadoLbl}
                     </span>
+                    ${atrasoMto.atrasado ? `<span class="badge-atraso-mto">⚠ Atraso Mantenimiento (${atrasoMto.minutosTranscurridos}m activos)</span>` : ""}
+                    ${cita.nuevo_horario_taller ? `<span class="status-pill asignado">🕒 Reprog: ${escapeHtml(cita.nuevo_horario_taller)}</span>` : ""}
                     ${esAdic ? `<span class="badge-adicional-taller">⚡ ADICIONAL</span>` : ""}
                 </div>
 
@@ -1061,6 +1226,7 @@ function renderizarBahias(lista) {
                     <div class="meta-item-full">
                         <div class="meta-label">Servicio</div>
                         <div class="meta-val servicio">${servicio}</div>
+                        ${notasRecep.length ? `<div class="meta-val" style="font-size:0.74rem; color:#1e40af; margin-top:3px;">Recepción: ${escapeHtml(notasRecep.join(" · "))}</div>` : ""}
                     </div>
                 </div>
 
@@ -1172,6 +1338,248 @@ function renderizarTerminados(lista) {
             </tr>
         `;
     }).join("");
+}
+
+function renderizarPausasTaller() {
+    const grid = document.getElementById("grid-pausas-taller");
+    const badge = document.getElementById("badgePausasTaller");
+    const dockBadge = document.getElementById("dockBadgePausas");
+    if (!grid) return;
+
+    const gestion = puedeGestionar();
+    const list = Object.entries(state.datosPausas || {})
+        .filter(([, p]) => p && typeof p === "object")
+        .map(([id, p]) => ({ ...p, id: p.id || id }))
+        .filter((p) => gestion || String(p.tecnicoId || "").toLowerCase() === String(state.userRole || "").toLowerCase())
+        .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+
+    const openCount = list.filter(p => p.estado !== "cerrado").length;
+    if (badge) badge.textContent = openCount;
+    if (dockBadge) {
+        dockBadge.textContent = openCount;
+        dockBadge.classList.toggle("oculto", openCount === 0);
+    }
+
+    if (list.length === 0) {
+        grid.innerHTML = `<div class="empty-state"><strong>Sin pausas registradas</strong>Cuando un técnico reporte una pausa rápida aparecerá aquí para seguimiento.</div>`;
+        return;
+    }
+
+    const manana = new Date();
+    manana.setDate(manana.getDate() + 1);
+    const defaultNextDMY = formatDMY(manana);
+
+    grid.innerHTML = list.map((p) => {
+        const allowCitas = canAlertCitasFromPause(p);
+        const estLbl = p.estado === "confirmado_citas"
+            ? `✓ Confirmado por Citas (${escapeHtml(p.fechaConfirmadaCitas || "")})`
+            : (p.estado === "solicitado_a_citas"
+                ? `⏳ Solicitado a Citas (${escapeHtml(p.fechaSolicitada || "")})`
+                : (p.estado === "reprogramado_hoy"
+                    ? `🕒 Reprogramado hoy ${escapeHtml(p.nuevoHorarioHoy || "")}`
+                    : (p.estado === "cerrado" ? "Cerrado" : "⏸ Pausado en Taller")));
+
+        return `
+            <article class="car-card estado-pausado">
+                <div class="car-top">
+                    <div>
+                        <div class="car-modelo">${escapeHtml(p.vehiculo || "Unidad")}</div>
+                        <div class="car-sub">Folio ${escapeHtml(p.folio || p.trabajoKey)} · Téc: ${escapeHtml(p.tecnicoNombre || nombreTecnico(p.tecnicoId))}</div>
+                    </div>
+                    <span class="placa-pill">${escapeHtml(p.placas || "S/P")}</span>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <span class="status-pill pausado">${estLbl}</span>
+                    <span class="status-pill ${allowCitas ? "rechazado" : "espera"}">${escapeHtml(p.motivo || "Pausa")}</span>
+                </div>
+                <div class="car-meta-grid">
+                    <div><div class="meta-label">Asesor</div><div class="meta-val">${escapeHtml(p.asesorNombre || p.asesorId || "-")}</div></div>
+                    <div><div class="meta-label">Fecha</div><div class="meta-val">${escapeHtml(p.fechaCreacion || "-")}</div></div>
+                    ${p.comentarioTecnico ? `<div class="meta-item-full"><div class="meta-label">Reporte técnico</div><div class="meta-val">${escapeHtml(p.comentarioTecnico)}</div></div>` : ""}
+                    ${p.fechaConfirmadaCitas ? `<div class="meta-item-full"><div class="meta-label">Respuesta de Citas</div><div class="meta-val txt-ok">${escapeHtml(p.fechaConfirmadaCitas)} ${escapeHtml(p.horaConfirmadaCitas || "")} ${p.comentarioCitas ? `— ${escapeHtml(p.comentarioCitas)}` : ""}</div></div>` : ""}
+                </div>
+                ${gestion && p.estado !== "cerrado" ? `
+                    <div class="pausa-reprog-controls">
+                        <div class="pausa-reprog-row">
+                            <input type="time" class="portal-campo" data-pausa-hora="${escapeHtml(p.id)}" value="${escapeHtml(p.nuevoHorarioHoy || "")}">
+                            <button type="button" class="btn-card ok" data-pausa-act="reprogramar-hoy" data-pid="${escapeHtml(p.id)}">Reprogramar hoy</button>
+                        </div>
+                        <div class="pausa-reprog-row">
+                            <input type="text" class="portal-campo" data-pausa-fecha="${escapeHtml(p.id)}" value="${escapeHtml(p.fechaSolicitada || defaultNextDMY)}" placeholder="DD/MM/YYYY" ${allowCitas ? "" : "disabled"}>
+                            <button type="button" class="btn-card warn" data-pausa-act="alertar-citas" data-pid="${escapeHtml(p.id)}" ${allowCitas ? "" : "disabled"}>Alertar a Citas</button>
+                        </div>
+                        ${allowCitas ? "" : `<div style="font-size:0.72rem; color:var(--texto-secundario);">"Alertar a Citas" solo se habilita cuando requiere más tiempo de diagnóstico.</div>`}
+                        <button type="button" class="btn-card" data-pausa-act="cerrar-pausa" data-pid="${escapeHtml(p.id)}">Cerrar seguimiento</button>
+                    </div>
+                ` : ""}
+            </article>
+        `;
+    }).join("");
+}
+
+async function ejecutarAccionPausa(action, pid) {
+    const p = state.datosPausas?.[pid];
+    if (!p || !puedeGestionar()) return;
+    const ahora = Date.now();
+    const horaNow = horaActualTexto();
+    const originNode = p.nodoOrigen === "trabajos_adicionales_taller" ? "trabajos_adicionales_taller" : "citas_diarias";
+    const originKey = p.trabajoKey || p.folio;
+
+    if (action === "reprogramar-hoy") {
+        const nuevoHorario = (document.querySelector(`[data-pausa-hora="${pid}"]`)?.value || "").trim();
+        if (!nuevoHorario) {
+            mostrarToast("Indica el nuevo horario para hoy.", "error");
+            return;
+        }
+        const multi = {
+            [`pausas_taller_reprogramacion/${pid}/estado`]: "reprogramado_hoy",
+            [`pausas_taller_reprogramacion/${pid}/nuevoHorarioHoy`]: nuevoHorario,
+            [`pausas_taller_reprogramacion/${pid}/actualizadoTs`]: ahora
+        };
+        if (originKey) {
+            multi[`${originNode}/${originKey}/nuevo_horario_taller`] = nuevoHorario;
+            multi[`${originNode}/${originKey}/pausa_estado`] = "reprogramado_hoy";
+        }
+        await update(ref(db), multi);
+        if (p.asesorId) {
+            await rtdb.pushItem("mensajes_lepa", {
+                de: "taller:jefe",
+                deNombre: "Encargado de Taller",
+                para: p.asesorId,
+                paraNombre: p.asesorNombre || "Asesor",
+                folio: p.folio || "",
+                vehiculo: p.vehiculo || "",
+                placas: p.placas || "",
+                cliente: p.cliente || "",
+                texto: `Reprogramado hoy a las ${nuevoHorario} (${p.motivo})`,
+                tipoAlerta: "reprogramacion_taller",
+                estado: "pendiente",
+                ts: ahora,
+                hora: horaNow
+            });
+        }
+        mostrarToast(`Horario reprogramado hoy ${nuevoHorario}.`, "ok");
+        await sincronizarDatosPesadosTaller({ incluirLive: true });
+        return;
+    }
+
+    if (action === "alertar-citas") {
+        if (!canAlertCitasFromPause(p)) {
+            mostrarToast("Solo se puede alertar a Citas cuando requiere más tiempo de diagnóstico.", "error");
+            return;
+        }
+        const manana = new Date();
+        manana.setDate(manana.getDate() + 1);
+        const fechaSol = (document.querySelector(`[data-pausa-fecha="${pid}"]`)?.value || "").trim() || formatDMY(manana);
+        const multi = {
+            [`pausas_taller_reprogramacion/${pid}/estado`]: "solicitado_a_citas",
+            [`pausas_taller_reprogramacion/${pid}/fechaSolicitada`]: fechaSol,
+            [`pausas_taller_reprogramacion/${pid}/actualizadoTs`]: ahora
+        };
+        if (originKey) {
+            multi[`${originNode}/${originKey}/pausa_estado`] = "solicitado_a_citas";
+        }
+        await update(ref(db), multi);
+
+        const avisoTxt = `Solicitud de espacio en Citas para ${fechaSol} por extensión de diagnóstico (${p.vehiculo || "Unidad"} · ${p.placas || p.folio})`;
+        await rtdb.pushItem("mensajes_lepa", {
+            de: "taller:jefe",
+            deNombre: "Encargado de Taller",
+            para: "citas:control",
+            paraNombre: "Control de Citas",
+            folio: p.folio || "",
+            vehiculo: p.vehiculo || "",
+            placas: p.placas || "",
+            cliente: p.cliente || "",
+            texto: avisoTxt,
+            tipoAlerta: "solicitud_espacio_citas",
+            pausaId: pid,
+            estado: "pendiente",
+            ts: ahora,
+            hora: horaNow
+        });
+        if (p.asesorId) {
+            await rtdb.pushItem("mensajes_lepa", {
+                de: "taller:jefe",
+                deNombre: "Encargado de Taller",
+                para: p.asesorId,
+                paraNombre: p.asesorNombre || "Asesor",
+                folio: p.folio || "",
+                vehiculo: p.vehiculo || "",
+                placas: p.placas || "",
+                cliente: p.cliente || "",
+                texto: avisoTxt,
+                tipoAlerta: "solicitud_espacio_citas",
+                pausaId: pid,
+                estado: "pendiente",
+                ts: ahora,
+                hora: horaNow
+            });
+        }
+        mostrarToast(`Alerta enviada a Citas para ${fechaSol}.`, "ok");
+        await sincronizarDatosPesadosTaller({ incluirLive: true });
+        return;
+    }
+
+    if (action === "cerrar-pausa") {
+        await update(ref(db), {
+            [`pausas_taller_reprogramacion/${pid}/estado`]: "cerrado",
+            [`pausas_taller_reprogramacion/${pid}/actualizadoTs`]: ahora
+        });
+        mostrarToast("Seguimiento de pausa cerrado.", "ok");
+        await sincronizarDatosPesadosTaller();
+    }
+}
+
+function renderizarHistorialTaller() {
+    const out = document.getElementById("tallerHistResults");
+    if (!out || !state.histOpen) return;
+    const fromInt = state.histQuery.fromISO ? parseDMYInt(state.histQuery.fromISO) : 0;
+    const toInt = state.histQuery.toISO ? parseDMYInt(state.histQuery.toISO) : 0;
+    const q = normalizeText(state.histQuery.text);
+    if (!fromInt && !toInt && !q) {
+        out.innerHTML = `<div class="empty-state">Elige una fecha o escribe folio/placa para consultar historial pasado.</div>`;
+        return;
+    }
+
+    const combined = [
+        ...Object.values(state.datosCitas || {}),
+        ...Object.values(state.datosAdicionalesTaller || {}),
+        ...Object.values(state.datosKpiTaller || {})
+    ].filter(c => c && typeof c === "object" && esCitaVisibleEnProgreso(c));
+
+    const gestion = puedeGestionar();
+    const matches = combined.filter(c => {
+        if (!gestion && String(c.tecnico || "").trim().toLowerCase() !== state.userRole) return false;
+        const recInt = parseDMYInt(c.Fecha || c.fecha || c.ts_termino || c.ts_asignacion);
+        if ((fromInt || toInt) && !recInt) return false;
+        if (fromInt && recInt < fromInt) return false;
+        if (toInt && recInt > toInt) return false;
+        if (q) {
+            const hay = normalizeText([c.Folio, c.Placas, c.Cliente, c.Vehiculo, c.tecnico, c.Servicio].join(" "));
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    }).slice(0, 24);
+
+    out.innerHTML = matches.length
+        ? matches.map(c => `
+            <article class="car-card">
+                <div class="car-top">
+                    <div>
+                        <div class="car-modelo">${escapeHtml(c.Vehiculo || "Unidad")}</div>
+                        <div class="car-sub">Folio ${escapeHtml(c.Folio || "-")} · ${escapeHtml(c.Fecha || "-")}</div>
+                    </div>
+                    <span class="placa-pill">${escapeHtml(c.Placas || "S/P")}</span>
+                </div>
+                <div class="car-meta-grid">
+                    <div><div class="meta-label">Cliente</div><div class="meta-val">${escapeHtml(c.Cliente || "-")}</div></div>
+                    <div><div class="meta-label">Técnico</div><div class="meta-val">${escapeHtml(nombreTecnico(c.tecnico))}</div></div>
+                    <div class="meta-item-full"><div class="meta-label">Estado</div><div class="meta-val">${escapeHtml(c.estado_taller || "Registrado")}</div></div>
+                </div>
+            </article>
+        `).join("")
+        : `<div class="empty-state">Sin resultados en ese rango de fechas.</div>`;
 }
 // #endregion
 
@@ -2112,9 +2520,43 @@ function registrarEventos() {
 
     // Delegación única para botones de tarjetas y tabla KPI
     document.getElementById("areaTrabajo").addEventListener("click", (e) => {
+        const pausaBtn = e.target.closest("[data-pausa-act][data-pid]");
+        if (pausaBtn && !pausaBtn.disabled) {
+            ejecutarAccionPausa(pausaBtn.dataset.pausaAct, pausaBtn.dataset.pid);
+            return;
+        }
         const btn = e.target.closest("[data-action][data-key]");
         if (!btn || btn.disabled) return;
         ejecutarAccionUnidad(btn.dataset.action, btn.dataset.key, btn);
+    });
+
+    // R2: Actualizar ahora + Buscador de fechas anteriores
+    document.getElementById("btnActualizarAhoraTaller")?.addEventListener("click", () => {
+        state.poller?.refreshNow({ force: true });
+        state.tasksPanel?.refresh();
+        state.gaeseonPanel?.refresh();
+    });
+    document.getElementById("btnToggleHistTaller")?.addEventListener("click", () => {
+        state.histOpen = !state.histOpen;
+        document.getElementById("tallerHistPanel")?.classList.toggle("oculto", !state.histOpen);
+        renderizarHistorialTaller();
+    });
+    document.getElementById("btnTallerHistApply")?.addEventListener("click", async () => {
+        state.histQuery = {
+            fromISO: document.getElementById("tallerHistFrom")?.value || "",
+            toISO: document.getElementById("tallerHistTo")?.value || "",
+            text: document.getElementById("tallerHistQuery")?.value || ""
+        };
+        await sincronizarDatosPesadosTaller();
+        renderizarHistorialTaller();
+    });
+    document.getElementById("btnTallerHistClear")?.addEventListener("click", () => {
+        state.histOpen = false;
+        state.histQuery = { fromISO: "", toISO: "", text: "" };
+        if (document.getElementById("tallerHistFrom")) document.getElementById("tallerHistFrom").value = "";
+        if (document.getElementById("tallerHistTo")) document.getElementById("tallerHistTo").value = "";
+        if (document.getElementById("tallerHistQuery")) document.getElementById("tallerHistQuery").value = "";
+        document.getElementById("tallerHistPanel")?.classList.add("oculto");
     });
 
     // Modal Asignar
@@ -2439,12 +2881,33 @@ async function guardarNotaTecnico(e) {
 
     try {
         if (esPausa) {
+            const asesorId = resolverAsesorIdDesdeCita(cita);
+            const pausaPayload = buildPausePayload({
+                folio,
+                trabajoKey: key,
+                nodoOrigen: info.nodo,
+                cliente: cita.Cliente || "",
+                vehiculo: cita.Vehiculo || "",
+                placas: cita.Placas || "",
+                asesorId,
+                asesorNombre: cita.Asesor || "",
+                tecnicoId: cita.tecnico || state.userRole,
+                tecnicoNombre: techNombre,
+                motivo: notaTecState.motivo,
+                comentarioTecnico: nuevaEntrada.comentario,
+                creadoPor: techNombre,
+                nowMs: ahora
+            });
+            const pausaId = await rtdb.pushItem("pausas_taller_reprogramacion", pausaPayload);
+
             const multi = {
                 [`${rutaBase}/estado_taller`]: "pausado",
                 [`${rutaBase}/pausa_motivo`]: notaTecState.motivo,
                 [`${rutaBase}/pausa_hora`]: horaStr,
                 [`${rutaBase}/pausa_ts`]: ahora,
                 [`${rutaBase}/tiempo_trabajado_ms`]: tiempoAcumMs,
+                [`${rutaBase}/pausa_reprogramacion_id`]: pausaId,
+                [`${rutaBase}/pausa_estado`]: "pausado_en_taller",
                 [`${rutaBase}/ultimo_comentario_tecnico`]: nuevaEntrada.comentario,
                 [`${rutaBase}/ultimo_evento_tecnico`]: "pausa",
                 [`${rutaBase}/ultima_hora_comentario`]: `${fechaStr} ${horaStr}`,
@@ -2453,6 +2916,45 @@ async function guardarNotaTecnico(e) {
             };
             if (rutaEstadoAdic) multi[rutaEstadoAdic] = "pausado";
             await update(ref(db), multi);
+
+            const avisoPausaTxt = `Pausa rápida (${notaTecState.motivo}) en ${cita.Vehiculo || "Unidad"} (${cita.Placas || folio})${comentario ? `: ${comentario}` : ""}`;
+            if (asesorId) {
+                await rtdb.pushItem("mensajes_lepa", {
+                    de: state.userRole === "jefe" ? "taller:jefe" : `taller:${state.userRole}`,
+                    deNombre: techNombre,
+                    para: asesorId,
+                    paraNombre: cita.Asesor || "Asesor",
+                    folio,
+                    vehiculo: cita.Vehiculo || "",
+                    placas: cita.Placas || "",
+                    cliente: cita.Cliente || "",
+                    texto: avisoPausaTxt,
+                    tipoAlerta: "pausa_taller",
+                    pausaId,
+                    estado: "pendiente",
+                    ts: ahora,
+                    hora: horaStr
+                }).catch(() => {});
+            }
+            if (state.userRole !== "jefe" && !state.isSuperAdmin) {
+                await rtdb.pushItem("mensajes_lepa", {
+                    de: `taller:${state.userRole}`,
+                    deNombre: `${techNombre} · Técnico`,
+                    para: "taller:jefe",
+                    paraNombre: "Encargado de Taller",
+                    folio,
+                    vehiculo: cita.Vehiculo || "",
+                    placas: cita.Placas || "",
+                    cliente: cita.Cliente || "",
+                    texto: avisoPausaTxt,
+                    tipoAlerta: "pausa_taller",
+                    pausaId,
+                    estado: "pendiente",
+                    ts: ahora,
+                    hora: horaStr
+                }).catch(() => {});
+            }
+
             if (state.userRole !== "jefe" && !state.isSuperAdmin) {
                 const techId = String(cita.tecnico || state.userRole).trim().toLowerCase();
                 const motivo = notaTecState.motivo || "";
@@ -2468,6 +2970,7 @@ async function guardarNotaTecnico(e) {
                     ultimoReporte: comentario || (`Pausado: ${motivo}`)
                 }).catch(() => {});
             }
+            await sincronizarDatosPesadosTaller();
             cerrarModalNotaTecnico();
             mostrarToast(`Trabajo pausado (${notaTecState.motivo}). Reloj detenido en ${minsAcum} min.`, "ok");
         } else {

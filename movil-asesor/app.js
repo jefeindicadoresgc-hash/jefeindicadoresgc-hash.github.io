@@ -119,6 +119,10 @@
         ordenObsInicial: '',
         asesoresLive: null,
         citasRaw: {},
+        adicionalesTaller: {},
+        pausasTaller: {},
+        citasHist: { activo: false, fromISO: '', toISO: '' },
+        equipoTab: 'tareas',
         mensajesLepa: [],
         conversaciones: {},
         presencia: {},
@@ -534,6 +538,7 @@
         iniciarFirebase();
         activarPresenciaAsesor();
         inicializarCatalogoPrecios();
+        montarEquipoAsesorPanels();
         renderTodo();
         iniciarAnimacionesLepa();
     }
@@ -543,6 +548,8 @@
             rtdb.ref(`presencia_usuarios/${state.perfil.lepaId}`).update({ online: false, ts: Date.now(), hora: horaAhora() }).catch(() => {});
         }
         if (state.presenciaTimer) { clearInterval(state.presenciaTimer); state.presenciaTimer = null; }
+        if (equipoTasksCtrl) { try { equipoTasksCtrl.destroy(); } catch (_) {} equipoTasksCtrl = null; }
+        if (equipoGaeseonCtrl) { try { equipoGaeseonCtrl.destroy(); } catch (_) {} equipoGaeseonCtrl = null; }
         localStorage.removeItem(SESSION_KEY);
         $('perfilSheetBackdrop')?.classList.add('oculto');
         state.perfil = null;
@@ -582,6 +589,9 @@
         const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(CONFIG_PYTHON);
         rtdb = app.database();
         fsDb = app.firestore();
+
+        iniciarPollerPausasYRefresh();
+        montarEquipoAsesorPanels();
 
         // 1. Mi avance al día (solo ventas/objetivo, KPIs refacciones y servicios; SIN comisiones $)
         fsDb.collection('comisiones_app').onSnapshot((snap) => {
@@ -896,16 +906,25 @@
         setTxt('cntCitasProx', String(arrProx.length));
 
         let lista = state.citasPeriodo === 'hoy' ? arrHoy : arrProx;
+        if (state.citasHist.activo && (state.citasHist.fromISO || state.citasHist.toISO)) {
+            const fromInt = state.citasHist.fromISO ? parseInt(state.citasHist.fromISO.replace(/-/g, ''), 10) : 0;
+            const toInt = state.citasHist.toISO ? parseInt(state.citasHist.toISO.replace(/-/g, ''), 10) : 0;
+            lista = misCitas.filter(c => {
+                if (fromInt && c._fInt < fromInt) return false;
+                if (toInt && c._fInt > toInt) return false;
+                return true;
+            });
+        }
         const q = ($('citasBuscar')?.value || '').trim().toLowerCase();
         if (q) {
             lista = lista.filter(c => `${c.Cliente || ''} ${c.Vehiculo || ''} ${c.Placas || ''} ${c.Folio || ''} ${c.Servicio || ''}`.toLowerCase().includes(q));
         }
-        lista = [...lista].sort((a, b) => horaAMinutos(a.Hora) - horaAMinutos(b.Hora));
+        lista = [...lista].sort((a, b) => (b._fInt - a._fInt) || (horaAMinutos(a.Hora) - horaAMinutos(b.Hora)));
 
         const cont = $('citasLista');
         if (!cont) return;
         if (!lista.length) {
-            cont.innerHTML = `<div class="empty-state">No tienes citas programadas para ${state.citasPeriodo === 'hoy' ? 'hoy' : 'el próximo día laboral'}.</div>`;
+            cont.innerHTML = `<div class="empty-state">${state.citasHist.activo ? 'No hay citas en el rango de fechas seleccionado.' : `No tienes citas programadas para ${state.citasPeriodo === 'hoy' ? 'hoy' : 'el próximo día laboral'}.`}</div>`;
             return;
         }
 
@@ -925,6 +944,22 @@
             const faltanteLine = (c._ref === 'rechazada' && c._faltante)
                 ? `<div class="cita-sub txt-err">Faltante: ${esc(c._faltante)}</div>`
                 : '';
+            const pausasC = obtenerPausasPorFolioMovil(c.Folio);
+            let pausaTag = '';
+            let pausaLine = '';
+            if (pausasC.length > 0 && pausasC[0].estado !== 'cerrado') {
+                const pz = pausasC[0];
+                if (pz.estado === 'confirmado_citas') {
+                    pausaTag = `<span class="mini-tag ok">Citas: ${esc(pz.fechaConfirmadaCitas || '')}${pz.horaConfirmadaCitas ? ` ${esc(pz.horaConfirmadaCitas)}` : ''}</span>`;
+                    pausaLine = `<div class="cita-sub txt-ok">Citas confirmó espacio (${esc(pz.motivo || 'Diagnóstico')})${pz.comentarioCitas ? ` · ${esc(pz.comentarioCitas)}` : ''}</div>`;
+                } else if (pz.nuevoHorarioHoy) {
+                    pausaTag = `<span class="mini-tag warn">Reprog. ${esc(pz.nuevoHorarioHoy)}</span>`;
+                    pausaLine = `<div class="cita-sub txt-warn">Pausa: ${esc(pz.motivo || '')} · Nuevo horario hoy ${esc(pz.nuevoHorarioHoy)}</div>`;
+                } else {
+                    pausaTag = `<span class="mini-tag err">Pausado: ${esc(pz.motivo || '')}</span>`;
+                    if (pz.comentarioTecnico) pausaLine = `<div class="cita-sub txt-err">${esc(pz.comentarioTecnico)}</div>`;
+                }
+            }
 
             return `<div class="cita-row ${sev}" data-cita-idx="${idx}">
                 <div class="cita-main">
@@ -933,7 +968,8 @@
                     </div>
                     <div class="cita-sub">${esc(modeloCorto(c.Vehiculo))} · ${esc(c.Servicio || 'Servicio')}</div>
                     ${faltanteLine}
-                    <div class="cita-badges">${estAsist}${placaTag}${estRef}</div>
+                    ${pausaLine}
+                    <div class="cita-badges">${estAsist}${placaTag}${estRef}${pausaTag}</div>
                 </div>
                 <span class="cita-arrow">›</span>
             </div>`;
@@ -989,9 +1025,23 @@
                 <span>Confirmar llegada del cliente</span>
               </button>`;
 
+        const pausasCita = obtenerPausasPorFolioMovil(c.Folio);
+        const pausaDetailHtml = pausasCita.length > 0
+            ? pausasCita.map((pz) => {
+                const conf = pz.estado === 'confirmado_citas';
+                return `<div class="pausa-detail-card ${conf ? 'confirmada' : ''}">
+                    <strong>${conf ? '📅 Espacio confirmado por Citas' : '⏸ Pausa / Reprogramación de Taller'}</strong>
+                    <div>Motivo: <strong>${esc(pz.motivo || '-')}</strong>${pz.comentarioTecnico ? ` · "${esc(pz.comentarioTecnico)}"` : ''}</div>
+                    ${pz.nuevoHorarioHoy ? `<div>Nuevo horario hoy (Encargado): <strong>${esc(pz.nuevoHorarioHoy)}</strong></div>` : ''}
+                    ${conf ? `<div>Confirmado por Citas: <strong>${esc(pz.fechaConfirmadaCitas || '-')}${pz.horaConfirmadaCitas ? ` ${esc(pz.horaConfirmadaCitas)}` : ''}</strong>${pz.comentarioCitas ? ` · ${esc(pz.comentarioCitas)}` : ''}</div>` : (pz.requiereMasTiempoDiagnostico ? `<div>Solicitado a Citas para: <strong>${esc(pz.fechaSolicitada || 'próx. día')}</strong></div>` : '')}
+                </div>`;
+            }).join('')
+            : '';
+
         const body = $('detailBody');
         if (body) {
             body.innerHTML = `
+                ${pausaDetailHtml}
                 <div class="llegada-box">
                     <div>
                         <label class="field-lbl" for="detailPlacasInput">Placas del vehículo (editable)</label>
@@ -2481,8 +2531,143 @@
     }
     // #endregion
 
-    // #region 10. NAVEGACIÓN Y ARRANQUE
-    const TITULOS_VISTA = { avance: 'Mi Avance', citas: 'Citas', ordenes: 'Órdenes', precios: 'Precios' };
+    // #region 10. NAVEGACIÓN, PAUSAS TALLER, EQUIPO (R6/R7) Y ARRANQUE
+    const TITULOS_VISTA = { avance: 'Mi Avance', citas: 'Citas', ordenes: 'Órdenes', precios: 'Precios', equipo: 'Equipo · Tareas e Ideas' };
+
+    let equipoTasksCtrl = null;
+    let equipoGaeseonCtrl = null;
+    let pausasPoller = null;
+
+    function obtenerPausasPorFolioMovil(folioStr) {
+        const fClean = String(folioStr || '').trim();
+        if (!fClean) return [];
+        return Object.entries(state.pausasTaller || {})
+            .filter(([, p]) => p && typeof p === 'object' && String(p.folio || '').trim() === fClean)
+            .map(([k, p]) => ({ ...p, id: p.id || k }))
+            .sort((a, b) => (b.actualizadoTs || b.ts || 0) - (a.actualizadoTs || a.ts || 0));
+    }
+
+    function obtenerMisPausasActivasMovil() {
+        if (!state.perfil) return [];
+        const miId = state.perfil.lepaId;
+        const tok = state.perfil.matchToken;
+        return Object.entries(state.pausasTaller || {})
+            .filter(([, p]) => p && typeof p === 'object' && p.estado !== 'cerrado')
+            .map(([k, p]) => ({ ...p, id: p.id || k }))
+            .filter((p) => {
+                if (p.asesorId && String(p.asesorId).toLowerCase() === miId) return true;
+                if (p.asesorNombre && String(p.asesorNombre).toUpperCase().includes(tok)) return true;
+                const c = p.folio ? state.citasRaw?.[p.folio] : null;
+                if (c && esDeMiAsesor(c.Asesor || c.asesor)) return true;
+                const ad = p.trabajoKey ? state.adicionalesTaller?.[p.trabajoKey] : null;
+                if (ad && esDeMiAsesor(ad.Asesor || ad.asesor)) return true;
+                return false;
+            })
+            .sort((a, b) => (b.actualizadoTs || b.ts || 0) - (a.actualizadoTs || a.ts || 0));
+    }
+
+    function renderPausasAlertasMovil() {
+        const list = obtenerMisPausasActivasMovil();
+        const html = list.length
+            ? `<strong>⏸ Pausas / Reprogramación Taller (${list.length})</strong>` + list.slice(0, 4).map((p) => {
+                const segHoy = p.nuevoHorarioHoy ? ` · Reprog. hoy ${esc(p.nuevoHorarioHoy)}` : '';
+                const conf = p.estado === 'confirmado_citas'
+                    ? ` · Citas: ${esc(p.fechaConfirmadaCitas || '')}${p.horaConfirmadaCitas ? ` ${esc(p.horaConfirmadaCitas)}` : ''}`
+                    : (p.requiereMasTiempoDiagnostico ? ' · Solicitado a Citas' : '');
+                return `<div>• <strong>#${esc(p.folio || '-')} ${esc(p.cliente || '')}</strong>: ${esc(p.motivo || '')}${segHoy}${conf}</div>`;
+            }).join('')
+            : '';
+
+        ['avPausasBanner', 'citasPausasAlertWrap', 'ordenesPausasAlertWrap'].forEach((id) => {
+            const el = $(id);
+            if (!el) return;
+            el.classList.toggle('oculto', list.length === 0);
+            el.innerHTML = html;
+        });
+    }
+
+    async function refrescarDatosManualMovil() {
+        const promises = [];
+        if (rtdb) {
+            promises.push(rtdb.ref('citas_diarias').once('value').then((s) => { state.citasRaw = s.val() || {}; }).catch(() => {}));
+            promises.push(rtdb.ref('trabajos_adicionales_taller').once('value').then((s) => { state.adicionalesTaller = s.val() || {}; }).catch(() => {}));
+            promises.push(rtdb.ref('pausas_taller_reprogramacion').once('value').then((s) => { state.pausasTaller = s.val() || {}; }).catch(() => {}));
+        }
+        if (rtdbOrdenes) {
+            promises.push(rtdbOrdenes.ref('excel_compartido').once('value').then((s) => {
+                const val = s.val();
+                if (val && val.datos_json) {
+                    const arr = JSON.parse(val.datos_json);
+                    if (Array.isArray(arr)) state.ordenesRaw = arr;
+                    state.ordenesFechaSubida = val.fecha_subida || state.ordenesFechaSubida;
+                }
+            }).catch(() => {}));
+            promises.push(rtdbOrdenes.ref('notas').once('value').then((s) => { state.ordenesNotas = s.val() || {}; }).catch(() => {}));
+        }
+        await Promise.all(promises);
+        renderTodo();
+        renderPausasAlertasMovil();
+        const ahoraStr = horaAhora();
+        setTxt('citasSyncEstado', `Actualizado ${ahoraStr}`);
+        setTxt('ordSyncFecha', state.ordenesFechaSubida ? `Base ${state.ordenesFechaSubida} · ${ahoraStr}` : `Actualizado ${ahoraStr}`);
+    }
+
+    function iniciarPollerPausasYRefresh() {
+        if (!rtdb) return;
+        const shared = window.HyundaiShared;
+        const tickFn = async () => {
+            const [pSnap, adSnap] = await Promise.all([
+                rtdb.ref('pausas_taller_reprogramacion').once('value').catch(() => null),
+                rtdb.ref('trabajos_adicionales_taller').once('value').catch(() => null)
+            ]);
+            if (pSnap) state.pausasTaller = pSnap.val() || {};
+            if (adSnap) state.adicionalesTaller = adSnap.val() || {};
+            renderPausasAlertasMovil();
+            renderCitas();
+        };
+
+        if (shared && typeof shared.createPeriodicPoller === 'function') {
+            if (pausasPoller) pausasPoller.stop();
+            pausasPoller = shared.createPeriodicPoller({
+                intervalMs: 90000,
+                onTick: tickFn,
+                onStateChange: (st) => setTxt('citasSyncEstado', st.lastUpdatedText)
+            });
+            pausasPoller.start();
+        } else {
+            tickFn();
+        }
+    }
+
+    function montarEquipoAsesorPanels() {
+        const shared = window.HyundaiShared;
+        if (!shared || !rtdb || !state.perfil) return;
+        const tasksEl = $('movilAsesorTasksMount');
+        const gaeseonEl = $('movilAsesorGaeseonMount');
+        if (tasksEl && !equipoTasksCtrl && typeof shared.mountTeamTasksPanel === 'function') {
+            equipoTasksCtrl = shared.mountTeamTasksPanel(tasksEl, {
+                db: rtdb,
+                rolId: state.perfil.lepaId,
+                isSupervisor: false
+            });
+        }
+        if (gaeseonEl && !equipoGaeseonCtrl && typeof shared.mountIdeaGaeseonPanel === 'function') {
+            equipoGaeseonCtrl = shared.mountIdeaGaeseonPanel(gaeseonEl, {
+                db: rtdb,
+                rolId: state.perfil.lepaId,
+                isGerencia: false,
+                defaultArea: 'Asesores',
+                defaultNombre: state.perfil.nombreCorto
+            });
+        }
+    }
+
+    window.addEventListener('hyundai-shared-ready', () => {
+        if (state.fbIniciado) {
+            iniciarPollerPausasYRefresh();
+            montarEquipoAsesorPanels();
+        }
+    });
 
     function cambiarVista(v) {
         if (!TITULOS_VISTA[v]) return;
@@ -2491,10 +2676,11 @@
         setTxt('headerTitle', TITULOS_VISTA[v]);
         document.querySelectorAll('.a-view').forEach(s => s.classList.toggle('activa', s.id === `view-${v}`));
         document.querySelectorAll('.a-nav .nav-item').forEach(b => b.classList.toggle('activa', b.dataset.nav === v));
-        if (v === 'avance') renderAvance();
-        else if (v === 'citas') renderCitas();
+        if (v === 'avance') { renderAvance(); renderPausasAlertasMovil(); }
+        else if (v === 'citas') { renderCitas(); renderPausasAlertasMovil(); }
         else if (v === 'ordenes') renderOrdenes();
         else if (v === 'precios') inicializarCatalogoPrecios();
+        else if (v === 'equipo') montarEquipoAsesorPanels();
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -2585,6 +2771,44 @@
             if (inp) { inp.value = ''; inp.focus(); }
             $('btnCitasBuscarClear')?.classList.add('oculto');
             renderCitas();
+        });
+
+        // R2: Actualizar ahora & Buscador de fechas anteriores + Equipo sub-tabs
+        $('btnMovilActualizarAhora')?.addEventListener('click', () => {
+            haptic(8);
+            refrescarDatosManualMovil().then(() => showToast('Datos actualizados'));
+        });
+        $('btnMovilOrdActualizar')?.addEventListener('click', () => {
+            haptic(8);
+            refrescarDatosManualMovil().then(() => showToast('Órdenes actualizadas'));
+        });
+        $('btnCitasHistToggle')?.addEventListener('click', () => {
+            $('citasHistBox')?.classList.toggle('oculto');
+        });
+        $('btnCitasHistAplicar')?.addEventListener('click', () => {
+            state.citasHist = {
+                activo: true,
+                fromISO: $('citasHistFrom')?.value || '',
+                toISO: $('citasHistTo')?.value || ''
+            };
+            renderCitas();
+        });
+        $('btnCitasHistLimpiar')?.addEventListener('click', () => {
+            state.citasHist = { activo: false, fromISO: '', toISO: '' };
+            $('citasHistBox')?.classList.add('oculto');
+            renderCitas();
+        });
+        document.querySelectorAll('#equipoSubTabs .seg-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                haptic(6);
+                state.equipoTab = btn.dataset.eqtab === 'gaeseon' ? 'gaeseon' : 'tareas';
+                document.querySelectorAll('#equipoSubTabs .seg-btn').forEach((x) => {
+                    x.classList.toggle('activa', x.dataset.eqtab === state.equipoTab);
+                });
+                $('panelMovilTareas')?.classList.toggle('oculto', state.equipoTab !== 'tareas');
+                $('panelMovilGaeseon')?.classList.toggle('oculto', state.equipoTab !== 'gaeseon');
+                montarEquipoAsesorPanels();
+            });
         });
 
         // Órdenes: 4 botones rectos (Todas, Sin nota, Normales, Aseg / Sem) + buscador

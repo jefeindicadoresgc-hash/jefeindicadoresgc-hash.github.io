@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#002C5F">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Técnico Coatza">
+    <title>Hyundai Coatza · Mecánicos y Técnicos</title>
+
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/svg+xml" href="./icon.svg">
+    <link rel="apple-touch-icon" href="./icon.svg">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+    <!-- #region 1. LOGIN PERFIL + PIN -->
+    <div id="pinGate" class="pin-gate" aria-label="Acceso Mecánicos Hyundai Coatza">
+        <div class="pin-card">
+            <div class="pin-brand-badge" aria-hidden="true">
+                <svg viewBox="0 0 180 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <ellipse cx="90" cy="50" rx="78" ry="41" stroke="#FFFFFF" stroke-width="9"/>
+                    <path d="M46 79 L65 21 L81 21 L72 47 C85 42 101 42 112 37 L120 21 L136 21 L117 79 L101 79 L110 53 C96 58 80 59 69 64 L62 79 Z" fill="#FFFFFF"/>
+                </svg>
+            </div>
+            <h1 class="pin-title">Mecánicos / Técnicos</h1>
+            <p class="pin-sub">Elige tu perfil e ingresa tu PIN</p>
+
+            <div class="perfil-picker" id="perfilPicker" role="radiogroup" aria-label="Seleccionar Técnico">
+                <button type="button" class="perfil-btn activo" data-perfil="daniel">
+                    <span class="perfil-avatar">DA</span>
+                    <strong>Daniel</strong>
+                    <small>Bahía 1</small>
+                </button>
+                <button type="button" class="perfil-btn" data-perfil="jorge">
+                    <span class="perfil-avatar">JO</span>
+                    <strong>Jorge</strong>
+                    <small>Bahía 2</small>
+                </button>
+                <button type="button" class="perfil-btn" data-perfil="luis">
+                    <span class="perfil-avatar">LU</span>
+                    <strong>Luis</strong>
+                    <small>Bahía 3</small>
+                </button>
+            </div>
+
+            <div class="pin-dots" id="pinDots" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+            </div>
+            <div class="pin-error" id="pinError"></div>
+
+            <div class="pin-pad" role="group" aria-label="Teclado numérico PIN">
+                <button type="button" class="pin-key" data-digit="1">1</button>
+                <button type="button" class="pin-key" data-digit="2">2</button>
+                <button type="button" class="pin-key" data-digit="3">3</button>
+                <button type="button" class="pin-key" data-digit="4">4</button>
+                <button type="button" class="pin-key" data-digit="5">5</button>
+                <button type="button" class="pin-key" data-digit="6">6</button>
+                <button type="button" class="pin-key" data-digit="7">7</button>
+                <button type="button" class="pin-key" data-digit="8">8</button>
+                <button type="button" class="pin-key" data-digit="9">9</button>
+                <button type="button" class="pin-key pin-key-muted" id="btnPinClear">C</button>
+                <button type="button" class="pin-key" data-digit="0">0</button>
+                <button type="button" class="pin-key pin-key-muted" id="btnPinBack" aria-label="Borrar">⌫</button>
+            </div>
+        </div>
+    </div>
+    <!-- #endregion -->
+
+    <!-- #region 2. APP SHELL -->
+    <div id="appShell" class="app-shell oculto">
+        <header class="m-header">
+            <div class="m-header-top">
+                <div class="m-brand">
+                    <span class="m-logo" aria-hidden="true">
+                        <svg viewBox="0 0 180 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <ellipse cx="90" cy="50" rx="78" ry="41" stroke="#FFFFFF" stroke-width="10"/>
+                            <path d="M46 79 L65 21 L81 21 L72 47 C85 42 101 42 112 37 L120 21 L136 21 L117 79 L101 79 L110 53 C96 58 80 59 69 64 L62 79 Z" fill="#FFFFFF"/>
+                        </svg>
+                    </span>
+                    <div class="m-title-wrap">
+                        <div class="m-title" id="headerNombre">Técnico</div>
+                        <div class="m-sub">
+                            <span class="sync-dot" id="syncDot"></span>
+                            <span id="headerFechaHoy">Hoy</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="m-header-btns">
+                    <button type="button" class="btn-pill btn-pill-primary" id="btnRefreshNow">Actualizar ahora</button>
+                    <button type="button" class="btn-pill btn-pill-danger" id="btnLogout">Salir</button>
+                </div>
+            </div>
+            <div class="m-sync-bar">
+                <span class="m-sync-txt" id="syncStatusTxt">Sincronizando...</span>
+                <button type="button" class="btn-pill" id="btnToggleHist">Buscador de fechas anteriores</button>
+            </div>
+        </header>
+
+        <main class="m-main">
+            <!-- BUSCADOR DE FECHAS ANTERIORES (BAJO DEMANDA) -->
+            <section id="histSearchPanel" class="hist-panel oculto" style="margin-bottom:12px;">
+                <strong style="font-size:0.84rem;">Buscador de fechas anteriores (solo días pasados o de hoy)</strong>
+                <div class="grid-2">
+                    <input type="date" id="histFrom" class="m-input" aria-label="Fecha desde">
+                    <input type="date" id="histTo" class="m-input" aria-label="Fecha hasta">
+                </div>
+                <input type="search" id="histQuery" class="m-input" placeholder="Buscar folio, placas, cliente...">
+                <div class="actions-row">
+                    <button type="button" class="btn-act" id="btnHistClear">Cerrar</button>
+                    <button type="button" class="btn-act btn-act-primary" id="btnHistApply">Buscar historial</button>
+                </div>
+                <div id="histResultsList" style="display:flex; flex-direction:column; gap:8px;"></div>
+            </section>
+
+            <!-- VISTA 1: MI TRABAJO (ACTUAL + 2-3 EN COLA) -->
+            <section id="view-trabajo" class="m-view activa">
+                <div id="actualContainer"></div>
+
+                <div class="section-head">
+                    <h2>Siguientes en cola (2–3)</h2>
+                    <span id="colaCountPill" class="badge badge-gris">0</span>
+                </div>
+                <div id="colaContainer" style="display:flex; flex-direction:column; gap:8px;"></div>
+            </section>
+
+            <!-- VISTA 2: TODOS MIS PENDIENTES -->
+            <section id="view-pendientes" class="m-view">
+                <div class="section-head">
+                    <h2>Todos mis pendientes</h2>
+                    <span id="otrosCountPill" class="badge badge-azul">0</span>
+                </div>
+                <div id="otrosContainer" style="display:flex; flex-direction:column; gap:8px;"></div>
+            </section>
+
+            <!-- VISTA 3: MIS TAREAS -->
+            <section id="view-tareas" class="m-view">
+                <div id="tareasContainer"></div>
+            </section>
+
+            <!-- VISTA 4: IDEA GAESEON -->
+            <section id="view-gaeseon" class="m-view">
+                <div id="gaeseonContainer"></div>
+            </section>
+        </main>
+
+        <nav class="m-nav" aria-label="Navegación Mecánico">
+            <button type="button" class="nav-btn activa" data-nav="trabajo">
+                <span>🔧</span>
+                <span>Mi Trabajo</span>
+            </button>
+            <button type="button" class="nav-btn" data-nav="pendientes">
+                <span>📋</span>
+                <span>Pendientes</span>
+                <span class="nav-badge oculto" id="navPendBadge">0</span>
+            </button>
+            <button type="button" class="nav-btn" data-nav="tareas">
+                <span>✅</span>
+                <span>Mis Tareas</span>
+            </button>
+            <button type="button" class="nav-btn" data-nav="gaeseon">
+                <span>💡</span>
+                <span>Idea Gaeseon</span>
+            </button>
+        </nav>
+    </div>
+    <!-- #endregion -->
+
+    <!-- #region 3. MODAL PAUSA RÁPIDA -->
+    <div id="pauseSheetBackdrop" class="sheet-backdrop oculto" role="dialog" aria-modal="true">
+        <div class="sheet-panel">
+            <div class="sheet-head">
+                <div>
+                    <h3>Pausa rápida</h3>
+                    <div id="pauseVehInfo" style="font-size:0.76rem; color:var(--ink-muted);"></div>
+                </div>
+                <button type="button" class="sheet-close" id="btnClosePause">✕</button>
+            </div>
+            <form id="pauseForm" style="display:flex; flex-direction:column; gap:10px;">
+                <div>
+                    <label style="font-size:0.74rem; font-weight:700; display:block; margin-bottom:6px;">Motivo de la pausa *</label>
+                    <div id="pauseMotivos" class="motivo-grid"></div>
+                </div>
+                <div id="pauseFechaWrap" class="oculto">
+                    <label style="font-size:0.74rem; font-weight:700;">Día sugerido si requiere espacio en Citas (opcional)</label>
+                    <input type="text" id="pauseFechaSugerida" class="m-input" placeholder="DD/MM/YYYY">
+                </div>
+                <div>
+                    <label style="font-size:0.74rem; font-weight:700;">Comentario rápido</label>
+                    <textarea id="pauseComentario" class="m-textarea" rows="3" placeholder="Ej. Se requiere refacción / diagnóstico extendido..."></textarea>
+                </div>
+                <div class="actions-row">
+                    <button type="button" class="btn-act" id="btnCancelPause">Cancelar</button>
+                    <button type="submit" class="btn-act btn-act-warn" id="btnSavePause">Confirmar Pausa</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <!-- #endregion -->
+
+    <script type="module" src="./app.js"></script>
+</body>
+</html>

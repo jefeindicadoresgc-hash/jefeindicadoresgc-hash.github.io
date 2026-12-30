@@ -5,16 +5,23 @@ export function cargarXlsx() {
     if (window.XLSX) return Promise.resolve(window.XLSX);
     if (promesaXlsx) return promesaXlsx;
 
-    promesaXlsx = new Promise((resolve, reject) => {
+    const loadScript = (src) => new Promise((resolve, reject) => {
         const script = document.createElement("script");
-        script.src = "https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js";
-        script.onload = () => resolve(window.XLSX);
-        script.onerror = () => {
-            promesaXlsx = null;
-            reject(new Error("No se pudo cargar la librería de Excel."));
-        };
+        script.src = src;
+        script.onload = () => (window.XLSX ? resolve(window.XLSX) : reject(new Error("XLSX no disponible tras carga")));
+        script.onerror = () => reject(new Error(`No se pudo cargar ${src}`));
         document.head.appendChild(script);
     });
+
+    const localUrl = new URL("../../vendor/xlsx.full.min.js", import.meta.url).href;
+    const cdnUrl = "https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js";
+
+    promesaXlsx = loadScript(localUrl)
+        .catch(() => loadScript(cdnUrl))
+        .catch((err) => {
+            promesaXlsx = null;
+            throw new Error(err?.message || "No se pudo cargar la librería de Excel.");
+        });
     return promesaXlsx;
 }
 

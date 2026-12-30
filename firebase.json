@@ -1,0 +1,84 @@
+{
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      ".firebaserc",
+      "**/.*",
+      "**/node_modules/**",
+      "tests/**",
+      "security/**",
+      "prepiking/cloudflare-worker/**",
+      "**/*.xlsx",
+      "**/*.xls",
+      "**/*.csv",
+      "**/*.py",
+      "**/*.md",
+      "**/*.ps1",
+      "**/*.sh",
+      "**/*.bak",
+      "package.json",
+      "package-lock.json"
+    ],
+    "redirects": [
+      { "source": "/kpi", "destination": "/erick-kpi_hyundai/", "type": 302 },
+      { "source": "/kpi/", "destination": "/erick-kpi_hyundai/", "type": 302 },
+      { "source": "/asesor-movil", "destination": "/movil-asesor/", "type": 302 },
+      { "source": "/asesor-movil/", "destination": "/movil-asesor/", "type": 302 },
+      { "source": "/citas", "destination": "/prepiking/PRINCIPAL/citas.html", "type": 302 },
+      { "source": "/citas/", "destination": "/prepiking/PRINCIPAL/citas.html", "type": 302 },
+      { "source": "/ordenes", "destination": "/prepiking/PRINCIPAL/ordenes.html", "type": 302 },
+      { "source": "/ordenes/", "destination": "/prepiking/PRINCIPAL/ordenes.html", "type": 302 },
+      { "source": "/crm", "destination": "/prepiking/CRM/", "type": 302 },
+      { "source": "/crm/", "destination": "/prepiking/CRM/", "type": 302 },
+      { "source": "/taller", "destination": "/progreso_trabajo/", "type": 302 },
+      { "source": "/taller/", "destination": "/progreso_trabajo/", "type": 302 },
+      { "source": "/refacciones", "destination": "/cotizador-refacciones/", "type": 302 },
+      { "source": "/refacciones/", "destination": "/cotizador-refacciones/", "type": 302 },
+      { "source": "/psfu", "destination": "/PSFU/", "type": 302 },
+      { "source": "/psfu/", "destination": "/PSFU/", "type": 302 },
+      { "source": "/encargado-movil", "destination": "/movil-encargado/", "type": 302 },
+      { "source": "/encargado-movil/", "destination": "/movil-encargado/", "type": 302 },
+      { "source": "/mecanico-movil", "destination": "/movil-mecanico/", "type": 302 },
+      { "source": "/mecanico-movil/", "destination": "/movil-mecanico/", "type": 302 },
+      { "source": "/tecnico-movil", "destination": "/movil-mecanico/", "type": 302 },
+      { "source": "/tecnico-movil/", "destination": "/movil-mecanico/", "type": 302 },
+      { "source": "/refacciones-movil", "destination": "/movil-refacciones/", "type": 302 },
+      { "source": "/refacciones-movil/", "destination": "/movil-refacciones/", "type": 302 },
+      { "source": "/almacen-movil", "destination": "/movil-refacciones/", "type": 302 },
+      { "source": "/almacen-movil/", "destination": "/movil-refacciones/", "type": 302 },
+      { "source": "/garantias-movil", "destination": "/movil-garantias/", "type": 302 },
+      { "source": "/garantias-movil/", "destination": "/movil-garantias/", "type": 302 },
+      { "source": "/administrador-movil", "destination": "/movil-administrador/", "type": 302 },
+      { "source": "/administrador-movil/", "destination": "/movil-administrador/", "type": 302 },
+      { "source": "/admin-ordenes-movil", "destination": "/movil-administrador/", "type": 302 },
+      { "source": "/admin-ordenes-movil/", "destination": "/movil-administrador/", "type": 302 },
+      { "source": "/siniestros-movil", "destination": "/movil-siniestros/", "type": 302 },
+      { "source": "/siniestros-movil/", "destination": "/movil-siniestros/", "type": 302 }
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains" },
+          { "key": "X-Content-Type-Options", "value": "nosniff" },
+          { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+          { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+          { "key": "Permissions-Policy", "value": "camera=(), geolocation=(), payment=(), usb=()" }
+        ]
+      },
+      {
+        "source": "**/*.html",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+        ]
+      },
+      {
+        "source": "**/sw.js",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+        ]
+      }
+    ]
+  }
+}

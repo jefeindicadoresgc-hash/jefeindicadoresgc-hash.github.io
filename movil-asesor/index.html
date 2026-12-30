@@ -160,6 +160,9 @@
                     <span class="row-chev">›</span>
                 </button>
 
+                <!-- Avisos de Pausas / Reprogramación de Taller -->
+                <div id="avPausasBanner" class="pausas-banner oculto"></div>
+
                 <!-- 4 Accesos rápidos rectos (alineados en 1 fila para pantalla 6.7") -->
                 <div class="kpi-mini-grid">
                     <button type="button" class="kpi-mini-card" id="cardGoCitasHoy">
@@ -234,6 +237,27 @@
                     </button>
                 </div>
 
+                <div class="r2-sync-row">
+                    <span class="ord-meta-sync" id="citasSyncEstado">Sincronizado</span>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" id="btnCitasHistToggle" class="r2-mini-btn">Fechas ant.</button>
+                        <button type="button" id="btnMovilActualizarAhora" class="r2-mini-btn">↻ Actualizar ahora</button>
+                    </div>
+                </div>
+
+                <div id="citasHistBox" class="r2-hist-card oculto">
+                    <div class="r2-hist-grid">
+                        <input type="date" id="citasHistFrom" class="a-select" style="height:36px;">
+                        <input type="date" id="citasHistTo" class="a-select" style="height:36px;">
+                    </div>
+                    <div style="display:flex; gap:6px; justify-content:flex-end;">
+                        <button type="button" id="btnCitasHistLimpiar" class="r2-mini-btn">Hoy / Próx.</button>
+                        <button type="button" id="btnCitasHistAplicar" class="r2-mini-btn primary">Buscar historial</button>
+                    </div>
+                </div>
+
+                <div id="citasPausasAlertWrap" class="pausas-banner oculto"></div>
+
                 <div class="search-wrap">
                     <svg class="search-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
                     <input type="search" id="citasBuscar" class="search-input" placeholder="Buscar cliente, placas o vehículo">
@@ -270,10 +294,13 @@
                 <div class="ord-meta-bar">
                     <span class="ord-meta-sync" id="ordSyncFecha">Sincronizado en vivo</span>
                     <div class="ord-meta-pills">
+                        <button type="button" id="btnMovilOrdActualizar" class="r2-mini-btn">↻ Actualizar ahora</button>
                         <span class="ord-meta-chip err oculto" id="ordChipCriticas">0 ≥30d</span>
                         <span class="ord-meta-chip bo oculto" id="ordChipBo">0 BO</span>
                     </div>
                 </div>
+
+                <div id="ordenesPausasAlertWrap" class="pausas-banner oculto"></div>
 
                 <div class="search-wrap">
                     <svg class="search-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -337,6 +364,20 @@
                     <ul class="incluye-list" id="preciosIncluyeList"></ul>
                 </div>
             </section>
+
+            <!-- ==================== VISTA 5: MIS TAREAS & IDEA GAESEON ==================== -->
+            <section id="view-equipo" class="a-view">
+                <div class="seg-control" id="equipoSubTabs" role="tablist" style="margin-bottom:12px;">
+                    <button type="button" class="seg-btn activa" data-eqtab="tareas">Mis Tareas</button>
+                    <button type="button" class="seg-btn" data-eqtab="gaeseon">Idea Gaeseon</button>
+                </div>
+                <div id="panelMovilTareas" class="card">
+                    <div id="movilAsesorTasksMount"></div>
+                </div>
+                <div id="panelMovilGaeseon" class="card oculto">
+                    <div id="movilAsesorGaeseonMount"></div>
+                </div>
+            </section>
         </main>
 
         <!-- TORTUGUITA LEPA FLOTANTE (SILENCIOSA, SOLO MENSAJERÍA) -->
@@ -365,6 +406,10 @@
             <button type="button" class="nav-item" data-nav="precios">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
                 <span>Precios</span>
+            </button>
+            <button type="button" class="nav-item" data-nav="equipo">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                <span>Equipo</span>
             </button>
         </nav>
     </div>
@@ -526,6 +571,17 @@
     <div id="aToast" class="a-toast" role="status" aria-live="polite"></div>
     <!-- #endregion -->
 
+    <script type="module">
+        import * as Sync from "../JS/shared/firebase_sync.js";
+        import { mountTeamTasksPanel } from "../JS/shared/team_tasks.js";
+        import { mountIdeaGaeseonPanel } from "../JS/shared/idea_gaeseon.js";
+        window.HyundaiShared = {
+            ...Sync,
+            mountTeamTasksPanel,
+            mountIdeaGaeseonPanel
+        };
+        window.dispatchEvent(new Event("hyundai-shared-ready"));
+    </script>
     <script src="./catalogo_servicios.js" defer></script>
     <script src="./app.js" defer></script>
 </body>

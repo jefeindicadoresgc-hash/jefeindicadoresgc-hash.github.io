@@ -13,20 +13,21 @@
             margin: 0;
             min-height: 100vh;
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
             background: #f5f3ec;
             color: #181818;
             font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            padding: 24px;
+            padding: 20px 16px 36px;
         }
         .card {
             width: 100%;
-            max-width: 460px;
+            max-width: 720px;
             background: #ffffff;
             border: 1px solid #e2dccb;
             border-radius: 20px;
-            padding: 32px 28px;
+            padding: 28px 24px;
             box-shadow: 0 12px 30px rgba(24, 24, 24, 0.06);
             text-align: center;
         }
@@ -41,7 +42,7 @@
             border: 1px solid #e2dccb;
             padding: 5px 12px;
             border-radius: 999px;
-            margin-bottom: 14px;
+            margin-bottom: 12px;
         }
         h1 {
             margin: 0 0 8px;
@@ -50,20 +51,30 @@
             letter-spacing: -0.02em;
         }
         p {
-            margin: 0 0 22px;
+            margin: 0 0 20px;
             font-size: 0.88rem;
             color: #5c5950;
             line-height: 1.45;
         }
+        .group-label {
+            text-align: left;
+            font-size: 0.72rem;
+            font-weight: 800;
+            letter-spacing: 0.07em;
+            text-transform: uppercase;
+            color: #5c5950;
+            margin: 18px 0 8px;
+        }
         .links {
             display: grid;
-            grid-template-columns: repeat(2, 1fr);
+            grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
             gap: 10px;
         }
-        a {
+        .links a {
             display: flex;
             align-items: center;
             justify-content: center;
+            gap: 6px;
             padding: 12px 14px;
             border-radius: 12px;
             border: 1px solid #e2dccb;
@@ -72,14 +83,65 @@
             text-decoration: none;
             font-weight: 700;
             font-size: 0.84rem;
-            transition: background 0.15s ease, transform 0.1s ease;
+            min-height: 46px;
+            transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
         }
-        a:hover { background: #181818; color: #ffffff; border-color: #181818; }
-        a:active { transform: scale(0.98); }
+        .links a:hover { background: #181818; color: #ffffff; border-color: #181818; }
+        .links a:active { transform: scale(0.98); }
+        .links a.mobile-app {
+            background: #f4f7fb;
+            border-color: #d6e0ee;
+            color: #002c5f;
+        }
+        .links a.mobile-app:hover {
+            background: #002c5f;
+            border-color: #002c5f;
+            color: #ffffff;
+        }
+        .gaeseon-portal-wrap {
+            margin-top: 22px;
+            padding-top: 18px;
+            border-top: 1px solid #e2dccb;
+            text-align: left;
+        }
+        .gaeseon-toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .btn-gaeseon {
+            border: 1px solid #002c5f;
+            background: #002c5f;
+            color: #ffffff;
+            border-radius: 999px;
+            padding: 9px 16px;
+            font-family: inherit;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: opacity 0.15s ease, transform 0.1s ease;
+        }
+        .btn-gaeseon:hover { opacity: 0.9; }
+        .btn-gaeseon:active { transform: scale(0.98); }
+        .gaeseon-panel {
+            margin-top: 14px;
+            padding: 14px;
+            border-radius: 14px;
+            border: 1px solid #e2dccb;
+            background: #faf8f2;
+        }
+        .gaeseon-panel.oculto { display: none; }
         .foot {
             margin-top: 20px;
             font-size: 0.72rem;
             color: #8b8679;
+            text-align: center;
+        }
+        @media (max-width: 480px) {
+            .card { padding: 22px 16px; }
+            .links { grid-template-columns: 1fr; }
         }
     </style>
 </head>
@@ -87,14 +149,91 @@
     <main class="card">
         <span class="tag">Hyundai Coatzacoalcos</span>
         <h1>Ecosistema Operativo Postventa</h1>
-        <p>Selecciona el módulo de trabajo correspondiente a tu área.</p>
+        <p>Selecciona el módulo web o la aplicación móvil correspondiente a tu puesto.</p>
+
+        <div class="group-label">Estaciones Web y Tableros</div>
         <div class="links">
-            <a href="./prepiking/">📋 Prepiking / Asesores</a>
+            <a href="./prepiking/">📋 Prepiking / Acceso</a>
             <a href="./progreso_trabajo/">🔧 Progreso Taller</a>
             <a href="./cotizador-refacciones/">📦 Cotizador Refacciones</a>
             <a href="./PSFU/">📞 Seguimiento PSFU</a>
+            <a href="./prepiking/CRM/">🎯 CRM Retención</a>
+            <a href="./movil-asesor/">📱 App Móvil Asesores</a>
         </div>
-        <div class="foot">Acceso gerencial mediante enlace directo autorizado.</div>
+
+        <div class="group-label">Aplicaciones Móviles por Puesto</div>
+        <div class="links">
+            <a class="mobile-app" href="./movil-encargado/">👨‍🔧 Encargado de Taller</a>
+            <a class="mobile-app" href="./movil-mecanico/">🔧 Mecánicos / Técnicos</a>
+            <a class="mobile-app" href="./movil-refacciones/">📦 Almacén / Refacciones</a>
+            <a class="mobile-app" href="./movil-garantias/">🛡️ Garantías</a>
+            <a class="mobile-app" href="./movil-administrador/">🗂️ Administrador Órdenes</a>
+            <a class="mobile-app" href="./movil-siniestros/">🚗 Siniestros</a>
+        </div>
+
+        <section class="gaeseon-portal-wrap" aria-label="Idea Gaeseon">
+            <div class="gaeseon-toggle-row">
+                <div>
+                    <strong style="font-size:0.95rem; color:#0f172a;">💡 Idea Gaeseon · Mejora Continua</strong>
+                    <div style="font-size:0.78rem; color:#5c5950;">Propón mejoras de tiempo, orden, ahorro o calidad para la agencia.</div>
+                </div>
+                <button type="button" id="btnTogglePortalGaeseon" class="btn-gaeseon" aria-expanded="false">Abrir Idea Gaeseon</button>
+            </div>
+            <div id="portalGaeseonPanel" class="gaeseon-panel oculto">
+                <div id="portalGaeseonMount"></div>
+            </div>
+        </section>
+
+        <div class="foot">Hyundai Coatzacoalcos · Acceso gerencial mediante enlace directo autorizado.</div>
     </main>
+
+    <script type="module">
+        import { mountIdeaGaeseonPanel } from "./JS/shared/idea_gaeseon.js";
+
+        const btn = document.getElementById("btnTogglePortalGaeseon");
+        const panel = document.getElementById("portalGaeseonPanel");
+        const mountEl = document.getElementById("portalGaeseonMount");
+        let mountedCtrl = null;
+
+        async function initPortalGaeseon() {
+            if (mountedCtrl || !mountEl) return;
+            try {
+                const [{ initializeApp, getApps, getApp }, { getDatabase, ref, get, push, set, update }] = await Promise.all([
+                    import("https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js"),
+                    import("https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js")
+                ]);
+                const cfg = {
+                    apiKey: "AIzaSyA-x8ZZvJXAOK7Q18PVWPybmfPZ7xDBNHo",
+                    authDomain: "tablero-pruebas.firebaseapp.com",
+                    databaseURL: "https://tablero-pruebas-default-rtdb.firebaseio.com",
+                    projectId: "tablero-pruebas"
+                };
+                const app = getApps().some((a) => a.name === "PortalGaeseon")
+                    ? getApp("PortalGaeseon")
+                    : initializeApp(cfg, "PortalGaeseon");
+                const db = getDatabase(app);
+                mountedCtrl = mountIdeaGaeseonPanel(mountEl, {
+                    db,
+                    rtdbApi: { ref, get, push, set, update },
+                    rolId: "portal:general",
+                    isGerencia: false
+                });
+            } catch (err) {
+                console.warn("No se pudo conectar Idea Gaeseon en el portal:", err);
+                mountedCtrl = mountIdeaGaeseonPanel(mountEl, {
+                    db: null,
+                    rolId: "portal:general",
+                    isGerencia: false
+                });
+            }
+        }
+
+        btn?.addEventListener("click", () => {
+            const hidden = panel.classList.toggle("oculto");
+            btn.setAttribute("aria-expanded", String(!hidden));
+            btn.textContent = hidden ? "Abrir Idea Gaeseon" : "Ocultar Idea Gaeseon";
+            if (!hidden) initPortalGaeseon();
+        });
+    </script>
 </body>
 </html>

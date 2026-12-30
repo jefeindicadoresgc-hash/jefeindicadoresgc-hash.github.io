@@ -73,6 +73,28 @@
                         <span class="action-content" data-content="KPI Terminados"></span>
                     </button>
 
+                    <button type="button" class="action" data-view="pausas">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                        </span>
+                        <span class="dock-badge oculto" id="dockBadgePausas">0</span>
+                        <span class="action-content" data-content="Pausas y Reprog."></span>
+                    </button>
+
+                    <button type="button" class="action" data-view="tareas">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Mis Tareas"></span>
+                    </button>
+
+                    <button type="button" class="action" data-view="gaeseon">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.7.5 1 1.3 1 2.1V17h6v-.2c0-.8.3-1.6 1-2.1A7 7 0 0 0 12 2z"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Idea Gaeseon"></span>
+                    </button>
+
                     <button type="button" class="action" data-view="destajo">
                         <span class="action-icon">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
@@ -147,6 +169,15 @@
                     <button type="button" class="btn-icono-tabla" data-view="kpi" title="KPI · Terminados">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
                     </button>
+                    <button type="button" class="btn-icono-tabla" data-view="pausas" title="Pausas y Reprogramación">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                    </button>
+                    <button type="button" class="btn-icono-tabla" data-view="tareas" title="Mis Tareas">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                    </button>
+                    <button type="button" class="btn-icono-tabla" data-view="gaeseon" title="Idea Gaeseon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.7.5 1 1.3 1 2.1V17h6v-.2c0-.8.3-1.6 1-2.1A7 7 0 0 0 12 2z"/></svg>
+                    </button>
                     <button type="button" class="btn-icono-tabla" data-view="destajo" title="Mi Pago Semanal">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                     </button>
@@ -177,6 +208,8 @@
                         <span id="displayUser">HYUNDAI COATZACOALCOS</span>
                         <span aria-hidden="true">·</span>
                         <span id="relojEnVivo">--:--</span>
+                        <span aria-hidden="true">·</span>
+                        <span id="syncStatusTaller">Al día</span>
                     </div>
                 </div>
 
@@ -185,20 +218,41 @@
                     <span class="kpi-cajita">Por aceptar <strong id="kpiAsignados" class="txt-info">0</strong></span>
                     <span class="kpi-cajita">Trabajando <strong id="kpiTrabajando" class="txt-warn">0</strong></span>
                     <span class="kpi-cajita">Terminados <strong id="kpiTerminados" class="txt-ok">0</strong></span>
+                    <button type="button" class="btn-pildora" id="btnActualizarAhoraTaller" style="height:30px; padding:0 12px; font-size:0.74rem;">Actualizar ahora</button>
+                    <button type="button" class="btn-pildora" id="btnToggleHistTaller" style="height:30px; padding:0 12px; font-size:0.74rem;">Buscador de fechas anteriores</button>
                 </div>
             </header>
 
             <div class="dashboard-zonas">
+                <!-- BUSCADOR DE FECHAS ANTERIORES (BAJO DEMANDA) -->
+                <section id="tallerHistPanel" class="tarjeta-panel oculto">
+                    <div class="zona-head">
+                        <div class="zona-head-izq">
+                            <h2 class="zona-titulo">Buscador de fechas anteriores</h2>
+                        </div>
+                        <div class="zona-head-der">
+                            <input type="date" id="tallerHistFrom" class="ctrl-select" aria-label="Fecha desde">
+                            <input type="date" id="tallerHistTo" class="ctrl-select" aria-label="Fecha hasta">
+                            <input type="search" id="tallerHistQuery" class="search-input" placeholder="Folio, placas, cliente o técnico...">
+                            <button type="button" class="btn-oscuro" id="btnTallerHistApply" style="height:34px; padding:0 14px; font-size:0.78rem;">Buscar historial</button>
+                            <button type="button" class="btn-pildora" id="btnTallerHistClear" style="height:34px; padding:0 12px; font-size:0.78rem;">Cerrar</button>
+                        </div>
+                    </div>
+                    <div id="tallerHistResults" class="taller-grid"></div>
+                </section>
+
                 <!-- ZONA 1: RECEPCIÓN / PIT STOP -->
                 <section id="zonaJefe" class="tarjeta-panel oculto" data-section="recepcion">
                     <div class="zona-head">
                         <div class="zona-head-izq">
-                            <h2 class="zona-titulo">Recepción · Autos en espera</h2>
+                            <h2 class="zona-titulo">Recepción · Preprogramados y Listos</h2>
                             <span class="count-pill" id="badgeEspera">0</span>
                         </div>
                         <div class="zona-head-der">
                             <div class="filter-pills" id="filtroEsperaPills">
                                 <button type="button" class="filter-pill activo" data-filter-espera="todos">Todos</button>
+                                <button type="button" class="filter-pill" data-filter-espera="listos">Listos para trabajar</button>
+                                <button type="button" class="filter-pill" data-filter-espera="preprogramado">Preprogramados (por confirmar llegada)</button>
                                 <button type="button" class="filter-pill" data-filter-espera="rechazado">Devueltos</button>
                             </div>
                         </div>
@@ -384,6 +438,27 @@
                         </aside>
                     </div>
                 </section>
+
+                <!-- ZONA 6: PAUSAS Y REPROGRAMACIÓN (TALLER -> CITAS / ASESOR) -->
+                <section id="zonaPausas" class="tarjeta-panel oculto" data-section="pausas">
+                    <div class="zona-head">
+                        <div class="zona-head-izq">
+                            <h2 class="zona-titulo">Pausas y Reprogramación</h2>
+                            <span class="count-pill" id="badgePausasTaller">0</span>
+                        </div>
+                    </div>
+                    <div id="grid-pausas-taller" class="taller-grid"></div>
+                </section>
+
+                <!-- ZONA 7: MIS TAREAS (R6) -->
+                <section id="zonaTareas" class="tarjeta-panel oculto" data-section="tareas">
+                    <div id="tallerTareasContainer"></div>
+                </section>
+
+                <!-- ZONA 8: IDEA GAESEON (R7) -->
+                <section id="zonaGaeseon" class="tarjeta-panel oculto" data-section="gaeseon">
+                    <div id="tallerGaeseonContainer"></div>
+                </section>
             </div>
         </main>
 
@@ -499,9 +574,10 @@
                 <div id="notaTecMotivoWrap" class="oculto" style="margin-bottom:12px;">
                     <label class="portal-etiqueta">Motivo de pausa (Control de tiempos) *</label>
                     <div id="notaTecMotivosChips" class="chips-adicionales">
-                        <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Esperando refacción">📦 Esperando refacción</button>
+                        <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Esperando refacciones">📦 Esperando refacciones</button>
                         <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Esperando autorización">📞 Esperando autorización</button>
-                        <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Pendiente diagnóstico / pruebas">🔍 Pendiente diagnóstico</button>
+                        <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Hallazgo adicional">🔧 Hallazgo adicional</button>
+                        <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Requiere más tiempo diagnóstico">🔍 Requiere más tiempo diagnóstico</button>
                         <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Prueba de ruta">🚗 Prueba de ruta</button>
                         <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Fin de turno / día">🌙 Fin de turno</button>
                         <button type="button" class="chip-check chip-motivo-pausa" data-motivo="Otro">📝 Otro</button>

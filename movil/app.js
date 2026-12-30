@@ -94,7 +94,9 @@
                 { id: 'asesores', el: 'sub-fin-asesores', label: 'Asesores' },
                 { id: 'vp', el: 'sub-fin-vp', label: 'Ventas Perdidas' },
                 { id: 'psfu', el: 'sub-cal-psfu', label: 'PSFU' },
-                { id: 'lepa', el: 'sub-cal-lepa', label: 'LEPA / Adic.' }
+                { id: 'lepa', el: 'sub-cal-lepa', label: 'LEPA / Adic.' },
+                { id: 'tareas', el: 'sub-cal-tareas', label: 'Tareas' },
+                { id: 'gaeseon', el: 'sub-cal-gaeseon', label: 'Idea Gaeseon' }
             ]
         }
     };
@@ -519,6 +521,8 @@
             else if (sub === 'asesores') window.MKPI.renderAsesores?.();
             else if (sub === 'vp') window.MKPI.renderVentasPerdidas?.();
             else if (sub === 'psfu' || sub === 'lepa') window.MKPI.renderCalidad?.();
+            else if (sub === 'tareas') window.HyundaiGerenciaMovilHubs?.refreshTasks?.();
+            else if (sub === 'gaeseon') window.HyundaiGerenciaMovilHubs?.refreshGaeseon?.();
         }
     }
     // #endregion
@@ -552,6 +556,9 @@
 
             suscribirGlobales();
             cargarDatosMes();
+            if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+                window.dispatchEvent(new CustomEvent('mkpi-firebase-ready'));
+            }
         } catch (err) {
             console.error('Error Firebase móvil:', err);
             setSyncStatus(false, 'Error de conexión');
@@ -604,55 +611,126 @@
         state.facturasMtoSabanaMap = facMto;
     }
 
+    let ultimoExcelMetaTokenMovil = null;
+    let movilPoller = null;
+    let cotizacionesCargadasUnaVez = false;
+
+    async function refrescarDatosOperativos(forzar = false) {
+        if (!fb.dbPython || !fb.dbOrdenes || !fb.fsPython) return;
+        const claveMesOrd = `${state.anio}_${state.mes}`;
+
+        const fetchFsQueryOnce = (queryRef) => {
+            if (!queryRef) return Promise.resolve({ empty: true, forEach: () => {} });
+            if (typeof queryRef.get === 'function') return queryRef.get();
+            if (typeof queryRef.onSnapshot === 'function') {
+                return new Promise((resolve, reject) => {
+                    let unsub = null;
+                    let settled = false;
+                    try {
+                        unsub = queryRef.onSnapshot(
+                            (snap) => {
+                                if (settled) return;
+                                settled = true;
+                                if (typeof unsub === 'function') {
+                                    try { unsub(); } catch (_) {}
+                                }
+                                resolve(snap || { empty: true, forEach: () => {} });
+                            },
+                            (err) => {
+                                if (settled) return;
+                                settled = true;
+                                if (typeof unsub === 'function') {
+                                    try { unsub(); } catch (_) {}
+                                }
+                                reject(err);
+                            }
+                        );
+                        if (settled && typeof unsub === 'function') {
+                            try { unsub(); } catch (_) {}
+                        }
+                    } catch (err) {
+                        reject(err);
+                    }
+                });
+            }
+            return Promise.resolve({ empty: true, forEach: () => {} });
+        };
+
+        const tareas = [
+            fb.dbPython.ref('citas_diarias').once('value').then(s => { state.citasRaw = s.val() || {}; }).catch(() => {}),
+            fb.dbPython.ref('trabajos_adicionales_taller').once('value').then(s => { state.adicionalesTallerRaw = s.val() || {}; }).catch(() => {}),
+            fb.dbPython.ref('historial_completado').once('value').then(s => { state.historialRaw = s.val() || {}; }).catch(() => {}),
+            fb.dbPython.ref('psfu_agregados').once('value').then(s => { state.psfuAgregadosRaw = s.val() || {}; }).catch(() => {}),
+            fb.dbPython.ref(`ordenes_facturadas_detalle/${claveMesOrd}`).once('value').then(s => {
+                const v = s.val();
+                if (v) state.ordenesFactRaw = { ...(state.ordenesFactRaw || {}), [claveMesOrd]: v };
+            }).catch(() => {}),
+            fb.dbPython.ref('kpi_taller').once('value').then(s => { state.kpiTallerRaw = s.val() || {}; }).catch(() => {}),
+            fb.dbOrdenes.ref('notas').once('value').then(s => { state.notasOrdenes = s.val() || {}; }).catch(() => {}),
+            fb.dbOrdenes.ref('excel_meta').once('value').catch(() => null).then(async (metaSnap) => {
+                const meta = metaSnap && typeof metaSnap.val === 'function' ? metaSnap.val() : null;
+                const token = meta ? `${meta.fecha_subida || meta.timestamp || meta.ts || meta.hash || JSON.stringify(meta)}` : null;
+                if (forzar || !state.ordenesExcel.length || !token || token !== ultimoExcelMetaTokenMovil) {
+                    const exSnap = await fb.dbOrdenes.ref('excel_compartido').once('value');
+                    const val = exSnap.val();
+                    if (val?.datos_json) {
+                        try {
+                            const arr = JSON.parse(val.datos_json);
+                            if (Array.isArray(arr)) {
+                                state.ordenesExcel = arr;
+                                state.ordenesFecha = val.fecha_subida || 'Reciente';
+                                ultimoExcelMetaTokenMovil = token || `${val.fecha_subida || val.ts || 'loaded'}`;
+                            }
+                        } catch {}
+                    }
+                }
+            }).catch(() => {}),
+            fetchFsQueryOnce(fb.fsPython.collection('comisiones_app')).then(snap => {
+                const live = { caratula: {}, kpi_config: {}, kpi_data: {}, servicios: {}, historial: {} };
+                const docs = {};
+                snap.forEach(doc => {
+                    const raw = doc.data() || {};
+                    const d = raw.datos !== undefined ? raw.datos : raw;
+                    docs[doc.id] = d;
+                    if (doc.id === 'datos_caratula') live.caratula = d || {};
+                    else if (doc.id === 'kpi_config') live.kpi_config = d || {};
+                    else if (doc.id === 'kpi_data') live.kpi_data = d || {};
+                    else if (doc.id === 'servicios_data') live.servicios = d || {};
+                    else if (doc.id === 'historial_data') live.historial = d || {};
+                });
+                state.asesoresLive = live;
+                extraerCostosMo(docs);
+            }).catch(err => console.warn('comisiones_app:', err))
+        ];
+
+        if (fb.fsRef && (forzar || !cotizacionesCargadasUnaVez)) {
+            cotizacionesCargadasUnaVez = true;
+            tareas.push(
+                fetchFsQueryOnce(fb.fsRef.collection('cotizaciones').orderBy('timestamp', 'desc').limit(300)).then(snap => {
+                    const mapa = new Map();
+                    snap.forEach(doc => {
+                        const d = doc.data() || {};
+                        const vin = String(d.vin || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+                        if (!vin || vin === 'SV' || vin === 'NA') return;
+                        const dt = parseFecha(d.fecha) || (d.timestamp?.toDate ? d.timestamp.toDate() : null);
+                        const fechaIso = dt ? formatISO(dt) : '';
+                        const prev = mapa.get(vin);
+                        if (!prev || (fechaIso && fechaIso >= prev.fechaIso)) {
+                            mapa.set(vin, { ...d, fechaIso });
+                        }
+                    });
+                    state.cotizacionesVinMap = mapa;
+                }).catch(err => console.warn('cotizaciones_ref:', err))
+            );
+        }
+
+        await Promise.allSettled(tareas);
+        setSyncStatus(true, `Actualizado · ${horaAhora()}`);
+        renderInicio();
+        dispararRenderVistaActiva();
+    }
+
     function suscribirGlobales() {
-        fb.dbPython.ref('citas_diarias').on('value', s => {
-            state.citasRaw = s.val() || {};
-            setSyncStatus(true, `En vivo · ${horaAhora()}`);
-            renderInicio();
-            if (state.vista === 'citas') {
-                window.MKPI.renderCitas?.();
-                window.MKPI.renderPrepiking?.();
-                window.MKPI.renderNoShowMovil?.();
-            }
-            if (state.vista === 'taller') window.MKPI.renderTaller?.();
-            if (state.vista === 'gestion' && state.subVista.gestion === 'asesores') window.MKPI.renderAsesores?.();
-        });
-
-        fb.dbPython.ref('trabajos_adicionales_taller').on('value', s => {
-            state.adicionalesTallerRaw = s.val() || {};
-            renderInicio();
-            if (state.vista === 'taller') window.MKPI.renderTaller?.();
-        });
-
-        fb.dbPython.ref('historial_completado').on('value', s => {
-            state.historialRaw = s.val() || {};
-            renderInicio();
-            if (state.vista === 'gestion') {
-                if (state.subVista.gestion === 'vp') window.MKPI.renderVentasPerdidas?.();
-                else if (state.subVista.gestion === 'psfu' || state.subVista.gestion === 'lepa') window.MKPI.renderCalidad?.();
-            }
-        });
-
-        fb.dbPython.ref('psfu_agregados').on('value', s => {
-            state.psfuAgregadosRaw = s.val() || {};
-            renderInicio();
-            if (state.vista === 'gestion' && (state.subVista.gestion === 'psfu' || state.subVista.gestion === 'lepa')) window.MKPI.renderCalidad?.();
-        });
-
-        fb.dbPython.ref('ordenes_facturadas_detalle').on('value', s => {
-            state.ordenesFactRaw = s.val() || {};
-            renderInicio();
-            if (state.vista === 'taller') window.MKPI.renderTaller?.();
-            if (state.vista === 'gestion' && (state.subVista.gestion === 'psfu' || state.subVista.gestion === 'lepa')) window.MKPI.renderCalidad?.();
-        });
-
-        fb.dbPython.ref('kpi_taller').on('value', s => {
-            state.kpiTallerRaw = s.val() || {};
-            renderInicio();
-            if (state.vista === 'taller') window.MKPI.renderTaller?.();
-            if (state.vista === 'citas') window.MKPI.renderCitas?.();
-        });
-
         fb.dbPython.ref('mensajes_lepa').limitToLast(120).on('value', s => {
             const raw = s.val() || {};
             state.mensajesLepa = Object.entries(raw).map(([k, v]) => (v ? { ...v, id: v.id || k } : null)).filter(Boolean);
@@ -662,65 +740,39 @@
 
         window.MKPI.iniciarComunicacionRealtime?.();
 
-        fb.dbOrdenes.ref('notas').on('value', s => {
-            state.notasOrdenes = s.val() || {};
-            renderInicio();
-            if (state.vista === 'ordenes') window.MKPI.renderOrdenes?.();
-            if (state.vista === 'taller') window.MKPI.renderTaller?.();
-        });
-
-        fb.dbOrdenes.ref('excel_compartido').on('value', s => {
-            const val = s.val();
-            if (val?.datos_json) {
-                try {
-                    const arr = JSON.parse(val.datos_json);
-                    if (Array.isArray(arr)) { state.ordenesExcel = arr; state.ordenesFecha = val.fecha_subida || 'Reciente'; }
-                } catch {}
-            }
-            renderInicio();
-            if (state.vista === 'ordenes') window.MKPI.renderOrdenes?.();
-            if (state.vista === 'taller') window.MKPI.renderTaller?.();
-        });
-
-        fb.fsPython.collection('comisiones_app').onSnapshot(snap => {
-            const live = { caratula: {}, kpi_config: {}, kpi_data: {}, servicios: {}, historial: {} };
-            const docs = {};
-            snap.forEach(doc => {
-                const raw = doc.data() || {};
-                const d = raw.datos !== undefined ? raw.datos : raw;
-                docs[doc.id] = d;
-                if (doc.id === 'datos_caratula') live.caratula = d || {};
-                else if (doc.id === 'kpi_config') live.kpi_config = d || {};
-                else if (doc.id === 'kpi_data') live.kpi_data = d || {};
-                else if (doc.id === 'servicios_data') live.servicios = d || {};
-                else if (doc.id === 'historial_data') live.historial = d || {};
-            });
-            state.asesoresLive = live;
-            extraerCostosMo(docs);
-            renderInicio();
-            if (state.vista === 'gestion' && state.subVista.gestion === 'asesores') window.MKPI.renderAsesores?.();
-            if (state.vista === 'taller') window.MKPI.renderTaller?.();
-            if (state.vista === 'gestion' && (state.subVista.gestion === 'psfu' || state.subVista.gestion === 'lepa')) window.MKPI.renderCalidad?.();
-        }, err => console.warn('comisiones_app:', err));
-
-        if (fb.fsRef) {
-            fb.fsRef.collection('cotizaciones').orderBy('timestamp', 'desc').limit(300).onSnapshot(snap => {
-                const mapa = new Map();
-                snap.forEach(doc => {
-                    const d = doc.data() || {};
-                    const vin = String(d.vin || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    if (!vin || vin === 'SV' || vin === 'NA') return;
-                    const dt = parseFecha(d.fecha) || (d.timestamp?.toDate ? d.timestamp.toDate() : null);
-                    const fechaIso = dt ? formatISO(dt) : '';
-                    const prev = mapa.get(vin);
-                    if (!prev || (fechaIso && fechaIso >= prev.fechaIso)) {
-                        mapa.set(vin, { ...d, fechaIso });
+        if (window.HyundaiSync && typeof window.HyundaiSync.createPeriodicPoller === 'function') {
+            movilPoller = window.HyundaiSync.createPeriodicPoller({
+                intervalMs: 90000,
+                immediate: true,
+                onTick: ({ force }) => refrescarDatosOperativos(Boolean(force))
+            }).start();
+        } else {
+            refrescarDatosOperativos(true);
+            let timerId = null;
+            const arm = () => {
+                if (timerId) clearInterval(timerId);
+                if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+                timerId = setInterval(() => {
+                    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+                        clearInterval(timerId);
+                        timerId = null;
+                        return;
+                    }
+                    refrescarDatosOperativos(false).catch(() => {});
+                }, 90000);
+                if (timerId && typeof timerId.unref === 'function') timerId.unref();
+            };
+            if (typeof document !== 'undefined') {
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'hidden') {
+                        if (timerId) { clearInterval(timerId); timerId = null; }
+                    } else {
+                        arm();
+                        refrescarDatosOperativos(false).catch(() => {});
                     }
                 });
-                state.cotizacionesVinMap = mapa;
-                renderInicio();
-                if (state.vista === 'citas' && state.subVista.citas === 'prepiking') window.MKPI.renderPrepiking?.();
-            }, err => console.warn('cotizaciones_ref:', err));
+            }
+            arm();
         }
     }
 
@@ -743,35 +795,34 @@
             })
             .catch(() => setTxt('headerSnapshotDate', 'Sin conexión Firestore'));
 
-        if (refRefManual) refRefManual.off();
-        refRefManual = fb.dbPython.ref(`refacciones_manual/${claveRt}`);
-        refRefManual.on('value', s => {
+        fb.dbPython.ref(`ordenes_facturadas_detalle/${claveFs}`).once('value').then(s => {
+            const v = s.val();
+            if (v) state.ordenesFactRaw = { ...(state.ordenesFactRaw || {}), [claveFs]: v };
+            if (state.vista === 'taller') window.MKPI.renderTaller?.();
+            if (state.vista === 'gestion' && (state.subVista.gestion === 'psfu' || state.subVista.gestion === 'lepa')) window.MKPI.renderCalidad?.();
+        }).catch(() => {});
+
+        fb.dbPython.ref(`refacciones_manual/${claveRt}`).once('value').then(s => {
             state.refaccionesManual = s.val() || null;
             aplicarManualAInputsMovil();
             renderInicio();
             if (state.vista === 'gestion' && state.subVista.gestion === 'rentabilidad') renderRentabilidad();
-        });
+        }).catch(() => {});
 
-        if (refRefResp) refRefResp.off();
-        refRefResp = fb.dbPython.ref(`respaldos/${claveRt}`);
-        refRefResp.on('value', s => {
+        fb.dbPython.ref(`respaldos/${claveRt}`).once('value').then(s => {
             state.refaccionesRespaldo = s.val() || null;
             renderRefacciones();
-        });
+        }).catch(() => {});
 
-        if (refAcc) refAcc.off();
-        refAcc = fb.dbPython.ref(`accesorios/ventas_${state.anio}/${mesNombre}`);
-        refAcc.on('value', s => {
+        fb.dbPython.ref(`accesorios/ventas_${state.anio}/${mesNombre}`).once('value').then(s => {
             state.accesoriosRaw = s.val() || null;
             renderAccesoriosMovil();
-        });
+        }).catch(() => {});
 
-        if (refAdicMes) refAdicMes.off();
-        refAdicMes = fb.dbPython.ref(`adicionales_vendidos/${claveRt}`);
-        refAdicMes.on('value', s => {
+        fb.dbPython.ref(`adicionales_vendidos/${claveRt}`).once('value').then(s => {
             state.adicionalesVendidosRaw = s.val() || {};
             if (state.vista === 'gestion' && state.subVista.gestion === 'lepa') window.MKPI.renderCalidad?.();
-        });
+        }).catch(() => {});
 
         dispararRenderVistaActiva();
     }
@@ -1445,11 +1496,13 @@
         const b = $('btnRefresh');
         b?.classList.add('spin');
         window.MKPI?.haptic?.(10);
+        refrescarDatosOperativos(true);
         cargarDatosMes();
+        window.HyundaiGerenciaMovilHubs?.refreshAll?.();
         if (state.vista === 'gestion' && state.subVista.gestion === 'refacciones') cargarAlmacenLazy(true);
         if (state.vista === 'citas' && state.subVista.citas === 'auditoria') window.MKPI.cargarAuditoria?.(null);
         setTimeout(() => b?.classList.remove('spin'), 650);
-        showToast('Datos actualizados en vivo');
+        showToast('Datos actualizados');
     }
 
     function openPeriodSheet() {
@@ -1610,6 +1663,7 @@
         $('btnMobSyncAlmacen')?.addEventListener('click', () => cargarAlmacenLazy(true));
 
         $('btnRefresh')?.addEventListener('click', ejecutarActualizacionManual);
+        $('btnMobActualizarAhora')?.addEventListener('click', ejecutarActualizacionManual);
         $('btnLock')?.addEventListener('click', () => {
             closePeriodSheet();
             localStorage.removeItem(PIN_STORAGE_KEY); pinBuf = ''; updDots();

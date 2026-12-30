@@ -696,7 +696,12 @@
         M.setTxt('cntPrepHoy', String(cHoy.length));
         M.setTxt('cntPrepMan', String(cMan.length));
 
-        const baseModo = modo === 'manana' ? cMan : cHoy;
+        const baseModo = (M.state.filtroPrepHistFecha)
+            ? all.filter(c => {
+                const iso = M.formatISO(c._d);
+                return iso === M.state.filtroPrepHistFecha;
+            })
+            : (modo === 'manana' ? cMan : cHoy);
 
         // Contadores en vivo de Refacciones para el día activo
         M.setTxt('cntRefOk', String(baseModo.filter(c => c._refEstado === 'ok').length));
@@ -1039,6 +1044,8 @@
 
         document.querySelectorAll('#prepMobFiltro .prep-card-btn').forEach(ch => ch.addEventListener('click', () => {
             M.haptic?.(8);
+            M.state.filtroPrepHistFecha = '';
+            if (M.$('prepMobHistFecha')) M.$('prepMobHistFecha').value = '';
             document.querySelectorAll('#prepMobFiltro .prep-card-btn').forEach(x => x.classList.remove('activa'));
             ch.classList.add('activa'); M.state.filtroPrep = ch.dataset.prepf; renderPrepiking();
         }));
@@ -1050,6 +1057,15 @@
         }));
 
         M.$('prepMobBuscar')?.addEventListener('input', renderPrepiking);
+        M.$('btnPrepMobHistBuscar')?.addEventListener('click', () => {
+            M.state.filtroPrepHistFecha = M.$('prepMobHistFecha')?.value || '';
+            renderPrepiking();
+        });
+        M.$('btnPrepMobHistLimpiar')?.addEventListener('click', () => {
+            M.state.filtroPrepHistFecha = '';
+            if (M.$('prepMobHistFecha')) M.$('prepMobHistFecha').value = '';
+            renderPrepiking();
+        });
         M.$('prepMobBuscarClear')?.addEventListener('click', () => {
             const inp = M.$('prepMobBuscar');
             if (inp) { inp.value = ''; inp.focus(); }

@@ -52,6 +52,20 @@
                     <span class="action-content" data-content="Registros Ocultos"></span>
                 </button>
 
+                <button type="button" class="action" data-view="tareas">
+                    <span class="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                    </span>
+                    <span class="action-content" data-content="Mis Tareas"></span>
+                </button>
+
+                <button type="button" class="action" data-view="gaeseon">
+                    <span class="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+                    </span>
+                    <span class="action-content" data-content="Idea Gaeseon"></span>
+                </button>
+
                 <span class="dock-sep"></span>
 
                 <button type="button" class="action" id="btnDockCargarExcel">
@@ -102,6 +116,7 @@
             </div>
 
             <div class="admin-controles">
+                <button type="button" id="btnPsfuActualizarAhora" class="btn-pildora">↻ Actualizar ahora</button>
                 <button type="button" id="btnTopAdmin" class="btn-pildora">🔒 Modo Admin</button>
                 <button type="button" id="btnTopExcel" class="btn-pildora">📄 Cargar Excel DMS</button>
                 <button type="button" id="exportExcelBtn" class="btn-oscuro">⬇ Exportar JD Power</button>
@@ -433,6 +448,14 @@
             </div>
         </section>
         <!-- #endregion -->
+
+        <section id="vista-tareas" class="oculto">
+            <div class="tarjeta-panel"><div id="psfuTasksMount"></div></div>
+        </section>
+
+        <section id="vista-gaeseon" class="oculto">
+            <div class="tarjeta-panel"><div id="psfuGaeseonMount"></div></div>
+        </section>
 
     </main>
     <!-- #endregion -->

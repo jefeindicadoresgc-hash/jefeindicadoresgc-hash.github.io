@@ -2713,3 +2713,49 @@ body {
     font-family: inherit;
 }
 /* #endregion */
+
+/* #region R3 PREPROGRAMADOS, ATRASO MANTENIMIENTO Y PAUSAS */
+.car-card.estado-preprogramado {
+    border-left: 4px solid #64748b;
+    background: #f8fafc;
+}
+
+.car-card.estado-atraso-mto {
+    border-left: 4px solid #b91c1c !important;
+    background: #fef2f2 !important;
+}
+
+.badge-atraso-mto {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #fee2e2;
+    border: 1px solid #f87171;
+    color: #991b1b;
+    font-size: 0.68rem;
+    font-weight: 800;
+}
+
+.pausa-reprog-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--borde-suave);
+}
+
+.pausa-reprog-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.pausa-reprog-row .portal-campo {
+    height: 34px;
+    flex: 1;
+    min-width: 120px;
+}
+/* #endregion */

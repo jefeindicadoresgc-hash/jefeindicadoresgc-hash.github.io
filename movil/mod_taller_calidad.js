@@ -472,16 +472,29 @@
             `).join('') : `<div class="empty-state">Sin trabajos en este corte.</div>`;
         }
 
-        // Buscador global de unidad en historial (sin listar historial por defecto)
+        // Buscador de fechas anteriores y unidad en historial (sin listar historial por defecto)
         const q = (M.$('mTalBuscar')?.value || '').trim().toLowerCase();
+        const histFrom = M.$('mTalHistFrom')?.value || '';
+        const histTo = M.$('mTalHistTo')?.value || '';
+        const hayBusqHist = Boolean(q || histFrom || histTo);
         M.$('mTalBuscarClear')?.classList.toggle('oculto', !q);
         const detEl = M.$('mTalDetalleList');
         if (detEl) {
-            if (!q) {
-                detEl.innerHTML = `<div class="empty-state">Escribe una placa, folio, cliente o técnico para buscar un carro en el historial completo de taller.</div>`;
+            if (!hayBusqHist) {
+                detEl.innerHTML = `<div class="empty-state">Usa el Buscador de fechas anteriores o escribe una placa, folio, cliente o técnico para consultar el historial.</div>`;
             } else {
                 const dHist = calcularDestajoYTiempos('historico');
-                const detFilt = dHist.lista.filter(it => `${it.placas} ${it.folio} ${it.tec} ${it.cliente} ${it.modelo} ${it.servicio} ${it.comentario}`.toLowerCase().includes(q));
+                const fromTs = histFrom ? new Date(histFrom + 'T00:00:00').getTime() : 0;
+                const toTs = histTo ? new Date(histTo + 'T23:59:59').getTime() : 0;
+                const detFilt = dHist.lista.filter(it => {
+                    if (fromTs && it.ts < fromTs) return false;
+                    if (toTs && it.ts > toTs) return false;
+                    if (q) {
+                        const hay = `${it.placas} ${it.folio} ${it.tec} ${it.cliente} ${it.modelo} ${it.servicio} ${it.comentario}`.toLowerCase();
+                        if (!hay.includes(q)) return false;
+                    }
+                    return true;
+                });
                 detEl.innerHTML = detFilt.length ? detFilt.slice(0, 40).map((it, idx) => `
                     <button type="button" class="unit-card ${it.factMant ? 'ok' : 'info'}" data-td-idx="${idx}">
                         <div class="unit-top"><span class="unit-title">${M.esc(it.modelo)} · ${M.esc(it.placas)}</span><span class="unit-tag ${it.factMant ? 'ok' : 'info'}">${it.costoMo > 0 ? M.fmtMoney.format(it.costoMo) : fmtMin(it.mins)}</span></div>
@@ -946,6 +959,13 @@
         });
 
         M.$('mTalBuscar')?.addEventListener('input', renderTaller);
+        M.$('btnMobTalHistBuscar')?.addEventListener('click', renderTaller);
+        M.$('btnMobTalHistLimpiar')?.addEventListener('click', () => {
+            if (M.$('mTalHistFrom')) M.$('mTalHistFrom').value = '';
+            if (M.$('mTalHistTo')) M.$('mTalHistTo').value = '';
+            if (M.$('mTalBuscar')) M.$('mTalBuscar').value = '';
+            renderTaller();
+        });
         M.$('mTalBuscarClear')?.addEventListener('click', () => {
             const inp = M.$('mTalBuscar');
             if (inp) { inp.value = ''; inp.focus(); }

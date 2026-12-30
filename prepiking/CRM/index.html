@@ -53,6 +53,7 @@
                 <button type="button" id="btn-crm-mensajes" class="btn-corp-outline" style="font-size:11px; padding:5px 12px; position:relative;" title="Mensajes a Refacciones, Garantías, Siniestros y Asesores (con voz 🎤)">
                     💬 Mensajes <span id="badge-crm-mensajes" class="notif-badge hidden" style="margin-left:4px;">0</span>
                 </button>
+                <button type="button" id="btn-crm-refresh" class="btn-corp-outline" style="font-size:11px; padding:5px 12px;" title="Actualizar cartera, tareas e ideas">↻ Actualizar ahora</button>
             </div>
 
             <!-- 3.1.2 Switch MODO ALL (Centro) -->
@@ -119,6 +120,8 @@
                 <button class="tab-btn" data-target="inactivos">Base Inactivos</button>
                 <button class="tab-btn" data-target="primer">Primer Servicio</button>
                 <button class="tab-btn" data-target="rezagados">Base Rezagados</button>
+                <button class="tab-btn" data-target="tareas">Mis Tareas</button>
+                <button class="tab-btn" data-target="gaeseon">Idea Gaeseon</button>
                 <button id="tab-kpis" class="tab-btn hidden" data-target="kpis" style="margin-left: auto;">KPIs</button>
                 <button id="tab-papelera" class="tab-btn hidden" data-target="papelera">Papelera</button>
             </div>
@@ -259,6 +262,8 @@
             <!-- #region ETAPA 5: TARJETAS DE INDICADORES DIRECTIVOS (KPIs) -->
             <!-- CONTENEDOR EXCLUSIVO: TABLERO DIRECTIVO DE KPIs (ADMIN 0520) -->
             <div id="kpi-admin-section" class="glass-card hidden"></div>
+            <div id="crm-tareas-section" class="glass-card hidden"><div id="crmTasksMount"></div></div>
+            <div id="crm-gaeseon-section" class="glass-card hidden"><div id="crmGaeseonMount"></div></div>
 
             <div class="glass-card table-section">
                 <div id="stats-panel" class="stats-grid">

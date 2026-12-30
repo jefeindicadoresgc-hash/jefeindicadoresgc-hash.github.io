@@ -4,7 +4,7 @@
 // ============================================================================
 // VARIABLES DE ENTORNO EN CLOUDFLARE (Settings -> Variables and Secrets):
 //   - GEMINI_API_KEY   (Secret) : Tu clave gratuita de https://aistudio.google.com/apikey
-//   - ALLOWED_ORIGINS  (Texto)  : https://jefeindicadoresgc-hash.github.io (opcional, * por defecto)
+//   - ALLOWED_ORIGINS  (Texto)  : https://tablero-servicio-hyundai.web.app,https://tablero-servicio-hyundai.firebaseapp.com (opcional, * por defecto)
 // ============================================================================
 
 const MODEL_ID = "gemini-2.5-flash";

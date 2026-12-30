@@ -5,6 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Control de Citas — Hyundai Coatzacoalcos</title>
     <link rel="stylesheet" href="../CSS/style.css">
+    <style>
+        .vis-bar-wrap { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid var(--borde-suave); }
+        .vis-ctrl-group { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+        .vis-input, .vis-select { border:1px solid var(--borde-suave); background:var(--fondo-pagina); color:var(--texto-principal); border-radius:10px; padding:6px 10px; font-family:inherit; font-size:0.82rem; font-weight:600; }
+        .vis-kpi-strip { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:8px; margin-bottom:14px; }
+        .vis-kpi { background:var(--fondo-pagina); border:1px solid var(--borde-suave); border-radius:12px; padding:9px 12px; }
+        .vis-kpi strong { display:block; font-size:1.15rem; color:var(--texto-principal); }
+        .vis-kpi span { font-size:0.72rem; color:var(--texto-secundario); font-weight:700; text-transform:uppercase; }
+        .vis-timeline { position:relative; height:22px; background:#e8f5e9; border:1px solid #cbd5e1; border-radius:999px; overflow:hidden; min-width:210px; }
+        .vis-block-booked { position:absolute; top:0; bottom:0; background:#002c5f; opacity:0.88; border-right:1px solid #fff; }
+        .vis-block-lunch { position:absolute; top:0; bottom:0; background:repeating-linear-gradient(45deg, #fde68a, #fde68a 4px, #f59e0b 4px, #f59e0b 8px); opacity:0.85; }
+        .vis-slot-chip { display:inline-block; background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a; border-radius:8px; padding:3px 7px; font-size:0.72rem; margin:2px; text-align:left; line-height:1.25; }
+        .vis-slot-chip.lunch-warn { background:#fef3c7; border-color:#f59e0b; color:#92400e; }
+        .vis-free-chip { display:inline-block; background:#ecfdf5; border:1px solid #a7f3d0; color:#166534; border-radius:999px; padding:2px 8px; font-size:0.71rem; font-weight:700; margin:2px; }
+        .pausa-card { background:var(--fondo-pagina); border:1px solid var(--borde-suave); border-left:5px solid #d97706; border-radius:14px; padding:12px 14px; margin-bottom:10px; display:flex; flex-direction:column; gap:8px; }
+        .pausa-card.diag { border-left-color:#b83227; background:#fff7f6; }
+        .pausa-card.conf { border-left-color:#256d47; background:#f4fbf6; }
+        .pausa-badge { display:inline-block; font-size:0.7rem; font-weight:800; padding:2px 9px; border-radius:999px; background:#ece8dc; color:#181818; }
+        .pausa-badge.diag { background:#fee2e2; color:#991b1b; }
+        .pausa-badge.conf { background:#dcfce7; color:#166534; }
+        .r2-sync-pill { font-size:0.74rem; color:var(--texto-secundario); font-weight:600; }
+        .r2-hist-panel { background:var(--fondo-pagina); border:1px solid var(--borde-suave); border-radius:12px; padding:10px 12px; margin-bottom:10px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+    </style>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('../sw.js').catch(() => {});
+            });
+        }
+    </script>
 </head>
 <body class="pantalla-sistema">
 
@@ -32,6 +62,35 @@
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                         </span>
                         <span class="action-content" data-content="CRM Citas"></span>
+                    </button>
+
+                    <button type="button" class="action" data-view="tablero-visual">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/><line x1="15" y1="10" x2="15" y2="20"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Tablero Visual"></span>
+                    </button>
+
+                    <button type="button" class="action" data-view="pausas-taller">
+                        <span class="action-icon" style="position:relative;">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="10"/><line x1="10" y1="15" x2="10" y2="9"/><line x1="14" y1="15" x2="14" y2="9"/></svg>
+                            <span id="badgePausasCitasDock" style="display:none; position:absolute; top:-5px; right:-6px; min-width:16px; height:16px; padding:0 4px; border-radius:999px; background:#b83227; color:#fff; font-size:10px; font-weight:800; align-items:center; justify-content:center;">0</span>
+                        </span>
+                        <span class="action-content" data-content="Pausas Taller"></span>
+                    </button>
+
+                    <button type="button" class="action" data-view="tareas">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Mis Tareas"></span>
+                    </button>
+
+                    <button type="button" class="action" data-view="gaeseon">
+                        <span class="action-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+                        </span>
+                        <span class="action-content" data-content="Idea Gaeseon"></span>
                     </button>
 
                     <button type="button" class="action" data-view="sleeping">
@@ -100,6 +159,19 @@
                     <button type="button" class="btn-icono-tabla activa" data-view="prepiking" title="Prepiking">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9" x2="9" y2="21"/></svg>
                     </button>
+                    <button type="button" class="btn-icono-tabla" data-view="tablero-visual" title="Tablero Visual de Prepiking (Offline / BPRO)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/><line x1="15" y1="10" x2="15" y2="20"/></svg>
+                    </button>
+                    <button type="button" class="btn-icono-tabla" data-view="pausas-taller" title="Solicitudes de Taller (Diagnóstico Extendido)" style="position:relative;">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="10"/><line x1="10" y1="15" x2="10" y2="9"/><line x1="14" y1="15" x2="14" y2="9"/></svg>
+                        <span id="badgePausasCitasBar" style="display:none; position:absolute; top:-4px; right:-4px; min-width:16px; height:16px; padding:0 4px; border-radius:999px; background:#b83227; color:#fff; font-size:10px; font-weight:800; align-items:center; justify-content:center;">0</span>
+                    </button>
+                    <button type="button" class="btn-icono-tabla" data-view="tareas" title="Mis Tareas">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                    </button>
+                    <button type="button" class="btn-icono-tabla" data-view="gaeseon" title="Idea Gaeseon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+                    </button>
                     <button type="button" class="btn-icono-tabla" data-view="sleeping" title="Sleeping Over">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="19" height="19"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/><path d="M5 12h14"/></svg>
                     </button>
@@ -152,8 +224,19 @@
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                         <button type="button" class="btn-pildora" id="btnCitasDiaHoy" data-citas-dia="hoy" style="padding:5px 12px; font-size:0.78rem; font-weight:700;">Hoy (<span id="countTabHoy">0</span>)</button>
                         <button type="button" class="btn-pildora" id="btnCitasDiaManana" data-citas-dia="manana" style="padding:5px 12px; font-size:0.78rem; font-weight:700;">Próximo día (<span id="countTabManana">0</span>)</button>
+                        <button type="button" class="btn-pildora" id="btnCitasActualizarAhora" style="padding:5px 12px; font-size:0.76rem; font-weight:700;">↻ Actualizar ahora</button>
+                        <button type="button" class="btn-pildora" id="btnCitasHistToggle" style="padding:5px 12px; font-size:0.76rem; font-weight:700;">Buscador de fechas anteriores</button>
+                        <span class="r2-sync-pill" id="citasSyncEstado">Sincronizando...</span>
                     </div>
                     <div id="citasRefResumenBar" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:0.74rem;"></div>
+                </div>
+                <div id="citasHistBox" class="r2-hist-panel oculto">
+                    <strong style="font-size:0.78rem;">Buscador de fechas anteriores:</strong>
+                    <input type="date" id="citasHistFrom" class="vis-input">
+                    <input type="date" id="citasHistTo" class="vis-input">
+                    <input type="text" id="citasHistBuscar" class="vis-input" placeholder="Folio, cliente, placas...">
+                    <button type="button" class="btn-oscuro" id="btnCitasHistAplicar" style="height:32px; padding:0 14px; font-size:0.76rem;">Buscar historial</button>
+                    <button type="button" class="btn-pildora" id="btnCitasHistLimpiar" style="padding:4px 12px; font-size:0.76rem;">Volver a Hoy</button>
                 </div>
                 <div class="tabla-scroll">
                     <table>
@@ -200,6 +283,105 @@
                         <tbody id="tbody-noshow"></tbody>
                     </table>
                 </div>
+            </section>
+
+            <!-- Vista 4: Tablero Visual de Prepiking (Offline / Sin BPRO · repcitasdet.xls / .xlsx) -->
+            <section class="tarjeta-panel tabla-zoom oculto" id="vista-tablero-visual">
+                <div class="vis-bar-wrap">
+                    <div class="vis-ctrl-group">
+                        <label class="btn-oscuro" style="display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 16px; font-size:0.8rem; cursor:pointer;">
+                            <input type="file" id="visualExcelFile" accept=".xls,.xlsx" style="display:none;">
+                            <span>📂 Cargar repcitasdet (.xls / .xlsx)</span>
+                        </label>
+                        <div>
+                            <label for="visualFechaSelect" style="font-size:0.74rem; font-weight:700; color:var(--texto-secundario);">Día:</label>
+                            <select id="visualFechaSelect" class="vis-select"></select>
+                        </div>
+                        <div>
+                            <label for="visualLunchStart" style="font-size:0.74rem; font-weight:700; color:var(--texto-secundario);">Comida:</label>
+                            <input type="time" id="visualLunchStart" class="vis-input" value="14:00">
+                            <span>–</span>
+                            <input type="time" id="visualLunchEnd" class="vis-input" value="15:00">
+                        </div>
+                    </div>
+                    <div class="vis-ctrl-group">
+                        <span class="r2-sync-pill" id="visualOfflineStatus">Sin archivo cargado</span>
+                        <button type="button" class="btn-pildora" id="btnVisualClearBackup" style="padding:4px 12px; font-size:0.74rem;">Limpiar copia local</button>
+                    </div>
+                </div>
+
+                <div class="vis-kpi-strip" id="visualKpiStrip"></div>
+
+                <h3 style="margin:6px 0 8px 0; font-size:0.96rem;">Tablero Progreso · Mecánicos (07:00–18:00 · 1.00 Uni Tiempo = 60 min · Comida excluida)</h3>
+                <div class="tabla-scroll" style="margin-bottom:18px;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="min-width:170px;">Mecánico</th>
+                                <th style="min-width:220px;">Línea 07:00–18:00</th>
+                                <th style="min-width:260px;">Horarios Apartados</th>
+                                <th style="min-width:220px;">Tiempos Libres</th>
+                                <th>Libre Total</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-visual-mecanicos">
+                            <tr><td colspan="5" style="text-align:center; padding:18px; color:var(--texto-secundario);">Sube un archivo <code>repcitasdet.xls</code> / <code>.xlsx</code> para visualizar horarios apartados y libres.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <h3 style="margin:6px 0 8px 0; font-size:0.96rem;">Tablero Progreso · Asesores (07:00–18:00 · 20 min por cita · Comida excluida)</h3>
+                <div class="tabla-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="min-width:170px;">Asesor</th>
+                                <th style="min-width:220px;">Línea 07:00–18:00</th>
+                                <th style="min-width:260px;">Horarios Apartados</th>
+                                <th style="min-width:220px;">Tiempos Libres</th>
+                                <th>Libre Total</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-visual-asesores"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Vista 5: Pausas / Solicitudes de Taller (Diagnóstico Extendido) -->
+            <section class="tarjeta-panel oculto" id="vista-pausas-taller">
+                <div class="vis-bar-wrap">
+                    <div>
+                        <h3 style="margin:0; font-size:1rem;">Pausas y Solicitudes de Taller · Diagnóstico Extendido</h3>
+                        <div class="r2-sync-pill" id="pausasSyncMeta">Sincronizando...</div>
+                    </div>
+                    <div class="vis-ctrl-group">
+                        <button type="button" class="btn-pildora" id="btnPausasActualizar">↻ Actualizar ahora</button>
+                        <button type="button" class="btn-pildora" id="btnPausasHistToggle">Buscador de fechas anteriores</button>
+                        <select id="pausasFiltroSelect" class="vis-select">
+                            <option value="diag_pend">Solicitudes diagnóstico extendido (Pendientes)</option>
+                            <option value="activas">Todas las pausas activas</option>
+                            <option value="todas">Todas / Confirmadas</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="pausasHistBox" class="r2-hist-panel oculto">
+                    <input type="date" id="pausasHistFrom" class="vis-input">
+                    <input type="date" id="pausasHistTo" class="vis-input">
+                    <input type="text" id="pausasHistBuscar" class="vis-input" placeholder="Folio, cliente, técnico...">
+                    <button type="button" class="btn-oscuro" id="btnPausasHistAplicar" style="height:32px; padding:0 14px; font-size:0.76rem;">Buscar historial</button>
+                    <button type="button" class="btn-pildora" id="btnPausasHistLimpiar" style="padding:4px 12px; font-size:0.76rem;">Limpiar</button>
+                </div>
+                <div id="listaPausasTallerCitas"></div>
+            </section>
+
+            <!-- Vista 6: Mis Tareas (R6) -->
+            <section class="tarjeta-panel oculto" id="vista-tareas">
+                <div id="citasTeamTasksMount"></div>
+            </section>
+
+            <!-- Vista 7: Idea Gaeseon (R7) -->
+            <section class="tarjeta-panel oculto" id="vista-gaeseon">
+                <div id="citasIdeaGaeseonMount"></div>
             </section>
         </main>
         <!-- #endregion -->
@@ -335,16 +517,291 @@
         </footer>
         <!-- #endregion -->
 
+    <!-- #region 4A. TABLERO VISUAL DE PREPIKING OFFLINE (MÓDULO LOCAL AISLADO SIN IMPORTS EXTERNOS) -->
+    <script type="module">
+        import {
+            parseRepCitasDetWorkbook,
+            computeScheduleForDay,
+            saveOfflinePrepikingData,
+            loadOfflinePrepikingData,
+            clearOfflinePrepikingData
+        } from "../../JS/shared/repcitasdet_parser.js";
+        import { escapeHtml } from "../../JS/shared/firebase_sync.js";
+        import { cargarXlsx } from "../js/core/loaders.js";
+
+        const titulosVisual = {
+            prepiking: "Control de Citas · Prepiking",
+            "tablero-visual": "Control de Citas · Tablero Visual de Prepiking (Solo Consulta)",
+            "pausas-taller": "Control de Citas · Solicitudes de Taller (Diagnóstico Extendido)",
+            tareas: "Control de Citas · Mis Tareas",
+            gaeseon: "Control de Citas · Idea Gaeseon",
+            sleeping: "Control de Citas · Sleeping Over",
+            noshow: "Control de Citas · No Show"
+        };
+
+        let visualParsed = null;
+        let visualSelectedDate = "";
+        let visualLunchStart = "14:00";
+        let visualLunchEnd = "15:00";
+
+        function hhmmToMin(str, fallbackMin) {
+            const m = String(str || "").match(/^(\d{1,2}):(\d{2})$/);
+            if (!m) return fallbackMin;
+            return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+        }
+
+        function fmtDurMin(min) {
+            const m = Math.max(0, Math.round(Number(min) || 0));
+            const h = Math.floor(m / 60);
+            const r = m % 60;
+            if (h > 0 && r > 0) return `${h}h ${r}m`;
+            if (h > 0) return `${h}h`;
+            return `${r}m`;
+        }
+
+        function cambiarVistaLocal(vista) {
+            document.querySelectorAll(".action[data-view], .btn-icono-tabla[data-view]").forEach((btn) => {
+                btn.classList.toggle("activa", btn.dataset.view === vista);
+            });
+            document.querySelectorAll('[id^="vista-"]').forEach((sec) => sec.classList.add("oculto"));
+            document.getElementById(`vista-${vista}`)?.classList.remove("oculto");
+            const titEl = document.getElementById("tituloVista");
+            if (titEl) titEl.innerText = titulosVisual[vista] || "Control de Citas";
+            window.dispatchEvent(new CustomEvent("citas:view-changed", { detail: vista }));
+        }
+
+        document.querySelectorAll("[data-view]").forEach((el) => {
+            el.addEventListener("click", () => cambiarVistaLocal(el.dataset.view));
+        });
+
+        function renderTimelineHtml(person, lunchStartMin, lunchEndMin, dayStartMin = 420, dayEndMin = 1080) {
+            const span = dayEndMin - dayStartMin;
+            const toPct = (m) => `${Math.max(0, Math.min(100, ((m - dayStartMin) / span) * 100)).toFixed(2)}%`;
+            const blocks = [];
+            if (lunchEndMin > lunchStartMin) {
+                const ls = Math.max(dayStartMin, lunchStartMin);
+                const le = Math.min(dayEndMin, lunchEndMin);
+                if (le > ls) {
+                    const w = ((le - ls) / span) * 100;
+                    blocks.push(`<div class="vis-block-lunch" style="left:${toPct(ls)}; width:${w.toFixed(2)}%;" title="Comida ${visualLunchStart}–${visualLunchEnd}"></div>`);
+                }
+            }
+            for (const s of (person.bookedSlots || [])) {
+                const bs = Math.max(dayStartMin, s.startMin);
+                const be = Math.min(dayEndMin, s.endMin);
+                if (be > bs) {
+                    const w = Math.max(1.2, ((be - bs) / span) * 100);
+                    blocks.push(`<div class="vis-block-booked" style="left:${toPct(bs)}; width:${w.toFixed(2)}%;" title="${escapeHtml(s.startStr)}–${escapeHtml(s.endStr)} · ${escapeHtml(s.cliente || s.folio || "")}"></div>`);
+                }
+            }
+            return `<div class="vis-timeline">${blocks.join("")}</div>`;
+        }
+
+        function renderRows(list, isMech, lunchStartMin, lunchEndMin) {
+            if (!list || list.length === 0) {
+                return `<tr><td colspan="5" style="text-align:center; padding:16px; color:var(--texto-secundario);">Sin datos para este día.</td></tr>`;
+            }
+            return list.map((p) => {
+                const bookedHtml = p.bookedSlots.length === 0
+                    ? `<span style="color:var(--texto-secundario); font-size:0.75rem;">Sin citas apartadas</span>`
+                    : p.bookedSlots.map((s) => {
+                        const sub = isMech
+                            ? `${escapeHtml(s.operacion || "Servicio")}${s.uniTiempo ? ` (${s.uniTiempo} UT)` : ""}`
+                            : `${escapeHtml(s.tecnico || "Por asignar")}`;
+                        return `<div class="vis-slot-chip ${s.overlapsLunch ? "lunch-warn" : ""}">
+                            <strong>${escapeHtml(s.startStr)}–${escapeHtml(s.endStr)}</strong> · #${escapeHtml(s.folio || "-")} ${escapeHtml(s.cliente || "")}
+                            <div style="font-size:0.68rem; color:#475569;">${escapeHtml(s.vehiculo || "")} · ${sub}${s.overlapsLunch ? " ⚠️ Cruza comida" : ""}</div>
+                        </div>`;
+                    }).join("");
+
+                const freeHtml = p.freeSlots.length === 0
+                    ? `<span style="color:var(--color-error); font-size:0.75rem; font-weight:700;">Sin espacios libres</span>`
+                    : p.freeSlots.map((f) => `<span class="vis-free-chip">${escapeHtml(f.startStr)}–${escapeHtml(f.endStr)} (${fmtDurMin(f.durationMin)})</span>`).join("");
+
+                return `
+                    <tr>
+                        <td style="text-align:left; font-weight:700;">${escapeHtml(p.name)}</td>
+                        <td>${renderTimelineHtml(p, lunchStartMin, lunchEndMin)}</td>
+                        <td style="text-align:left; white-space:normal;">${bookedHtml}</td>
+                        <td style="text-align:left; white-space:normal;">${freeHtml}</td>
+                        <td style="font-weight:800; color:${p.totalFreeMin > 0 ? "var(--color-ok)" : "var(--color-error)"};">${fmtDurMin(p.totalFreeMin)}</td>
+                    </tr>
+                `;
+            }).join("");
+        }
+
+        function renderVisualBoard() {
+            const selFecha = document.getElementById("visualFechaSelect");
+            const kpiEl = document.getElementById("visualKpiStrip");
+            const tbMec = document.getElementById("tbody-visual-mecanicos");
+            const tbAse = document.getElementById("tbody-visual-asesores");
+            const statusEl = document.getElementById("visualOfflineStatus");
+
+            if (!visualParsed || !Array.isArray(visualParsed.dates) || visualParsed.dates.length === 0) {
+                if (selFecha) selFecha.innerHTML = `<option value="">Sin fechas</option>`;
+                if (kpiEl) kpiEl.innerHTML = "";
+                if (tbMec) tbMec.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:18px; color:var(--texto-secundario);">Sube un archivo <code>repcitasdet.xls</code> / <code>.xlsx</code> para visualizar horarios apartados y libres.</td></tr>`;
+                if (tbAse) tbAse.innerHTML = "";
+                if (statusEl) statusEl.textContent = "Sin copia local guardada";
+                return;
+            }
+
+            if (!visualSelectedDate || !visualParsed.dates.includes(visualSelectedDate)) {
+                visualSelectedDate = visualParsed.dates[0];
+            }
+            if (selFecha) {
+                selFecha.innerHTML = visualParsed.dates.map((d) =>
+                    `<option value="${escapeHtml(d)}" ${d === visualSelectedDate ? "selected" : ""}>${escapeHtml(d)}</option>`
+                ).join("");
+            }
+
+            const lStart = hhmmToMin(visualLunchStart, 840);
+            const lEnd = hhmmToMin(visualLunchEnd, 900);
+            const sched = computeScheduleForDay(visualParsed, visualSelectedDate, {
+                lunchStartMin: lStart,
+                lunchEndMin: lEnd
+            });
+
+            const totalFreeMechMin = sched.mechanics.reduce((s, m) => s + m.totalFreeMin, 0);
+            const totalBookedSlots = sched.mechanics.reduce((s, m) => s + m.bookedSlots.length, 0);
+
+            if (kpiEl) {
+                kpiEl.innerHTML = `
+                    <div class="vis-kpi"><span>Citas del Día</span><strong>${sched.appointmentsCount}</strong></div>
+                    <div class="vis-kpi"><span>Operaciones Taller</span><strong>${totalBookedSlots}</strong></div>
+                    <div class="vis-kpi"><span>Mecánicos / Bahías</span><strong>${sched.mechanics.length}</strong></div>
+                    <div class="vis-kpi"><span>Tiempo Libre Taller</span><strong style="color:var(--color-ok);">${fmtDurMin(totalFreeMechMin)}</strong></div>
+                `;
+            }
+
+            if (tbMec) tbMec.innerHTML = renderRows(sched.mechanics, true, lStart, lEnd);
+            if (tbAse) tbAse.innerHTML = renderRows(sched.advisors, false, lStart, lEnd);
+            if (statusEl) {
+                const fileName = visualParsed?.meta?.fileName || "repcitasdet";
+                const savedTxt = visualParsed?.savedAt ? new Date(visualParsed.savedAt).toLocaleString("es-MX") : "";
+                statusEl.textContent = `Respaldo local activo (${fileName}${savedTxt ? ` · ${savedTxt}` : ""})`;
+            }
+        }
+
+        async function procesarArchivoVisual(file) {
+            if (!file) return;
+            const XLSX = await cargarXlsx();
+            const buffer = await file.arrayBuffer();
+            const wb = XLSX.read(new Uint8Array(buffer), { type: "array", cellDates: true });
+            const parsed = parseRepCitasDetWorkbook(wb, XLSX, { fileName: file.name });
+            if (!parsed.appointments || parsed.appointments.length === 0) {
+                throw new Error("No se encontraron citas válidas en el archivo.");
+            }
+            visualParsed = {
+                ...parsed,
+                lunchStart: visualLunchStart,
+                lunchEnd: visualLunchEnd,
+                savedAt: new Date().toISOString()
+            };
+            visualSelectedDate = parsed.dates[0] || "";
+            saveOfflinePrepikingData(visualParsed);
+            renderVisualBoard();
+            return parsed;
+        }
+
+        document.getElementById("visualExcelFile")?.addEventListener("change", async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            try {
+                await procesarArchivoVisual(file);
+            } catch (err) {
+                alert("No se pudo leer el archivo para el Tablero Visual: " + err.message);
+            } finally {
+                e.target.value = "";
+            }
+        });
+
+        // También sincronizar cuando el botón principal de Excel cargue un archivo
+        window.addEventListener("citas:visual-excel-file", (ev) => {
+            if (ev.detail) procesarArchivoVisual(ev.detail).catch(() => {});
+        });
+
+        // Fallback offline para #excelFile si Firebase no pudo iniciar por falta de internet
+        document.getElementById("excelFile")?.addEventListener("change", (e) => {
+            if (window.__citasFirebaseExcelReady) return;
+            const file = e.target.files?.[0];
+            if (!file) return;
+            procesarArchivoVisual(file)
+                .then(() => {
+                    cambiarVistaLocal("tablero-visual");
+                    alert("Modo sin conexión: archivo guardado localmente en el Tablero Visual de Prepiking.");
+                })
+                .catch((err) => alert("Error leyendo Excel sin conexión: " + err.message))
+                .finally(() => { e.target.value = ""; });
+        });
+
+        document.getElementById("visualFechaSelect")?.addEventListener("change", (e) => {
+            visualSelectedDate = e.target.value;
+            renderVisualBoard();
+        });
+
+        const handleLunchChange = () => {
+            visualLunchStart = document.getElementById("visualLunchStart")?.value || "14:00";
+            visualLunchEnd = document.getElementById("visualLunchEnd")?.value || "15:00";
+            if (visualParsed) {
+                visualParsed.lunchStart = visualLunchStart;
+                visualParsed.lunchEnd = visualLunchEnd;
+                saveOfflinePrepikingData(visualParsed);
+            }
+            renderVisualBoard();
+        };
+        document.getElementById("visualLunchStart")?.addEventListener("change", handleLunchChange);
+        document.getElementById("visualLunchEnd")?.addEventListener("change", handleLunchChange);
+
+        document.getElementById("btnVisualClearBackup")?.addEventListener("click", () => {
+            clearOfflinePrepikingData();
+            visualParsed = null;
+            visualSelectedDate = "";
+            renderVisualBoard();
+        });
+
+        // Hidratar automáticamente desde localStorage al abrir (incluso offline o sin BPRO)
+        const cached = loadOfflinePrepikingData();
+        if (cached && Array.isArray(cached.appointments) && cached.appointments.length > 0) {
+            visualParsed = cached;
+            if (cached.lunchStart) {
+                visualLunchStart = cached.lunchStart;
+                const elS = document.getElementById("visualLunchStart");
+                if (elS) elS.value = visualLunchStart;
+            }
+            if (cached.lunchEnd) {
+                visualLunchEnd = cached.lunchEnd;
+                const elE = document.getElementById("visualLunchEnd");
+                if (elE) elE.value = visualLunchEnd;
+            }
+            visualSelectedDate = cached.dates?.[0] || "";
+        }
+        renderVisualBoard();
+    </script>
+    <!-- #endregion -->
+
     <!-- #region 4. LÓGICA DEL SISTEMA -->
     <script type="module">
         // #region 4.1 FIREBASE Y LEPA
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
-        import { getDatabase, ref, onValue, update, get, set } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
+        import { getDatabase, ref, update, get, set } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
         import { iniciarLepa, actualizarDatosLepa } from "../js/lepa/lepa.js";
         import { iniciarMensajeriaArea, abrirBandejaAsesor, abrirModalMensajeAsesor } from "../js/lepa/mensajeria_taller.js";
         import { cargarXlsx } from "../js/core/loaders.js";
         import { sincronizarVerificadorLlegadas } from "../js/ordenes/verificador.js";
         import { inicializarAvisoNovedades } from "../js/core/aviso_novedades.js";
+        import {
+            escapeHtml,
+            normalizeText,
+            parseDMYInt,
+            isoToDMY,
+            createPeriodicPoller,
+            safeRtdbGet
+        } from "../../JS/shared/firebase_sync.js";
+        import { mountTeamTasksPanel } from "../../JS/shared/team_tasks.js";
+        import { mountIdeaGaeseonPanel } from "../../JS/shared/idea_gaeseon.js";
+
+        window.__citasFirebaseExcelReady = true;
 
         const app = initializeApp({
             apiKey: "AIzaSyA-x8ZZvJXAOK7Q18PVWPybmfPZ7xDBNHo",
@@ -353,13 +810,17 @@
             projectId: "tablero-pruebas"
         });
         const db = getDatabase(app);
+        const rtdbApi = { ref, get, update, set };
 
         const CACHE_CITAS_KEY = "hyundai_cache_citas_v1";
         let listaMotivos = ["Se le hizo tarde", "Canceló la cita"];
         let lastData = {};
+        let pausasCache = {};
         let vistaActual = "prepiking";
         let diaPrepikingCitas = "hoy"; // "hoy" | "manana"
         let lepaLista = false;
+        let citasHistFiltro = { activo: false, fromISO: "", toISO: "", text: "" };
+        let pausasHistFiltro = { activo: false, fromISO: "", toISO: "", text: "" };
 
         function formatearFechaDMY(d) {
             return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
@@ -515,6 +976,10 @@
         // #region 4.2 NAVEGACIÓN, MENÚ RETRAÍBLE, ZOOM Y RIEL
         const titulos = {
             prepiking: "Control de Citas · Prepiking",
+            "tablero-visual": "Control de Citas · Tablero Visual de Prepiking (Solo Consulta)",
+            "pausas-taller": "Control de Citas · Solicitudes de Taller (Diagnóstico Extendido)",
+            tareas: "Control de Citas · Mis Tareas",
+            gaeseon: "Control de Citas · Idea Gaeseon",
             sleeping: "Control de Citas · Sleeping Over",
             noshow: "Control de Citas · No Show"
         };
@@ -545,11 +1010,12 @@
             document.querySelectorAll('[id^="vista-"]').forEach(sec => sec.classList.add("oculto"));
             document.getElementById(`vista-${vista}`)?.classList.remove("oculto");
             document.getElementById("tituloVista").innerText = titulos[vista] || "Control de Citas";
-            renderizarCitas(lastData);
+            if (vista === "pausas-taller") renderizarPausasTaller();
+            else if (vista === "prepiking" || vista === "sleeping" || vista === "noshow") renderizarCitas(lastData);
         }
 
-        document.querySelectorAll("[data-view]").forEach(el => {
-            el.addEventListener("click", () => cambiarVista(el.dataset.view));
+        window.addEventListener("citas:view-changed", (ev) => {
+            if (ev.detail && ev.detail !== vistaActual) cambiarVista(ev.detail);
         });
 
         const dockMenu = document.getElementById("dockMenu");
@@ -598,7 +1064,7 @@
             }
         } catch { /* sin caché previa */ }
 
-        // Motivos de No Show: una sola lectura (en vez de listener permanente)
+        // Motivos de No Show: una sola lectura
         get(ref(db, "config_prepiking/motivos")).then((snapshot) => {
             const val = snapshot.val();
             if (Array.isArray(val) && val.length > 0) {
@@ -607,18 +1073,246 @@
             }
         }).catch(() => {});
 
-        onValue(ref(db, "citas_diarias"), (snapshot) => {
-            lastData = snapshot.val() || {};
-            try { localStorage.setItem(CACHE_CITAS_KEY, JSON.stringify(lastData)); } catch { /* cuota llena */ }
-            if (vistaActual !== "ordenes") renderizarCitas(lastData);
-            if (lepaLista) actualizarDatosLepa(lastData, {});
-            // Verificación automática ultra-ligera de órdenes citadas vs asistencias en Prepiking
-            sincronizarVerificadorLlegadas(lastData, db);
+        function actualizarBadgesPausasCitas() {
+            const pend = Object.values(pausasCache || {}).filter((p) =>
+                p && p.requiereMasTiempoDiagnostico === true && p.estado !== "confirmado_citas" && p.estado !== "cerrado"
+            ).length;
+            ["badgePausasCitasDock", "badgePausasCitasBar"].forEach((id) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.textContent = String(pend);
+                el.style.display = pend > 0 ? "inline-flex" : "none";
+            });
+        }
+
+        function renderizarPausasTaller() {
+            const cont = document.getElementById("listaPausasTallerCitas");
+            if (!cont) return;
+            const filtro = document.getElementById("pausasFiltroSelect")?.value || "diag_pend";
+            const arr = Object.entries(pausasCache || {})
+                .filter(([, v]) => v && typeof v === "object")
+                .map(([k, v]) => ({ ...v, id: v.id || k }))
+                .sort((a, b) => (b.actualizadoTs || b.ts || 0) - (a.actualizadoTs || a.ts || 0));
+
+            const fromInt = pausasHistFiltro.activo && pausasHistFiltro.fromISO ? parseDMYInt(pausasHistFiltro.fromISO) : 0;
+            const toInt = pausasHistFiltro.activo && pausasHistFiltro.toISO ? parseDMYInt(pausasHistFiltro.toISO) : 0;
+            const q = pausasHistFiltro.activo ? normalizeText(pausasHistFiltro.text) : "";
+
+            const visibles = arr.filter((p) => {
+                if (pausasHistFiltro.activo && (fromInt || toInt || q)) {
+                    const pInt = parseDMYInt(p.fechaConfirmadaCitas || p.fechaSolicitada || p.ts);
+                    if (fromInt && (!pInt || pInt < fromInt)) return false;
+                    if (toInt && (!pInt || pInt > toInt)) return false;
+                    if (q) {
+                        const hay = normalizeText(`${p.folio} ${p.cliente} ${p.vehiculo} ${p.placas} ${p.tecnicoNombre} ${p.motivo} ${p.comentarioTecnico}`);
+                        if (!hay.includes(q)) return false;
+                    }
+                    return true;
+                }
+                if (filtro === "diag_pend") {
+                    return p.requiereMasTiempoDiagnostico === true && p.estado !== "confirmado_citas" && p.estado !== "cerrado";
+                }
+                if (filtro === "activas") {
+                    return p.estado !== "cerrado" && p.estado !== "confirmado_citas";
+                }
+                return true;
+            });
+
+            if (visibles.length === 0) {
+                cont.innerHTML = `<div class="pausa-card" style="border-left-color:var(--borde-suave); color:var(--texto-secundario);">No hay solicitudes de diagnóstico extendido o pausas en este filtro.</div>`;
+                return;
+            }
+
+            cont.innerHTML = visibles.map((p) => {
+                const esDiag = p.requiereMasTiempoDiagnostico === true;
+                const esConf = p.estado === "confirmado_citas";
+                const cardCls = esConf ? "conf" : (esDiag ? "diag" : "");
+                const solIso = p.fechaSolicitada && /^\d{2}\/\d{2}\/\d{4}$/.test(p.fechaSolicitada)
+                    ? `${p.fechaSolicitada.slice(6, 10)}-${p.fechaSolicitada.slice(3, 5)}-${p.fechaSolicitada.slice(0, 2)}`
+                    : "";
+                const confIso = p.fechaConfirmadaCitas && /^\d{2}\/\d{2}\/\d{4}$/.test(p.fechaConfirmadaCitas)
+                    ? `${p.fechaConfirmadaCitas.slice(6, 10)}-${p.fechaConfirmadaCitas.slice(3, 5)}-${p.fechaConfirmadaCitas.slice(0, 2)}`
+                    : solIso;
+
+                return `
+                    <div class="pausa-card ${cardCls}" data-pausa-id="${escapeHtml(p.id)}">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
+                            <div>
+                                <strong>Folio #${escapeHtml(p.folio || "-")} · ${escapeHtml(p.cliente || "Cliente")}</strong>
+                                <div style="font-size:0.78rem; color:var(--texto-secundario);">
+                                    ${escapeHtml(p.vehiculo || "")} (${escapeHtml(p.placas || "S/P")}) · Técnico: <strong>${escapeHtml(p.tecnicoNombre || p.tecnicoId || "-")}</strong> · Asesor: <strong>${escapeHtml(p.asesorNombre || p.asesorId || "-")}</strong>
+                                </div>
+                            </div>
+                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                ${esDiag ? `<span class="pausa-badge diag">Diagnóstico extendido</span>` : `<span class="pausa-badge">Pausa Taller</span>`}
+                                <span class="pausa-badge ${esConf ? "conf" : ""}">${escapeHtml(p.estado || "pausado_en_taller")}</span>
+                            </div>
+                        </div>
+                        <div style="font-size:0.82rem;">
+                            <strong>Motivo:</strong> ${escapeHtml(p.motivo || "-")}
+                            ${p.comentarioTecnico ? ` · <em>"${escapeHtml(p.comentarioTecnico)}"</em>` : ""}
+                            ${p.nuevoHorarioHoy ? ` · <strong>Reprogramado hoy: ${escapeHtml(p.nuevoHorarioHoy)}</strong>` : ""}
+                            ${p.fechaSolicitada ? ` · <strong>Día solicitado: ${escapeHtml(p.fechaSolicitada)}</strong>` : ""}
+                        </div>
+                        ${esConf ? `
+                            <div style="font-size:0.8rem; color:#166534; font-weight:700;">
+                                ✓ Espacio confirmado por Citas para: ${escapeHtml(p.fechaConfirmadaCitas || "-")}${p.horaConfirmadaCitas ? ` a las ${escapeHtml(p.horaConfirmadaCitas)}` : ""}
+                                ${p.comentarioCitas ? ` — "${escapeHtml(p.comentarioCitas)}"` : ""}
+                            </div>
+                        ` : ""}
+                        ${esDiag ? `
+                            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding-top:4px; border-top:1px solid var(--borde-suave);">
+                                <label style="font-size:0.74rem; font-weight:700;">Día liberado:
+                                    <input type="date" class="vis-input" data-pausa-fecha="${escapeHtml(p.id)}" value="${escapeHtml(confIso)}">
+                                </label>
+                                <label style="font-size:0.74rem; font-weight:700;">Hora (opc.):
+                                    <input type="time" class="vis-input" data-pausa-hora="${escapeHtml(p.id)}" value="${escapeHtml(p.horaConfirmadaCitas || "")}">
+                                </label>
+                                <input type="text" class="vis-input" style="flex:1; min-width:170px;" data-pausa-com="${escapeHtml(p.id)}" value="${escapeHtml(p.comentarioCitas || "")}" placeholder="Comentario de confirmación para Taller y Asesor...">
+                                <button type="button" class="btn-oscuro" style="height:34px; padding:0 14px; font-size:0.76rem;" data-pausa-confirm="${escapeHtml(p.id)}">✓ Confirmar espacio</button>
+                            </div>
+                        ` : ""}
+                    </div>
+                `;
+            }).join("");
+        }
+
+        document.getElementById("pausasFiltroSelect")?.addEventListener("change", renderizarPausasTaller);
+        document.getElementById("btnPausasHistToggle")?.addEventListener("click", () => {
+            document.getElementById("pausasHistBox")?.classList.toggle("oculto");
         });
+        document.getElementById("btnPausasHistAplicar")?.addEventListener("click", () => {
+            pausasHistFiltro = {
+                activo: true,
+                fromISO: document.getElementById("pausasHistFrom")?.value || "",
+                toISO: document.getElementById("pausasHistTo")?.value || "",
+                text: document.getElementById("pausasHistBuscar")?.value || ""
+            };
+            renderizarPausasTaller();
+        });
+        document.getElementById("btnPausasHistLimpiar")?.addEventListener("click", () => {
+            pausasHistFiltro = { activo: false, fromISO: "", toISO: "", text: "" };
+            renderizarPausasTaller();
+        });
+
+        document.getElementById("listaPausasTallerCitas")?.addEventListener("click", async (e) => {
+            const btn = e.target.closest("[data-pausa-confirm]");
+            if (!btn) return;
+            const id = btn.dataset.pausaConfirm;
+            const p = pausasCache[id];
+            if (!p) return;
+
+            const fechaIso = document.querySelector(`[data-pausa-fecha="${id}"]`)?.value || "";
+            if (!fechaIso) return alert("Selecciona la fecha en que Citas libera espacio.");
+            const fechaDmy = isoToDMY(fechaIso);
+            const hora = document.querySelector(`[data-pausa-hora="${id}"]`)?.value || "";
+            const com = (document.querySelector(`[data-pausa-com="${id}"]`)?.value || "").trim();
+            const ahora = Date.now();
+
+            const updates = {
+                [`pausas_taller_reprogramacion/${id}/estado`]: "confirmado_citas",
+                [`pausas_taller_reprogramacion/${id}/fechaConfirmadaCitas`]: fechaDmy,
+                [`pausas_taller_reprogramacion/${id}/horaConfirmadaCitas`]: hora,
+                [`pausas_taller_reprogramacion/${id}/comentarioCitas`]: com,
+                [`pausas_taller_reprogramacion/${id}/actualizadoTs`]: ahora
+            };
+
+            const nodoOrigen = p.nodoOrigen === "trabajos_adicionales_taller" ? "trabajos_adicionales_taller" : "citas_diarias";
+            const targetKey = nodoOrigen === "trabajos_adicionales_taller" ? (p.trabajoKey || id) : (p.folio || "");
+            if (targetKey) {
+                updates[`${nodoOrigen}/${targetKey}/pausa_reprogramacion_id`] = id;
+                updates[`${nodoOrigen}/${targetKey}/pausa_estado`] = "confirmado_citas";
+                updates[`${nodoOrigen}/${targetKey}/pausa_fecha_confirmada`] = fechaDmy;
+                updates[`${nodoOrigen}/${targetKey}/pausa_hora_confirmada`] = hora;
+            }
+
+            try {
+                btn.disabled = true;
+                await update(ref(db), updates);
+                await citasPoller.refreshNow({ force: true });
+            } catch (err) {
+                alert("Error confirmando espacio: " + err.message);
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        // R2: Polling cada 90s pausado en segundo plano + botón "Actualizar ahora"
+        const citasPoller = createPeriodicPoller({
+            intervalMs: 90000,
+            onTick: async () => {
+                const [citasSnap, pausasVal] = await Promise.all([
+                    safeRtdbGet(db, "citas_diarias", {}, rtdbApi),
+                    safeRtdbGet(db, "pausas_taller_reprogramacion", {}, rtdbApi)
+                ]);
+                lastData = citasSnap || {};
+                pausasCache = pausasVal || {};
+                try { localStorage.setItem(CACHE_CITAS_KEY, JSON.stringify(lastData)); } catch { /* cuota llena */ }
+                actualizarBadgesPausasCitas();
+                if (vistaActual === "pausas-taller") renderizarPausasTaller();
+                else if (vistaActual !== "ordenes" && vistaActual !== "tablero-visual" && vistaActual !== "tareas" && vistaActual !== "gaeseon") {
+                    renderizarCitas(lastData);
+                }
+                if (lepaLista) actualizarDatosLepa(lastData, {});
+                sincronizarVerificadorLlegadas(lastData, db);
+            },
+            onStateChange: (st) => {
+                const el1 = document.getElementById("citasSyncEstado");
+                const el2 = document.getElementById("pausasSyncMeta");
+                if (el1) el1.textContent = st.lastUpdatedText;
+                if (el2) el2.textContent = st.lastUpdatedText;
+            }
+        });
+
+        document.getElementById("btnCitasActualizarAhora")?.addEventListener("click", () => citasPoller.refreshNow());
+        document.getElementById("btnPausasActualizar")?.addEventListener("click", () => citasPoller.refreshNow());
+
+        document.getElementById("btnCitasHistToggle")?.addEventListener("click", () => {
+            document.getElementById("citasHistBox")?.classList.toggle("oculto");
+        });
+        document.getElementById("btnCitasHistAplicar")?.addEventListener("click", () => {
+            citasHistFiltro = {
+                activo: true,
+                fromISO: document.getElementById("citasHistFrom")?.value || "",
+                toISO: document.getElementById("citasHistTo")?.value || "",
+                text: document.getElementById("citasHistBuscar")?.value || ""
+            };
+            renderizarCitas(lastData);
+        });
+        document.getElementById("btnCitasHistLimpiar")?.addEventListener("click", () => {
+            citasHistFiltro = { activo: false, fromISO: "", toISO: "", text: "" };
+            document.getElementById("citasHistBox")?.classList.add("oculto");
+            renderizarCitas(lastData);
+        });
+
+        citasPoller.start();
+
+        // Montar Mis Tareas (R6) & Idea Gaeseon (R7) para Control de Citas
+        const tareasMount = document.getElementById("citasTeamTasksMount");
+        if (tareasMount) {
+            mountTeamTasksPanel(tareasMount, {
+                db,
+                rtdbApi,
+                rolId: "citas:control",
+                isSupervisor: false
+            });
+        }
+        const gaeseonMount = document.getElementById("citasIdeaGaeseonMount");
+        if (gaeseonMount) {
+            mountIdeaGaeseonPanel(gaeseonMount, {
+                db,
+                rtdbApi,
+                rolId: "citas:control",
+                isGerencia: false,
+                defaultArea: "Citas",
+                defaultNombre: "Control de Citas"
+            });
+        }
 
         document.getElementById("excelFile").addEventListener("change", async function (e) {
             const file = e.target.files[0];
             if (!file) return;
+            window.dispatchEvent(new CustomEvent("citas:visual-excel-file", { detail: file }));
             try {
                 const XLSX = await cargarXlsx();
                 const buffer = await file.arrayBuffer();
@@ -751,6 +1445,7 @@
 
                 if (Object.keys(act).length > 0) {
                     await update(ref(db, "citas_diarias"), act);
+                    await citasPoller.refreshNow({ force: true });
                     if (fechasFuturasExcel.size > 0) {
                         diaPrepikingCitas = "manana";
                         actualizarBotonesDiaCitas();
@@ -880,7 +1575,20 @@
             if (cntHoyEl) cntHoyEl.innerText = arrHoyActivas.length;
             if (cntManEl) cntManEl.innerText = arrFuturasActivas.length;
 
-            const listaVisiblePre = diaPrepikingCitas === "manana" ? arrFuturasActivas : arrHoyActivas;
+            const listaVisiblePre = citasHistFiltro.activo
+                ? arrActive
+                    .filter((c) => {
+                        const fInt = fechaAEntero(c.Fecha);
+                        const fromInt = citasHistFiltro.fromISO ? parseDMYInt(citasHistFiltro.fromISO) : 0;
+                        const toInt = citasHistFiltro.toISO ? parseDMYInt(citasHistFiltro.toISO) : 0;
+                        const q = normalizeText(citasHistFiltro.text);
+                        if (fromInt && (!fInt || fInt < fromInt)) return false;
+                        if (toInt && (!fInt || fInt > toInt)) return false;
+                        if (q && !normalizeText(`${c.Folio} ${c.Cliente} ${c.Vehiculo} ${c.Placas} ${c.VIN} ${c.Servicio}`).includes(q)) return false;
+                        return true;
+                    })
+                    .sort((a, b) => fechaAEntero(b.Fecha) - fechaAEntero(a.Fecha) || (a.Hora || "").localeCompare(b.Hora || ""))
+                : (diaPrepikingCitas === "manana" ? arrFuturasActivas : arrHoyActivas);
             const refResumenEl = document.getElementById("citasRefResumenBar");
             if (refResumenEl) {
                 const conf = listaVisiblePre.filter(c => c.refacciones_prepiking?.estatus === "confirmada").length;
@@ -1191,8 +1899,10 @@
 
             update(ref(db, `citas_diarias/${f}`), nCita)
                 .then(() => {
+                    lastData[f] = nCita;
                     document.getElementById("modalAltaRapida").style.display = "none";
                     cambiarVista("prepiking");
+                    citasPoller.refreshNow({ force: true });
                 })
                 .catch(err => alert("Error al guardar en Firebase: " + err.message));
         });

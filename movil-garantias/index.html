@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#F5F5F7">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Garantías Coatza">
+    <title>Hyundai Coatza · Garantías Móvil</title>
+
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/svg+xml" href="./icon.svg">
+    <link rel="apple-touch-icon" href="./icon.svg">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+    <!-- PANTALLA DE ACCESO POR CLAVE (GARANTÍAS) -->
+    <div id="authGate" class="auth-gate" aria-label="Acceso Garantías Hyundai Coatza">
+        <div class="auth-card">
+            <div class="auth-brand-badge" aria-hidden="true">
+                <svg viewBox="0 0 180 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <ellipse cx="90" cy="50" rx="78" ry="41" stroke="#FFFFFF" stroke-width="9"/>
+                    <path d="M46 79 L65 21 L81 21 L72 47 C85 42 101 42 112 37 L120 21 L136 21 L117 79 L101 79 L110 53 C96 58 80 59 69 64 L62 79 Z" fill="#FFFFFF"/>
+                </svg>
+            </div>
+            <span class="auth-role-pill">SECCIÓN GARANTÍAS (G)</span>
+            <h1 class="auth-title">Hyundai Coatza</h1>
+            <p class="auth-sub">Control de Órdenes · Garantías</p>
+
+            <form id="authForm" class="auth-form" autocomplete="off">
+                <label class="auth-label" for="authClaveInput">Clave de acceso</label>
+                <input type="password" id="authClaveInput" class="auth-input" placeholder="Ingresa tu clave de Garantías" required autocomplete="current-password">
+                <div id="authError" class="auth-error" role="alert"></div>
+                <button type="submit" id="authSubmitBtn" class="btn-primary auth-submit">Entrar a Garantías</button>
+            </form>
+
+            <button type="button" class="auth-install-btn" id="btnOpenInstallPin">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Instalar app en Android / iPhone</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- APP SHELL -->
+    <div id="appShell" class="app-shell oculto">
+        <header class="a-header">
+            <div class="a-brand">
+                <span class="a-logo-mark" aria-hidden="true">
+                    <svg viewBox="0 0 180 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <ellipse cx="90" cy="50" rx="78" ry="41" stroke="#FFFFFF" stroke-width="10"/>
+                        <path d="M46 79 L65 21 L81 21 L72 47 C85 42 101 42 112 37 L120 21 L136 21 L117 79 L101 79 L110 53 C96 58 80 59 69 64 L62 79 Z" fill="#FFFFFF"/>
+                    </svg>
+                </span>
+                <div class="a-brand-txt">
+                    <div class="a-title-row">
+                        <div class="a-title" id="headerTitle">Garantías · Órdenes</div>
+                        <span class="a-role-tag">G</span>
+                    </div>
+                    <div class="a-subtitle" id="headerUserSub">Cargando...</div>
+                </div>
+            </div>
+            <div class="a-header-actions">
+                <button type="button" class="a-refresh-btn" id="btnActualizarAhora" title="Actualizar ahora">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                    <span>Actualizar ahora</span>
+                </button>
+                <button type="button" class="a-chip-btn" id="btnOpenPerfilSheet" aria-label="Menú usuario">
+                    <span>Salir</span>
+                </button>
+            </div>
+        </header>
+
+        <main class="a-main">
+            <!-- VISTA 1: ÓRDENES DE GARANTÍAS (G) -->
+            <section id="view-ordenes" class="a-view activa">
+                <div class="sync-strip">
+                    <span id="syncStatusTxt">Sincronizando...</span>
+                    <span id="excelFechaTxt">Excel: —</span>
+                </div>
+
+                <div class="kpi-row">
+                    <div class="kpi-box">
+                        <strong id="kpiTotalOrdenes">0</strong>
+                        <span>Garantías (G)</span>
+                    </div>
+                    <div class="kpi-box kpi-warn">
+                        <strong id="kpiEnPedido">0</strong>
+                        <span>En Pedido</span>
+                    </div>
+                    <div class="kpi-box kpi-info">
+                        <strong id="kpiPiezaLlego">0</strong>
+                        <span>Pieza Llegó</span>
+                    </div>
+                    <div class="kpi-box kpi-err">
+                        <strong id="kpiCriticas">0</strong>
+                        <span>≥ 30 días</span>
+                    </div>
+                </div>
+
+                <div class="toolbar-row">
+                    <div class="search-wrap">
+                        <svg class="search-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <input type="search" id="ordenesBuscar" class="search-input" placeholder="Buscar orden, cliente, vehículo, folio..." autocomplete="off">
+                        <button type="button" id="btnBuscarClear" class="search-clear oculto" aria-label="Limpiar búsqueda">✕</button>
+                    </div>
+                    <button type="button" id="btnToggleHistSearch" class="btn-outline-pill">Buscador de fechas anteriores</button>
+                </div>
+
+                <div id="histSearchPanel" class="hist-panel oculto">
+                    <div class="hist-head">
+                        <strong>Buscador de fechas anteriores</strong>
+                        <span class="hist-hint">Consulta por rango de fecha promesa/cierre o historial de taller</span>
+                    </div>
+                    <div class="hist-grid">
+                        <div>
+                            <label class="field-lbl" for="histFromInput">Desde</label>
+                            <input type="date" id="histFromInput" class="a-input">
+                        </div>
+                        <div>
+                            <label class="field-lbl" for="histToInput">Hasta</label>
+                            <input type="date" id="histToInput" class="a-input">
+                        </div>
+                    </div>
+                    <input type="text" id="histQueryInput" class="a-input" placeholder="Orden, cliente, VIN, placas o folio...">
+                    <div class="hist-actions">
+                        <button type="button" id="btnHistClear" class="btn-secondary">Limpiar</button>
+                        <button type="button" id="btnHistApply" class="btn-primary">Buscar historial</button>
+                    </div>
+                </div>
+
+                <div id="statusChipsWrap" class="chips-scroll" role="tablist" aria-label="Filtro rápido por estado"></div>
+
+                <div id="ordenesLista" class="ordenes-list">
+                    <div class="empty-state">Cargando órdenes de Garantías...</div>
+                </div>
+            </section>
+
+            <!-- VISTA 2: MIS TAREAS (R6) -->
+            <section id="view-tareas" class="a-view">
+                <div id="teamTasksMount" class="panel-mount"></div>
+            </section>
+
+            <!-- VISTA 3: IDEA GAESEON (R7) -->
+            <section id="view-gaeseon" class="a-view">
+                <div id="ideaGaeseonMount" class="panel-mount"></div>
+            </section>
+        </main>
+
+        <!-- BARRA DE NAVEGACIÓN INFERIOR -->
+        <nav class="a-nav" aria-label="Navegación principal">
+            <button type="button" class="nav-item activa" data-nav="ordenes">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span>Órdenes</span>
+            </button>
+            <button type="button" class="nav-item nav-item-rel" data-nav="tareas">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                <span>Mis Tareas</span>
+                <span class="nav-badge oculto" id="navTareasBadge">0</span>
+            </button>
+            <button type="button" class="nav-item" data-nav="gaeseon">
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.7.5 1 1.2 1 2.3h6c0-1.1.3-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg>
+                <span>Idea Gaeseon</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- SHEET DETALLE DE ORDEN -->
+    <div id="detailSheetBackdrop" class="sheet-backdrop oculto">
+        <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+                <div>
+                    <h3 id="detailTitle">Orden</h3>
+                    <p id="detailSub">—</p>
+                </div>
+                <button type="button" class="sheet-close" id="btnCloseDetail" aria-label="Cerrar">✕</button>
+            </div>
+            <div class="sheet-body" id="detailBody"></div>
+        </div>
+    </div>
+
+    <!-- SHEET PERFIL / CERRAR SESIÓN -->
+    <div id="perfilSheetBackdrop" class="sheet-backdrop oculto">
+        <div class="sheet-panel" role="dialog" aria-modal="true">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+                <div>
+                    <h3 id="perfilSheetNombre">Garantías</h3>
+                    <p id="perfilSheetRol">Hyundai Coatzacoalcos</p>
+                </div>
+                <button type="button" class="sheet-close" id="btnClosePerfilSheet" aria-label="Cerrar">✕</button>
+            </div>
+            <div class="sheet-body">
+                <button type="button" class="btn-primary" id="btnOpenInstallMenu" style="width:100%;">
+                    Instalar App en Android / iPhone
+                </button>
+                <button type="button" class="btn-secondary btn-danger-outline" id="btnCerrarSesion" style="width:100%;">
+                    Cerrar sesión / Cambiar clave
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SHEET GUÍA DE INSTALACIÓN -->
+    <div id="installSheetBackdrop" class="sheet-backdrop oculto">
+        <div class="sheet-panel" role="dialog" aria-modal="true">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+                <div>
+                    <h3>Instalar App Garantías</h3>
+                    <p>Acceso directo desde la pantalla de inicio</p>
+                </div>
+                <button type="button" class="sheet-close" id="btnCloseInstallSheet" aria-label="Cerrar">✕</button>
+            </div>
+            <div class="sheet-body">
+                <button type="button" class="btn-primary oculto" id="btnNativeInstall" style="width:100%; margin-bottom:10px;">
+                    Instalar aplicación ahora
+                </button>
+                <ol class="install-steps">
+                    <li><strong>Android (Chrome):</strong> Toca el menú <b>⋮</b> y selecciona <b>"Instalar aplicación"</b> o <b>"Agregar a la pantalla principal"</b>.</li>
+                    <li><strong>iPhone (Safari):</strong> Toca el botón <b>Compartir</b> y elige <b>"Agregar a inicio"</b>.</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+
+    <div id="appToast" class="a-toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="./app.js"></script>
+</body>
+</html>

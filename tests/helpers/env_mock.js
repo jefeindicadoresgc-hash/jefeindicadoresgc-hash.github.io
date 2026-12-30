@@ -846,9 +846,28 @@ function createRtdbInstance(dbKey, allWrites) {
         return aKey.localeCompare(bKey);
     }
 
-    function applyQuery(val, limitLast, orderByChildPath) {
+    function compareKeyStrings(a, b) {
+        return a === b ? 0 : (a < b ? -1 : 1);
+    }
+
+    function applyQuery(val, qOpts = {}) {
+        const {
+            limitLast = null,
+            limitFirst = null,
+            orderByChildPath = null,
+            orderByKeyFlag = false,
+            startAtVal = undefined,
+            endAtVal = undefined,
+            equalToVal = undefined
+        } = qOpts;
+        const hasFilter = startAtVal !== undefined || endAtVal !== undefined || equalToVal !== undefined;
         if (!val || typeof val !== 'object' || Array.isArray(val)) return val;
+        if (!orderByChildPath && !orderByKeyFlag && !hasFilter && (!limitLast || Object.keys(val).length <= limitLast) && (!limitFirst || Object.keys(val).length <= limitFirst)) {
+            return val;
+        }
         let entries = Object.entries(val);
+        const getSortVal = (k, v) => (orderByChildPath ? getNestedOrderVal(v, orderByChildPath) : k);
+
         if (orderByChildPath) {
             entries.sort(([ka, va], [kb, vb]) =>
                 compareRtdbValues(
@@ -858,22 +877,47 @@ function createRtdbInstance(dbKey, allWrites) {
                     kb
                 )
             );
+        } else if (orderByKeyFlag) {
+            entries.sort(([ka], [kb]) => compareKeyStrings(ka, kb));
+        }
+
+        if (equalToVal !== undefined) {
+            entries = entries.filter(([k, v]) => {
+                const sv = getSortVal(k, v);
+                if (orderByChildPath) return sv === equalToVal;
+                return String(sv) === String(equalToVal);
+            });
+        }
+        if (startAtVal !== undefined) {
+            entries = entries.filter(([k, v]) => {
+                const sv = getSortVal(k, v);
+                if (orderByChildPath) return compareRtdbValues(sv, startAtVal, k, k) >= 0;
+                return String(sv) >= String(startAtVal);
+            });
+        }
+        if (endAtVal !== undefined) {
+            entries = entries.filter(([k, v]) => {
+                const sv = getSortVal(k, v);
+                if (orderByChildPath) return compareRtdbValues(sv, endAtVal, k, k) <= 0;
+                return String(sv) <= String(endAtVal);
+            });
+        }
+
+        if (limitFirst && entries.length > limitFirst) {
+            entries = entries.slice(0, limitFirst);
         }
         if (limitLast && entries.length > limitLast) {
             entries = entries.slice(-limitLast);
-        }
-        if (!orderByChildPath && (!limitLast || Object.keys(val).length <= limitLast)) {
-            return val;
         }
         const out = {};
         for (const [k, v] of entries) out[k] = v;
         return out;
     }
 
-    function makeSnap(pathStr, limitLast = null, orderByChildPath = null) {
+    function makeSnap(pathStr, qOpts = {}) {
         let v = getAtPath(data, pathStr);
-        if ((limitLast || orderByChildPath) && v && typeof v === 'object') {
-            v = applyQuery(v, limitLast, orderByChildPath);
+        if (v && typeof v === 'object') {
+            v = applyQuery(v, qOpts);
         }
         return {
             key: splitPath(pathStr).pop() || null,
@@ -884,25 +928,40 @@ function createRtdbInstance(dbKey, allWrites) {
 
     function emitToListener(l) {
         try {
-            l.cb(makeSnap(l.path, l.limitLast, l.orderByChildPath));
+            l.cb(makeSnap(l.path, l.qOpts));
         } catch (err) {
             if (l.errCb) l.errCb(err);
             else throw err;
         }
     }
 
-    function makeRef(refPath = '', limitLast = null, orderByChildPath = null) {
+    function makeRef(refPath = '', qOpts = {}) {
+        const safeOpts = qOpts && typeof qOpts === 'object' ? qOpts : {};
         const normPath = splitPath(refPath).join('/');
+        const opts = {
+            limitLast: safeOpts.limitLast ?? null,
+            limitFirst: safeOpts.limitFirst ?? null,
+            orderByChildPath: safeOpts.orderByChildPath ?? null,
+            orderByKeyFlag: Boolean(safeOpts.orderByKeyFlag),
+            startAtVal: safeOpts.startAtVal,
+            endAtVal: safeOpts.endAtVal,
+            equalToVal: safeOpts.equalToVal
+        };
         const refObj = {
             _isMockRef: true,
             _dbKey: dbKey,
             key: splitPath(normPath).pop() || null,
             path: normPath,
-            limitLast,
-            orderByChildPath,
-            child: (sub) => makeRef(joinPath(normPath, sub), null, null),
-            orderByChild: (childPath) => makeRef(normPath, limitLast, childPath),
-            limitToLast: (n) => makeRef(normPath, n, orderByChildPath),
+            limitLast: opts.limitLast,
+            orderByChildPath: opts.orderByChildPath,
+            child: (sub) => makeRef(joinPath(normPath, sub)),
+            orderByChild: (childPath) => makeRef(normPath, { ...opts, orderByChildPath: childPath, orderByKeyFlag: false }),
+            orderByKey: () => makeRef(normPath, { ...opts, orderByKeyFlag: true, orderByChildPath: null }),
+            startAt: (val) => makeRef(normPath, { ...opts, startAtVal: val }),
+            endAt: (val) => makeRef(normPath, { ...opts, endAtVal: val }),
+            equalTo: (val) => makeRef(normPath, { ...opts, equalToVal: val }),
+            limitToLast: (n) => makeRef(normPath, { ...opts, limitLast: n }),
+            limitToFirst: (n) => makeRef(normPath, { ...opts, limitFirst: n }),
             onDisconnect: () => ({
                 update: () => Promise.resolve(),
                 set: () => Promise.resolve(),
@@ -910,7 +969,7 @@ function createRtdbInstance(dbKey, allWrites) {
             }),
             on: (evt, cb, errCb) => {
                 if (evt !== 'value') return cb;
-                const entry = { path: normPath, limitLast, orderByChildPath, cb, errCb };
+                const entry = { path: normPath, qOpts: opts, cb, errCb };
                 listeners.push(entry);
                 emitToListener(entry);
                 return () => {
@@ -925,7 +984,7 @@ function createRtdbInstance(dbKey, allWrites) {
                     }
                 }
             },
-            once: () => Promise.resolve(makeSnap(normPath, limitLast, orderByChildPath)),
+            once: () => Promise.resolve(makeSnap(normPath, opts)),
             set: (val) => {
                 setAtPath(data, normPath, val);
                 const rec = { dbKey, op: 'set', path: normPath, payload: cloneVal(val), ts: Date.now() };
@@ -951,7 +1010,7 @@ function createRtdbInstance(dbKey, allWrites) {
                 pushCounter++;
                 const newKey = `-MockKey${pushCounter}`;
                 const childPath = joinPath(normPath, newKey);
-                const childRef = makeRef(childPath, null);
+                const childRef = makeRef(childPath);
                 if (val !== undefined) {
                     setAtPath(data, childPath, val);
                     allWrites.push({ dbKey, op: 'push', path: childPath, payload: cloneVal(val), ts: Date.now() });
@@ -1077,9 +1136,12 @@ function createFirebaseMock() {
                 return targetDb.ref(sub);
             },
             onValue: (refOrQuery, cb, errCb) => refOrQuery.on('value', cb, errCb),
+            get: (refOrQuery) => refOrQuery.once('value'),
             push: (refObj, val) => refObj.push(val),
             set: (refObj, val) => refObj.set(val),
             update: (refObj, obj) => refObj.update(obj),
+            remove: (refObj) => refObj.remove(),
+            serverTimestamp: () => Date.now(),
             query: (refObj, ...constraints) => {
                 let cur = refObj;
                 for (const fn of constraints) {
@@ -1088,7 +1150,12 @@ function createFirebaseMock() {
                 return cur;
             },
             orderByChild: (childPath) => (refObj) => refObj.orderByChild(childPath),
+            orderByKey: () => (refObj) => refObj.orderByKey(),
+            startAt: (val) => (refObj) => refObj.startAt(val),
+            endAt: (val) => (refObj) => refObj.endAt(val),
+            equalTo: (val) => (refObj) => refObj.equalTo(val),
             limitToLast: (n) => (refObj) => refObj.limitToLast(n),
+            limitToFirst: (n) => (refObj) => refObj.limitToFirst(n),
             onDisconnect: (refObj) => refObj.onDisconnect()
         };
     }

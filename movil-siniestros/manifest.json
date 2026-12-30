@@ -1,0 +1,20 @@
+{
+  "name": "Hyundai Coatza · Siniestros Móvil",
+  "short_name": "Siniestros",
+  "description": "App móvil de Control de Órdenes de Siniestros / HyP (A), Tareas e Idea Gaeseon - Hyundai Coatzacoalcos",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F5F5F7",
+  "theme_color": "#F5F5F7",
+  "lang": "es-MX",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

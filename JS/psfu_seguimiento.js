@@ -855,10 +855,25 @@
             }
 
             if (window.appPython) {
-                window.appPython.database().ref('psfu_agregados').on('value', (snap) => {
-                    rawAgregadosPsfu = snap.val() || {};
-                    programarRenderPsfu();
-                }, (err) => console.error('Error PSFU psfu_agregados:', err));
+                window.refrescarPsfuAgregados = () => window.appPython.database().ref('psfu_agregados').once('value')
+                    .then((snap) => {
+                        rawAgregadosPsfu = snap.val() || {};
+                        programarRenderPsfu();
+                    })
+                    .catch((err) => console.error('Error PSFU psfu_agregados:', err));
+
+                window.refrescarPsfuAgregados();
+                if (window.HyundaiSync && typeof window.HyundaiSync.createPeriodicPoller === 'function') {
+                    window.HyundaiSync.createPeriodicPoller({
+                        intervalMs: 90000,
+                        immediate: false,
+                        onTick: () => window.refrescarPsfuAgregados()
+                    }).start();
+                } else {
+                    setInterval(() => {
+                        if (document.visibilityState !== 'hidden') window.refrescarPsfuAgregados();
+                    }, 90000);
+                }
             }
         };
 

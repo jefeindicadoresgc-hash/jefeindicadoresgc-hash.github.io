@@ -65,6 +65,22 @@
                     <span class="action-content" data-content="PSFU"></span>
                 </button>
 
+                <button type="button" class="action" data-view="equipo" style="position:relative;">
+                    <span class="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                    </span>
+                    <span id="badgeTareasAdmin" class="badge-menu-rojo oculto">0</span>
+                    <span class="action-content" data-content="Equipo y Tareas"></span>
+                </button>
+
+                <button type="button" class="action" data-view="gaeseon" style="position:relative;">
+                    <span class="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
+                    </span>
+                    <span id="badgeGaeseonAdmin" class="badge-menu-rojo oculto">0</span>
+                    <span class="action-content" data-content="Idea Gaeseon"></span>
+                </button>
+
                 <button type="button" class="action" id="btnLepaAdminDock" style="position:relative;">
                     <span class="action-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
@@ -80,7 +96,7 @@
                     <span class="action-content" data-content="Versión Móvil (Celular)"></span>
                 </button>
 
-                <button type="button" class="action" onclick="location.href='https://jefeindicadoresgc-hash.github.io/inicial-de-citas/'">
+                <button type="button" class="action" onclick="location.href='../prepiking/'">
                     <span class="action-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
                     </span>
@@ -122,6 +138,8 @@
                     <option value="2026">2026</option><option value="2027">2027</option>
                 </select>
 
+                <span id="adminSyncMeta" class="status-pill">Sincronizando...</span>
+                <button type="button" id="btnAdminActualizarAhora" class="btn-pildora">↻ Actualizar ahora</button>
                 <button type="button" class="btn-pildora" onclick="window.toggleDrawer()">📋 Órdenes al Día</button>
                 <button type="button" class="btn-pildora" onclick="window.exportarTodoAExcel()">⬇ Exportar Excel</button>
                 <button type="button" class="btn-oscuro" onclick="window.subirSnapshotMes()" title="Atajo: Ctrl + S">☁ Guardar Mes</button>
@@ -177,7 +195,7 @@
                 </div>
                 <div class="citas-top-actions">
                     <select id="select-dia-citas" class="admin-select citas-select-sm" title="Filtrar por día del mes"><option value="ALL">Mes completo</option></select>
-                    <button type="button" class="btn-pildora citas-app-btn" onclick="window.open('https://jefeindicadoresgc-hash.github.io/inicial-de-citas/', '_blank')" title="Abrir App de Citas">App Citas ⭧</button>
+                    <button type="button" class="btn-pildora citas-app-btn" onclick="window.open('../prepiking/PRINCIPAL/citas.html', '_blank')" title="Abrir App de Citas">App Citas ⭧</button>
                 </div>
             </div>
 
@@ -222,6 +240,26 @@
 
         <!-- #region 2.2 VISTA 1: KPI EJECUTIVO (ENFOQUE 30 DÍAS) -->
         <section id="vista-dashboard">
+            <!-- Panel Supervisor R6 + Idea Gaeseon R7 en pantalla principal -->
+            <div class="tarjeta-panel" id="dashTareasSummaryCard" style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+                <div style="display:flex; flex-direction:column; gap:4px;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <h3 class="panel-subtitulo" style="margin:0;">Equipo / Tareas · Compromisos (Supervisor)</h3>
+                        <span id="dash-tareas-atencion-pill" class="status-pill" style="font-weight:700;">0 por atender</span>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; font-size:0.78rem; margin-top:4px;">
+                        <span class="badge-tipo" style="background:#fee2e2; color:#991b1b;">Vencidas: <strong id="dash-tareas-vencidas">0</strong></span>
+                        <span class="badge-tipo" style="background:#fef3c7; color:#92400e;">Para hoy: <strong id="dash-tareas-hoy">0</strong></span>
+                        <span class="badge-tipo" style="background:#dcfce7; color:#166534;">Próximas: <strong id="dash-tareas-proximas">0</strong></span>
+                        <span class="badge-tipo" style="background:#dbeafe; color:#1e40af;">Por revisar: <strong id="dash-tareas-revisar">0</strong></span>
+                    </div>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <button type="button" class="btn-pildora" id="btnDashIrGaeseon" onclick="window.cambiarVistaAdmin('gaeseon')">💡 Idea Gaeseon (<strong id="dash-gaeseon-nuevas">0</strong>)</button>
+                    <button type="button" class="btn-oscuro" id="btnDashIrTareas" onclick="window.cambiarVistaAdmin('equipo')">Equipo / Tareas →</button>
+                </div>
+            </div>
+
             <div class="admin-grid-4">
                 <div class="admin-kpi-box">
                     <div class="admin-kpi-lbl">Utilidad Real</div>
@@ -555,7 +593,7 @@
                     </div>
                 </div>
 
-                <div class="admin-grid-4">
+                    <div class="admin-grid-4">
                     <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none;">
                         <div class="admin-kpi-lbl">Cotizaciones Hoy</div>
                         <div class="admin-kpi-val" id="ref-kpi-cot-hoy">0</div>
@@ -1397,9 +1435,23 @@
                     <button type="button" id="btnPrepikingMes" class="btn-pildora prep-btn-sm">Mes</button>
                     <button type="button" id="btnPrepikingNoShow" class="btn-pildora prep-btn-sm">No Show</button>
                     <button type="button" id="btnPrepikingReincidentes" class="btn-pildora prep-btn-sm" title="Ver reincidentes y regresos tras No Show (mes ± 15d)">Alertas (0)</button>
+                    <button type="button" id="btnPrepHistToggle" class="btn-pildora prep-btn-sm">Buscador de fechas anteriores</button>
                     <span id="prep-analisis-resumen" class="prep-alerta-inline"></span>
                 </div>
                 <input type="text" id="prepiking-buscar" class="admin-input prep-inp-sm" placeholder="Buscar folio, cliente, placas..." style="width:215px;">
+            </div>
+
+            <div id="prepHistBox" class="tarjeta-panel oculto" style="margin-bottom:12px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;">
+                <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                    <strong style="font-size:0.8rem;">Buscador de fechas anteriores:</strong>
+                    <input type="date" id="prepHistFrom" class="admin-input prep-inp-sm" aria-label="Desde">
+                    <input type="date" id="prepHistTo" class="admin-input prep-inp-sm" aria-label="Hasta">
+                    <input type="text" id="prepHistText" class="admin-input prep-inp-sm" placeholder="Cliente, folio, placas...">
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" id="btnPrepHistLimpiar" class="btn-pildora prep-btn-sm">Limpiar</button>
+                    <button type="button" id="btnPrepHistBuscar" class="btn-oscuro" style="height:30px; padding:0 12px; font-size:0.76rem;">Buscar historial</button>
+                </div>
             </div>
 
             <div class="tarjeta-panel prep-table-card">
@@ -1812,6 +1864,18 @@
         </section>
         <!-- #endregion -->
 
+        <!-- #region 2.10 VISTA 10: EQUIPO Y TAREAS (SUPERVISOR GERENCIA R6) -->
+        <section id="vista-equipo" class="oculto">
+            <div class="tarjeta-panel" id="adminTeamTasksMount"></div>
+        </section>
+        <!-- #endregion -->
+
+        <!-- #region 2.11 VISTA 11: IDEA GAESEON (HUB AGENCIA R7) -->
+        <section id="vista-gaeseon" class="oculto">
+            <div class="tarjeta-panel" id="adminIdeaGaeseonMount"></div>
+        </section>
+        <!-- #endregion -->
+
     </main>
     <!-- #endregion -->
 
@@ -1825,7 +1889,7 @@
                 <span id="sync-status" style="font-size:0.75rem; color:var(--texto-secundario);">Sincronizando...</span>
             </div>
             <div style="display:flex; gap:8px;">
-                <button type="button" class="btn-pildora" onclick="window.open('https://jefeindicadoresgc-hash.github.io/control-de-ordenes/', '_blank')">Abrir App ⭧</button>
+                <button type="button" class="btn-pildora" onclick="window.open('../prepiking/PRINCIPAL/ordenes.html', '_blank')">Abrir App ⭧</button>
                 <button type="button" class="btn-pildora" onclick="window.toggleDrawer()">✕</button>
             </div>
         </div>
@@ -1953,6 +2017,104 @@
     <script src="../JS/auditoria_citas.js" defer></script>
     <script src="../JS/psfu_seguimiento.js" defer></script>
     <script src="../JS/lepa_admin.js" defer></script>
+    <script type="module">
+        import "../JS/shared/firebase_sync.js";
+        import { mountTeamTasksPanel, PARTICIPANTES_EQUIPO } from "../JS/shared/team_tasks.js";
+        import { mountIdeaGaeseonPanel } from "../JS/shared/idea_gaeseon.js";
+
+        let tasksCtrl = null;
+        let gaeseonCtrl = null;
+
+        function actualizarResumenDashboardTareas(summary) {
+            if (!summary || !summary.totales) return;
+            const t = summary.totales;
+            const atencion = (t.vencidas || 0) + (t.paraHoy || 0) + (t.porRevisar || 0);
+            const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+            set("dash-tareas-vencidas", t.vencidas || 0);
+            set("dash-tareas-hoy", t.paraHoy || 0);
+            set("dash-tareas-proximas", t.proximas || 0);
+            set("dash-tareas-revisar", t.porRevisar || 0);
+            const pill = document.getElementById("dash-tareas-atencion-pill");
+            if (pill) {
+                pill.textContent = `${atencion} por atender (${t.total || 0} abiertas)`;
+                pill.style.color = (t.vencidas || 0) > 0 ? "var(--color-error)" : "var(--texto-principal)";
+            }
+            const dockBadge = document.getElementById("badgeTareasAdmin");
+            if (dockBadge) {
+                dockBadge.textContent = String(atencion);
+                dockBadge.classList.toggle("oculto", atencion <= 0);
+            }
+        }
+
+        function actualizarResumenGaeseon(ideas) {
+            const nuevas = (Array.isArray(ideas) ? ideas : []).filter((i) => i && i.estado === "Nueva / En revisión").length;
+            const el = document.getElementById("dash-gaeseon-nuevas");
+            if (el) el.textContent = String(nuevas);
+            const badge = document.getElementById("badgeGaeseonAdmin");
+            if (badge) {
+                badge.textContent = String(nuevas);
+                badge.classList.toggle("oculto", nuevas <= 0);
+            }
+        }
+
+        function iniciarGerenciaHubs(intento = 0) {
+            if (!window.appPython) {
+                if (intento < 20) setTimeout(() => iniciarGerenciaHubs(intento + 1), 250);
+                return;
+            }
+            const db = window.appPython.database();
+            const tasksEl = document.getElementById("adminTeamTasksMount");
+            const gaeseonEl = document.getElementById("adminIdeaGaeseonMount");
+
+            if (tasksEl && !tasksCtrl) {
+                tasksCtrl = mountTeamTasksPanel(tasksEl, {
+                    db,
+                    rolId: "admin:main",
+                    isSupervisor: true,
+                    onTasksLoaded: (_tasks, summary) => actualizarResumenDashboardTareas(summary),
+                    onIdeaConverted: async (ideaId, taskId) => {
+                        if (gaeseonCtrl) await gaeseonCtrl.markConverted(ideaId, taskId);
+                    }
+                });
+            }
+
+            if (gaeseonEl && !gaeseonCtrl) {
+                gaeseonCtrl = mountIdeaGaeseonPanel(gaeseonEl, {
+                    db,
+                    rolId: "admin:main",
+                    isGerencia: true,
+                    defaultNombre: "Gerencia",
+                    defaultArea: "Administración",
+                    onIdeasLoaded: (ideas) => actualizarResumenGaeseon(ideas),
+                    onConvertToTask: (prefill) => {
+                        if (typeof window.cambiarVistaAdmin === "function") {
+                            window.cambiarVistaAdmin("equipo");
+                        }
+                        if (tasksCtrl) tasksCtrl.openCreateForm(prefill);
+                    }
+                });
+            }
+
+            window.HyundaiGerenciaHubs = {
+                PARTICIPANTES_EQUIPO,
+                refreshTasks: () => tasksCtrl?.refresh(),
+                refreshGaeseon: async () => {
+                    await gaeseonCtrl?.refresh();
+                    actualizarResumenGaeseon(gaeseonCtrl?.getIdeas?.());
+                },
+                refreshAll: async () => {
+                    await Promise.allSettled([tasksCtrl?.refresh(), gaeseonCtrl?.refresh()]);
+                    actualizarResumenGaeseon(gaeseonCtrl?.getIdeas?.());
+                }
+            };
+        }
+
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", () => iniciarGerenciaHubs());
+        } else {
+            iniciarGerenciaHubs();
+        }
+    </script>
     <!-- #endregion -->
 </body>
 </html>

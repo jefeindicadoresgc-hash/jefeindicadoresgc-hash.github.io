@@ -10,36 +10,92 @@ let archivosCarpetaPendientes = [];
 
 // #region 2. TELEMETRÍA DE ÓRDENES AL DÍA (FIREBASE EN VIVO)
 
-// #region 2.1 LISTENERS DE NOTAS Y EXCEL COMPARTIDO (DIFERIDOS EN ARRANQUE)
+// #region 2.1 TELEMETRÍA DE NOTAS Y EXCEL COMPARTIDO (R2: ONCE + EXCEL_META + POLLING 90s)
 let telemetriaOrdenesIniciada = false;
+let telemetriaPoller = null;
+let ultimoExcelMetaToken = null;
+
+window.refrescarTelemetriaOrdenes = async function (force = false) {
+    if (!window.database) return;
+    const statusEl = document.getElementById('sync-status');
+
+    try {
+        const [notasSnap, metaSnap] = await Promise.all([
+            window.database.ref('notas').once('value'),
+            window.database.ref('excel_meta').once('value').catch(() => null)
+        ]);
+
+        window.DB_NOTAS_COMPARTIDAS = notasSnap?.val() || {};
+
+        const meta = metaSnap && typeof metaSnap.val === 'function' ? metaSnap.val() : null;
+        const token = meta
+            ? `${meta.fecha_subida || meta.timestamp || meta.ts || meta.hash || JSON.stringify(meta)}`
+            : null;
+
+        const debeDescargarExcel = force || window.ultimoExcelOrdenes === null || !token || token !== ultimoExcelMetaToken;
+        if (debeDescargarExcel) {
+            const excelSnap = await window.database.ref('excel_compartido').once('value');
+            const datosEnNube = excelSnap?.val();
+            if (datosEnNube && datosEnNube.datos_json) {
+                const excelData = window.safeJSONParse(datosEnNube.datos_json, null);
+                if (Array.isArray(excelData)) {
+                    window.ultimoExcelOrdenes = excelData;
+                    ultimoExcelMetaToken = token || `${datosEnNube.fecha_subida || datosEnNube.ts || 'loaded'}`;
+                    if (statusEl) statusEl.innerText = `● En línea (Última carga: ${datosEnNube.fecha_subida || 'Reciente'})`;
+                    window.analizarDatos(excelData);
+                    return;
+                } else if (statusEl) {
+                    statusEl.innerText = "○ Formato de datos inválido en la nube.";
+                }
+            } else if (statusEl) {
+                statusEl.innerText = "○ Esperando datos del equipo...";
+            }
+        }
+
+        if (window.ultimoExcelOrdenes) {
+            window.analizarDatos(window.ultimoExcelOrdenes);
+        }
+    } catch (err) {
+        console.error("Error leyendo telemetría de órdenes:", err);
+    }
+};
+
 window.activarTelemetriaOrdenes = function () {
     if (telemetriaOrdenesIniciada || !window.database) return;
     telemetriaOrdenesIniciada = true;
 
-    window.database.ref('notas').on('value', (snapshot) => {
-        window.DB_NOTAS_COMPARTIDAS = snapshot.val() || {};
-        if (window.ultimoExcelOrdenes) {
-            window.analizarDatos(window.ultimoExcelOrdenes);
-        }
-    }, (err) => console.error("Error leyendo notas:", err));
-
-    window.database.ref('excel_compartido').on('value', (snapshot) => {
-        const datosEnNube = snapshot.val();
-        const statusEl = document.getElementById('sync-status');
-
-        if (datosEnNube && datosEnNube.datos_json) {
-            const excelData = window.safeJSONParse(datosEnNube.datos_json, null);
-            if (Array.isArray(excelData)) {
-                window.ultimoExcelOrdenes = excelData;
-                if (statusEl) statusEl.innerText = `● En línea (Última carga: ${datosEnNube.fecha_subida || 'Reciente'})`;
-                window.analizarDatos(excelData);
-            } else if (statusEl) {
-                statusEl.innerText = "○ Formato de datos inválido en la nube.";
+    if (window.HyundaiSync && typeof window.HyundaiSync.createPeriodicPoller === 'function') {
+        telemetriaPoller = window.HyundaiSync.createPeriodicPoller({
+            intervalMs: 90000,
+            immediate: true,
+            onTick: () => window.refrescarTelemetriaOrdenes(false)
+        }).start();
+    } else {
+        window.refrescarTelemetriaOrdenes(true);
+        let timerId = null;
+        const arm = () => {
+            if (timerId) clearInterval(timerId);
+            if (document.visibilityState === 'hidden') return;
+            timerId = setInterval(() => {
+                if (document.visibilityState === 'hidden') {
+                    clearInterval(timerId);
+                    timerId = null;
+                    return;
+                }
+                window.refrescarTelemetriaOrdenes(false);
+            }, 90000);
+            if (timerId && typeof timerId.unref === 'function') timerId.unref();
+        };
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') {
+                if (timerId) { clearInterval(timerId); timerId = null; }
+            } else {
+                arm();
+                window.refrescarTelemetriaOrdenes(false);
             }
-        } else if (statusEl) {
-            statusEl.innerText = "○ Esperando datos del equipo...";
-        }
-    }, (err) => console.error("Error leyendo excel_compartido:", err));
+        });
+        arm();
+    }
 };
 
 document.addEventListener("DOMContentLoaded", () => {
