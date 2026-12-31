@@ -216,7 +216,7 @@ test('R6 mountTeamTasksPanel UI flow: Ayudante marks ready -> Líder sends to re
     await flush();
     assert.equal(fbMock.getRtdb(PYTHON_DB_URL, 'equipo_tareas/t100/estado'), 'devuelta');
 
-    // Líder re-submits, Supervisor approves
+    // Líder re-submits, Supervisor approves (permanently deletes task node)
     await pLid.refresh();
     cLid.querySelector('[data-action="lider-terminar"][data-id="t100"]').click();
     await flush();
@@ -225,9 +225,8 @@ test('R6 mountTeamTasksPanel UI flow: Ayudante marks ready -> Líder sends to re
     cSup.querySelector('[data-action="sup-aprobar"][data-id="t100"]').click();
     await flush();
 
-    const closed = fbMock.getRtdb(PYTHON_DB_URL, 'equipo_tareas/t100');
-    assert.equal(closed.estado, 'aprobada');
-    assert.ok(closed.cerradoTs > 0);
+    const deleted = fbMock.getRtdb(PYTHON_DB_URL, 'equipo_tareas/t100');
+    assert.equal(deleted, null, 'Approving a task must permanently remove equipo_tareas/{id} from RTDB');
 
     pAy.destroy();
     pLid.destroy();
@@ -456,6 +455,134 @@ test('R6 & R7 Agency-wide integration: Idea Gaeseon in ALL apps/pages, Mis Tarea
         assert.equal(capturedSummary.totales.paraHoy, 1);
         assert.equal(capturedSummary.totales.vencidas, 1);
         ctrl.destroy();
+    } finally {
+        env.cleanup();
+    }
+});
+
+test('R6 Refacciones -> Gerencia flow: en_proceso, photo evidence + lightbox, compactMobile/hideHistory, hard delete on approve & Gerencia review badges', async () => {
+    const fbMock = createFirebaseMock();
+    const tinyPngDataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==';
+
+    fbMock.seedRtdb(PYTHON_DB_URL, 'equipo_tareas/tRef200', {
+        id: 'tRef200',
+        titulo: 'Ordenar anaquel C1',
+        objetivo: 'Acomodar filtros por nivel y mandar foto',
+        prioridad: 'Urgente',
+        fechaCompromiso: '2026-12-30',
+        creadoPorId: 'admin:main',
+        creadoPorNombre: 'Gerencia',
+        liderId: 'refacciones:area',
+        liderNombre: 'Almacén / Refacciones',
+        liderNota: 'Nivel 1 y Nivel 2',
+        ayudantes: [],
+        estado: 'pendiente',
+        creadoTs: 2000
+    });
+
+    const { env, tasksMod } = loadSharedModules(fbMock);
+    const db = fbMock.getDb(PYTHON_DB_URL);
+
+    try {
+        assert.equal(tasksMod.TASK_STATUS_LABELS.en_proceso, 'En proceso');
+
+        // Mock FileReader for offline photo upload test
+        env.window.FileReader = class MockFileReader {
+            readAsDataURL(file) {
+                this.result = file._mockDataUrl || tinyPngDataUrl;
+                if (typeof this.onload === 'function') this.onload();
+            }
+        };
+
+        // 1. Refacciones panel in compactMobile + hideHistory + allowPhotoEvidence mode
+        const cRef = env.document.createElement('div');
+        env.document.body.appendChild(cRef);
+        const pRef = tasksMod.mountTeamTasksPanel(cRef, {
+            db,
+            rolId: 'refacciones:area',
+            isSupervisor: false,
+            hideRefreshBtn: true,
+            hideHistory: true,
+            allowPhotoEvidence: true,
+            compactMobile: true
+        });
+        await flush();
+
+        assert.equal(cRef.querySelector('[data-tt-action="refresh"]'), null);
+        assert.equal(cRef.querySelector('[data-tt-action="toggle-hist"]'), null);
+        const card = cRef.querySelector('.tt-compact-card[data-task-id="tRef200"]');
+        assert.ok(card, 'Compact card must render');
+        assert.equal(card.classList.contains('is-expanded'), false, 'Compact card starts collapsed');
+
+        // Expand card, mark En proceso
+        cRef.querySelector('[data-tt-toggle="tRef200"]').click();
+        assert.ok(cRef.querySelector('.tt-compact-card.is-expanded'));
+        cRef.querySelector('[data-action="lider-en-proceso"][data-id="tRef200"]').click();
+        await flush();
+        assert.equal(fbMock.getRtdb(PYTHON_DB_URL, 'equipo_tareas/tRef200/estado'), 'en_proceso');
+        assert.match(cRef.textContent, /En proceso/);
+
+        // Upload photo evidence & send to review
+        const fileInput = cRef.querySelector('[data-photo-input="tRef200"]');
+        assert.ok(fileInput, 'Photo input must be present for Refacciones');
+        fileInput.files = [{ _mockDataUrl: tinyPngDataUrl }];
+        fileInput.dispatchEvent(new env.window.Event('change'));
+        await flush();
+
+        assert.equal(fbMock.getRtdb(PYTHON_DB_URL, 'equipo_tareas/tRef200/evidenciaFoto'), tinyPngDataUrl);
+        assert.ok(fbMock.getRtdb(PYTHON_DB_URL, 'equipo_tareas/tRef200/evidenciaFotoTs') > 0);
+
+        cRef.querySelector('[data-lider-nota="tRef200"]').value = 'Anaquel ordenado con foto';
+        cRef.querySelector('[data-action="lider-terminar"][data-id="tRef200"]').click();
+        await flush();
+        assert.equal(fbMock.getRtdb(PYTHON_DB_URL, 'equipo_tareas/tRef200/estado'), 'lista_para_revisar');
+
+        // 2. Gerencia Supervisor sees thumbnail, opens lightbox, then approves (permanently deleting task + photo)
+        const cSup = env.document.createElement('div');
+        env.document.body.appendChild(cSup);
+        const pSup = tasksMod.mountTeamTasksPanel(cSup, {
+            db,
+            rolId: 'admin:main',
+            isSupervisor: true
+        });
+        await flush();
+
+        const thumbBtn = cSup.querySelector('[data-photo-view="tRef200"]');
+        assert.ok(thumbBtn, 'Gerencia must see photo evidence thumbnail button');
+        thumbBtn.click();
+        assert.ok(cSup.querySelector('.tt-lightbox'), 'Clicking thumbnail must open lightbox modal');
+        cSup.querySelector('[data-tt-action="close-lightbox"]').click();
+        assert.equal(cSup.querySelector('.tt-lightbox'), null, 'Closing lightbox must dismiss modal');
+
+        // Return to Refacciones and verify devuelta -> en_proceso works too
+        cSup.querySelector('[data-sup-obs="tRef200"]').value = 'Falta nivel 3';
+        cSup.querySelector('[data-action="sup-regresar"][data-id="tRef200"]').click();
+        await flush();
+        assert.equal(fbMock.getRtdb(PYTHON_DB_URL, 'equipo_tareas/tRef200/estado'), 'devuelta');
+
+        await pRef.refresh();
+        assert.match(cRef.textContent, /Falta nivel 3/);
+        cRef.querySelector('[data-action="lider-en-proceso"][data-id="tRef200"]').click();
+        await flush();
+        assert.equal(fbMock.getRtdb(PYTHON_DB_URL, 'equipo_tareas/tRef200/estado'), 'en_proceso');
+
+        cRef.querySelector('[data-action="lider-terminar"][data-id="tRef200"]').click();
+        await flush();
+        await pSup.refresh();
+        cSup.querySelector('[data-action="sup-aprobar"][data-id="tRef200"]').click();
+        await flush();
+
+        assert.equal(fbMock.getRtdb(PYTHON_DB_URL, 'equipo_tareas/tRef200'), null, 'Task and photo evidence must be permanently deleted on approval');
+
+        // 3. Structural checks for Gerencia PC/Mobile review badges and SW versions
+        const readRel = (rel) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
+        assert.ok(readRel('erick-kpi_hyundai/index.html').includes('dash-tareas-revisar-ref'));
+        assert.ok(readRel('erick-kpi_hyundai/index.html').includes('btnDashTareasRevisarBadge'));
+        assert.ok(readRel('movil/index.html').includes('homeTareasRevisarAlert'));
+        assert.match(readRel('movil/sw.js'), /kpi-hyundai-movil-v13/);
+
+        pRef.destroy();
+        pSup.destroy();
     } finally {
         env.cleanup();
     }

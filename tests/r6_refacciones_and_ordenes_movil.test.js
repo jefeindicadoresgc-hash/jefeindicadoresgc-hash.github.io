@@ -141,6 +141,21 @@ test('R4 movil-refacciones: omits excluded modules/VIN history, unlocks Cotizado
         ventas: { mostrador: { obj: 100000, venta: 80000, costo: 50000 }, taller: { obj: 200000, venta: 210000, costo: 120000 } },
         compras: { MOBIS: { obj: 150000, real: 155000 } }
     });
+    fbMock.seedRtdb(PYTHON_DB_URL, 'equipo_tareas', {
+        tRef1: {
+            id: 'tRef1',
+            titulo: 'Revisar anaquel A1',
+            objetivo: 'Validar etiquetas de nivel 1',
+            prioridad: 'Urgente',
+            fechaCompromiso: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`,
+            creadoPorId: 'admin:main',
+            liderId: 'refacciones:area',
+            liderNombre: 'Almacén / Refacciones',
+            ayudantes: [],
+            estado: 'pendiente',
+            creadoTs: 1000
+        }
+    });
 
     const env = createBrowserEnv({ htmlPath: 'movil-refacciones/index.html', firebaseMock: fbMock });
     loadEsModule('movil-refacciones/app.js', env, { extraStubs: buildExtendedStubs(fbMock, fsStore) });
@@ -287,10 +302,23 @@ test('R4 movil-refacciones: omits excluded modules/VIN history, unlocks Cotizado
         assert.equal(env.document.querySelector('#movilGaeseonRoot [data-ig-action="refresh"]'), null);
         assert.equal(env.document.querySelector('#movilGaeseonRoot .ig-card'), null);
 
-        // Tasks hides redundant refresh button in movil-refacciones
+        // Tasks: badge on bottom nav, compact expandable card, hidden refresh & history, En proceso + photo upload
+        const badgeTareas = env.document.getElementById('navBadgeTareas');
+        assert.ok(badgeTareas, '#navBadgeTareas must exist on bottom nav');
+        assert.equal(badgeTareas.textContent.trim(), '1', '#navBadgeTareas must count pending Gerencia tasks for Refacciones');
+        assert.equal(badgeTareas.classList.contains('oculto'), false);
+
         env.document.querySelector('[data-nav="tareas"]').click();
         await flush(30);
         assert.equal(env.document.querySelector('#movilTareasRoot [data-tt-action="refresh"]'), null, 'Redundant refresh btn must be hidden in movil-refacciones tasks');
+        assert.equal(env.document.querySelector('#movilTareasRoot [data-tt-action="toggle-hist"]'), null, 'History search btn must be hidden in movil-refacciones tasks');
+        assert.ok(env.document.querySelector('#movilTareasRoot .tt-compact-card[data-task-id="tRef1"]'), 'Refacciones tasks must render compact expandable cards');
+        env.document.querySelector('#movilTareasRoot [data-tt-toggle="tRef1"]').click();
+        assert.ok(env.document.querySelector('#movilTareasRoot .tt-compact-card.is-expanded'), 'Tapping toggle must expand compact task card');
+        assert.ok(env.document.querySelector('#movilTareasRoot [data-photo-input="tRef1"]'), 'Refacciones must expose photo evidence input');
+        env.document.querySelector('#movilTareasRoot [data-action="lider-en-proceso"][data-id="tRef1"]').click();
+        await flush(30);
+        assert.equal(fbMock.getRtdb(PYTHON_DB_URL, 'equipo_tareas/tRef1/estado'), 'en_proceso');
 
         env.document.querySelector('[data-nav="layout"]').click();
         env.document.querySelector('[data-shelf-key="A1"]').click();
@@ -298,7 +326,7 @@ test('R4 movil-refacciones: omits excluded modules/VIN history, unlocks Cotizado
         assert.ok(env.document.querySelector('.rack-item-card.lvl-1'), 'Rack part card must have lvl-1 class');
 
         const swTxt = fs.readFileSync(path.join(REPO_ROOT, 'movil-refacciones/sw.js'), 'utf8');
-        assert.match(swTxt, /refacciones-hyundai-movil-v6/);
+        assert.match(swTxt, /refacciones-hyundai-movil-v7/);
     } finally {
         env.cleanup();
     }

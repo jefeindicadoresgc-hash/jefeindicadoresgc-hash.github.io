@@ -1015,10 +1015,12 @@
                 setTxt('homeLepaSub', lepa.pendientes[0].texto || 'Toca para revisar y marcar Enterado');
             }
         }
-        const totalAlertasNav = lepa.pendientes.length + (p.totalOmisiones > 0 ? 1 : 0);
+        const tareasRev = Number(window.MKPI_TAREAS_REVISAR || 0);
+        const sumaBadge = lepa.pendientes.length + tareasRev;
+        const totalAlertasNav = sumaBadge + (p.totalOmisiones > 0 ? 1 : 0);
         const navB = $('navAlertBadge');
         if (navB) {
-            navB.textContent = lepa.pendientes.length > 0 ? (lepa.pendientes.length > 9 ? '9+' : String(lepa.pendientes.length)) : '!';
+            navB.textContent = sumaBadge > 0 ? (sumaBadge > 9 ? '9+' : String(sumaBadge)) : '!';
             navB.classList.toggle('oculto', totalAlertasNav === 0);
         }
         const modB = $('modLepaBadge');

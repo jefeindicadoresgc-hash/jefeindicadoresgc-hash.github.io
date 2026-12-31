@@ -155,8 +155,9 @@
                         <div class="ht-pill venc"><strong id="homeTareasVencidas">0</strong>Vencidas</div>
                         <div class="ht-pill hoy"><strong id="homeTareasHoy">0</strong>Para hoy</div>
                         <div class="ht-pill prox"><strong id="homeTareasProximas">0</strong>Próximas</div>
-                        <div class="ht-pill rev"><strong id="homeTareasRevisar">0</strong>Por revisar</div>
+                        <div class="ht-pill rev" id="homeTareasRevisarPill"><strong id="homeTareasRevisar">0</strong>Por revisar</div>
                     </div>
+                    <div id="homeTareasRevisarAlert" class="home-tareas-rev-alert oculto"></div>
                 </button>
 
                 <!-- Encabezado editorial sutil sobre las repisas -->
@@ -1246,24 +1247,48 @@
         let tasksCtrl = null;
         let gaeseonCtrl = null;
 
-        function actualizarHomeTareas(summary) {
+        function actualizarHomeTareas(tasks, summary) {
             if (!summary || !summary.totales) return;
+            const lista = Array.isArray(tasks) ? tasks : [];
             const t = summary.totales;
-            const atencion = (t.vencidas || 0) + (t.paraHoy || 0) + (t.porRevisar || 0);
+            const revisarList = lista.filter((x) => x && x.estado === "lista_para_revisar");
+            const refRevisar = revisarList.filter((x) => x.liderId === "refacciones:area");
+            const refConFoto = refRevisar.filter((x) => Boolean(x.evidenciaFoto)).length;
+            const porRevisar = t.porRevisar || revisarList.length || 0;
+            const atencion = (t.vencidas || 0) + (t.paraHoy || 0) + porRevisar;
             const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
             set("homeTareasVencidas", t.vencidas || 0);
             set("homeTareasHoy", t.paraHoy || 0);
             set("homeTareasProximas", t.proximas || 0);
-            set("homeTareasRevisar", t.porRevisar || 0);
+            set("homeTareasRevisar", porRevisar);
+            const revPill = document.getElementById("homeTareasRevisarPill");
+            if (revPill) revPill.classList.toggle("has-alert", porRevisar > 0);
+            const revAlert = document.getElementById("homeTareasRevisarAlert");
+            if (revAlert) {
+                revAlert.classList.toggle("oculto", porRevisar <= 0);
+                if (refRevisar.length > 0) {
+                    revAlert.textContent = `🔎 ${porRevisar} por revisar · Refacciones (${refRevisar.length}${refConFoto > 0 ? ` · 📷 ${refConFoto} foto${refConFoto > 1 ? "s" : ""}` : ""})`;
+                } else if (porRevisar > 0) {
+                    revAlert.textContent = `🔎 ${porRevisar} tarea${porRevisar > 1 ? "s" : ""} lista${porRevisar > 1 ? "s" : ""} para revisar`;
+                }
+            }
             const b = document.getElementById("homeTareasAtencionBadge");
             if (b) {
-                b.textContent = `${atencion} por atender`;
-                b.classList.toggle("alerta", (t.vencidas || 0) > 0);
+                b.textContent = porRevisar > 0 ? `${porRevisar} por revisar` : `${atencion} por atender`;
+                b.classList.toggle("alerta", (t.vencidas || 0) > 0 || porRevisar > 0);
             }
             const modB = document.getElementById("modTareasBadge");
             if (modB) {
-                modB.textContent = atencion > 9 ? "9+" : String(atencion);
-                modB.classList.toggle("oculto", atencion <= 0);
+                const badgeVal = porRevisar > 0 ? porRevisar : atencion;
+                modB.textContent = badgeVal > 9 ? "9+" : String(badgeVal);
+                modB.classList.toggle("oculto", badgeVal <= 0);
+                modB.classList.toggle("is-review", porRevisar > 0);
+            }
+            window.MKPI_TAREAS_REVISAR = porRevisar;
+            const navB = document.getElementById("navAlertBadge");
+            if (navB && porRevisar > 0 && navB.classList.contains("oculto")) {
+                navB.textContent = porRevisar > 9 ? "9+" : String(porRevisar);
+                navB.classList.remove("oculto");
             }
         }
 
@@ -1297,7 +1322,7 @@
                     db,
                     rolId: "admin:main",
                     isSupervisor: true,
-                    onTasksLoaded: (_tasks, summary) => actualizarHomeTareas(summary),
+                    onTasksLoaded: (tasks, summary) => actualizarHomeTareas(tasks, summary),
                     onIdeaConverted: async (ideaId, taskId) => {
                         if (gaeseonCtrl) await gaeseonCtrl.markConverted(ideaId, taskId);
                     }

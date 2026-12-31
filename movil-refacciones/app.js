@@ -31,7 +31,7 @@ import {
     validarUsuarioOrdenesApp,
     extraerCamposOrden
 } from "../JS/shared/ordenes_movil_core.js";
-import { mountTeamTasksPanel } from "../JS/shared/team_tasks.js";
+import { mountTeamTasksPanel, filterTasksForView } from "../JS/shared/team_tasks.js";
 import { mountIdeaGaeseonPanel } from "../JS/shared/idea_gaeseon.js";
 
 // =========================================================================
@@ -200,6 +200,7 @@ let highlightedAnaquelKey = "";
 // Prepiking & Órdenes
 let citasCache = {};
 let ideasKaizenCache = {};
+let tareasCache = [];
 let prepDia = "manana";
 let prepEstado = "todos";
 
@@ -461,6 +462,7 @@ function cerrarSesion() {
     if (poller) { poller.stop(); poller = null; }
     if (tareasCtrl) { tareasCtrl.destroy(); tareasCtrl = null; }
     if (gaeseonCtrl) { gaeseonCtrl.destroy(); gaeseonCtrl = null; }
+    tareasCache = [];
     document.getElementById("appShell").classList.add("oculto");
     document.getElementById("authGate").classList.remove("oculto");
     const inp = document.getElementById("authKeyInput");
@@ -1676,6 +1678,13 @@ function actualizarBadgesNav() {
     const audPend = 0;
     const totalMenu = ordPend + kaizenPend + vacPend + audPend;
 
+    const tareasPend = filterTasksForView(tareasCache, {
+        rolId: "refacciones:area",
+        isSupervisor: false,
+        includeClosed: false
+    }).filter((t) => t.estado === "pendiente" || t.estado === "en_proceso" || t.estado === "devuelta").length;
+
+    setBadge("navBadgeTareas", tareasPend);
     setBadge("navBadgeOrdenes", ordPend);
     setBadge("navBadgeKaizen", kaizenPend);
     setBadge("navBadgeVacaciones", vacPend);
@@ -1794,7 +1803,7 @@ const VIEW_TITLES = {
     prepiking: "Prepiking",
     tareas: "Tareas",
     ordenes: "Órdenes",
-    kaizen: "Ideas Kaizen",
+    kaizen: "Idea Gaeseon",
     planta: "Ventas y Compras",
     vacaciones: "Vacaciones y permisos",
     auditoria: "Auditoría"
@@ -1809,7 +1818,14 @@ function asegurarPanelTareas() {
                 rtdbApi,
                 rolId: "refacciones:area",
                 isSupervisor: false,
-                hideRefreshBtn: true
+                hideRefreshBtn: true,
+                hideHistory: true,
+                allowPhotoEvidence: true,
+                compactMobile: true,
+                onTasksLoaded: (list) => {
+                    tareasCache = Array.isArray(list) ? list : [];
+                    actualizarBadgesNav();
+                }
             });
         }
     }
@@ -2009,7 +2025,7 @@ function registrarEventosDOM() {
                 cargarCatalogoBaseFirestore(),
                 poller ? poller.refreshNow({ force: true }) : sincronizarDatosOperativos()
             ]);
-            if (tareasCtrl && vistaActual === "tareas") await tareasCtrl.refresh();
+            if (tareasCtrl) await tareasCtrl.refresh();
             if (gaeseonCtrl && vistaActual === "kaizen") await gaeseonCtrl.refresh();
             if (vistaActual === "planta") await cargarPlantaConsulta();
             showToast("Datos actualizados ✓");

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'refacciones-hyundai-movil-v6';
+const CACHE_NAME = 'refacciones-hyundai-movil-v7';
 const SHELL_ASSETS = [
   './',
   './index.html',

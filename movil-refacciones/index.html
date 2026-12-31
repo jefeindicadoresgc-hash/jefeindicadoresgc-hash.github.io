@@ -222,7 +222,7 @@
 
             <!-- ==================== VISTA 4: TAREAS (4ta PESTAÑA PRINCIPAL) ==================== -->
             <section id="view-tareas" class="r-view" data-tab-index="3">
-                <div id="movilTareasRoot" class="card"></div>
+                <div id="movilTareasRoot" class="tareas-panel-host"></div>
             </section>
 
             <!-- ==================== VISTAS DEL MENÚ HAMBURGUESA ==================== -->
@@ -356,13 +356,14 @@
                 <span>Prepiking</span>
                 <span class="nav-badge oculto" id="navBadgePrepiking">0</span>
             </button>
-            <button type="button" class="nav-item" data-nav="tareas">
+            <button type="button" class="nav-item nav-rel" data-nav="tareas">
                 <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="9" cy="7" r="3.5"/>
                     <path d="M2 20c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5"/>
                     <polyline points="17 11 19 13 23 9"/>
                 </svg>
                 <span>Tareas</span>
+                <span class="nav-badge oculto" id="navBadgeTareas">0</span>
             </button>
         </nav>
     </div>
@@ -395,7 +396,7 @@
                         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
                     </span>
                     <span class="menu-item-txt">
-                        <strong>Ideas Kaizen</strong>
+                        <strong>Idea Gaeseon</strong>
                         <small>Propuestas de mejora continua</small>
                     </span>
                     <span class="menu-item-badge oculto" id="navBadgeKaizen">0</span>

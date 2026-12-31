@@ -1177,6 +1177,52 @@ html, body {
 .tap-btn.tap-info { background: var(--info-bg); color: var(--info); border-color: rgba(0, 102, 204, 0.3); }
 .tap-btn.is-current { box-shadow: inset 0 0 0 1.8px currentColor; }
 
+/* ==================== 6B. TAREAS COMPACTAS MÓVIL ==================== */
+.tareas-panel-host {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.tareas-panel-host .tt-toolbar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    padding: 11px 13px;
+    box-shadow: var(--shadow-card);
+}
+.tareas-panel-host .tt-h {
+    font-size: 0.96rem;
+    color: var(--ink);
+}
+.tareas-panel-host .tt-msg-fb:empty {
+    display: none;
+}
+.tareas-panel-host .tt-compact-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    padding: 12px;
+    box-shadow: var(--shadow-card);
+}
+.tareas-panel-host .tt-c-details {
+    background: var(--surface-2);
+}
+.tareas-panel-host .tt-input {
+    border-color: var(--border-strong);
+    border-radius: 11px;
+    padding: 10px 11px;
+    min-height: 40px;
+    font-size: 0.88rem;
+}
+.tareas-panel-host .tt-photo-label {
+    min-height: 38px;
+    padding: 7px 13px;
+}
+.tareas-panel-host .tt-c-actions .tt-btn {
+    min-height: 40px;
+    font-size: 0.78rem;
+}
+
 /* ==================== 7. TABLA SOLO CONSULTA (PLANTA) & VISTAS BASE ==================== */
 .table-scroll {
     overflow-x: auto;

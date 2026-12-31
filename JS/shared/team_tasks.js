@@ -32,10 +32,92 @@ export const TASK_PRIORITIES = ["Normal", "Urgente"];
 
 export const TASK_STATUS_LABELS = {
     pendiente: "Pendiente",
+    en_proceso: "En proceso",
     lista_para_revisar: "Por revisar",
     aprobada: "Aprobada",
     devuelta: "Devuelta"
 };
+
+export function estimateDataUrlBytes(dataUrl) {
+    const s = String(dataUrl || "");
+    const commaIdx = s.indexOf(",");
+    if (commaIdx < 0) return s.length;
+    const b64 = s.slice(commaIdx + 1);
+    return Math.ceil((b64.length * 3) / 4);
+}
+
+export async function compressImageFileToDataUrl(file, {
+    maxDim = 900,
+    quality = 0.68,
+    maxBytes = 120 * 1024
+} = {}) {
+    if (!file) throw new Error("No se seleccionó ninguna imagen.");
+
+    const readFileAsDataUrl = (f) => new Promise((resolve, reject) => {
+        if (typeof f === "string" && f.startsWith("data:image/")) {
+            resolve(f);
+            return;
+        }
+        if (typeof FileReader === "undefined") {
+            reject(new Error("El navegador no soporta lectura de archivos."));
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
+        reader.readAsDataURL(f);
+    });
+
+    const rawDataUrl = await readFileAsDataUrl(file);
+    if (!rawDataUrl || !rawDataUrl.startsWith("data:image/")) {
+        throw new Error("El archivo seleccionado no es una imagen válida.");
+    }
+
+    if (typeof document === "undefined" || typeof Image === "undefined") {
+        return rawDataUrl;
+    }
+
+    try {
+        const img = await new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => resolve(image);
+            image.onerror = () => reject(new Error("No se pudo decodificar la imagen."));
+            image.src = rawDataUrl;
+        });
+
+        const origW = img.naturalWidth || img.width || 0;
+        const origH = img.naturalHeight || img.height || 0;
+        if (!origW || !origH) return rawDataUrl;
+
+        const canvas = document.createElement("canvas");
+        const ctx = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
+        if (!ctx) return rawDataUrl;
+
+        let scale = Math.min(1, maxDim / Math.max(origW, origH));
+        let curQ = Math.min(0.92, Math.max(0.35, Number(quality) || 0.68));
+        let outUrl = rawDataUrl;
+
+        for (let attempt = 0; attempt < 5; attempt++) {
+            const w = Math.max(1, Math.round(origW * scale));
+            const h = Math.max(1, Math.round(origH * scale));
+            canvas.width = w;
+            canvas.height = h;
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            outUrl = canvas.toDataURL("image/jpeg", curQ);
+            if (estimateDataUrlBytes(outUrl) <= maxBytes) break;
+            if (curQ > 0.44) {
+                curQ = Math.max(0.38, Number((curQ - 0.1).toFixed(2)));
+            } else {
+                scale *= 0.8;
+            }
+        }
+        return outUrl;
+    } catch {
+        return rawDataUrl;
+    }
+}
 
 export function getParticipanteNombre(id) {
     const found = PARTICIPANTES_EQUIPO.find((p) => p.id === id);
@@ -395,9 +477,45 @@ function injectTeamTasksStyles() {
         .tt-badge.para_hoy { background: #fef3c7; color: #92400e; }
         .tt-badge.proxima { background: #dcfce7; color: #166534; }
         .tt-badge.por_revisar { background: #dbeafe; color: #1e40af; }
+        .tt-badge.en_proceso { background: #e0f2fe; color: #0369a1; }
+        .tt-badge.devuelta { background: #ffedd5; color: #9a3412; }
         .tt-badge.aprobada { background: #e2e8f0; color: #334155; }
         .tt-badge.urgente { background: #991b1b; color: #fff; }
         .tt-badge.ayudante { background: #ede9fe; color: #5b21b6; }
+        .tt-badge.foto { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+        .tt-btn-proc { background: #0369a1; border-color: #0369a1; color: #fff; }
+        .tt-photo-box { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; }
+        .tt-photo-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .tt-photo-input { display: none; }
+        .tt-photo-label { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #002c5f; background: #eef4ff; color: #002c5f; border-radius: 999px; padding: 6px 12px; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+        .tt-photo-thumb-btn { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #cbd5e1; background: #fff; border-radius: 10px; padding: 4px 10px 4px 4px; cursor: pointer; font-size: 0.76rem; font-weight: 700; color: #0f172a; max-width: 100%; }
+        .tt-photo-thumb { width: 52px; height: 52px; object-fit: cover; border-radius: 8px; border: 1px solid #e2e8f0; display: block; flex-shrink: 0; }
+        .tt-lightbox { position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, 0.85); display: flex; align-items: center; justify-content: center; padding: 16px; }
+        .tt-lightbox-inner { background: #fff; border-radius: 16px; max-width: 94vw; max-height: 90vh; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 20px 50px rgba(0,0,0,0.4); }
+        .tt-lightbox-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+        .tt-lightbox-img { max-width: 86vw; max-height: 74vh; object-fit: contain; border-radius: 10px; display: block; margin: 0 auto; }
+        .tt-compact-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 15px; padding: 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 2px 6px rgba(15,23,42,0.04); }
+        .tt-compact-card.sem-vencida { border-left: 4px solid #dc2626; }
+        .tt-compact-card.sem-para_hoy { border-left: 4px solid #d97706; }
+        .tt-compact-card.sem-proxima { border-left: 4px solid #16a34a; }
+        .tt-compact-card.sem-por_revisar { border-left: 4px solid #2563eb; }
+        .tt-compact-card.st-en_proceso { border-left: 4px solid #0369a1; }
+        .tt-compact-card.st-devuelta { border-left: 4px solid #ea580c; }
+        .tt-c-head { display: flex; flex-direction: column; gap: 5px; cursor: pointer; }
+        .tt-c-row1 { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+        .tt-c-title { font-size: 0.92rem; font-weight: 800; color: #0f172a; line-height: 1.25; flex: 1; min-width: 0; word-break: break-word; }
+        .tt-c-pills { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; flex-shrink: 0; }
+        .tt-c-row2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .tt-c-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.78rem; color: #475569; min-width: 0; flex: 1; }
+        .tt-c-toggle { border: none; background: transparent; color: #002c5f; font-family: inherit; font-size: 0.74rem; font-weight: 700; padding: 4px 6px; border-radius: 8px; display: inline-flex; align-items: center; gap: 3px; cursor: pointer; flex-shrink: 0; }
+        .tt-c-toggle svg { transition: transform 0.18s ease; }
+        .tt-compact-card.is-expanded .tt-c-toggle svg { transform: rotate(180deg); }
+        .tt-c-obs-bar { font-size: 0.78rem; color: #9a3412; font-weight: 700; background: #ffedd5; padding: 7px 9px; border-radius: 9px; line-height: 1.32; }
+        .tt-c-details { display: none; flex-direction: column; gap: 8px; padding: 10px; border-radius: 11px; background: #f8fafc; font-size: 0.79rem; color: #334155; line-height: 1.42; }
+        .tt-compact-card.is-expanded .tt-c-details { display: flex; }
+        .tt-c-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+        .tt-c-actions.single-col { grid-template-columns: 1fr; }
+        .tt-c-actions .tt-btn { border-radius: 11px; padding: 9px 8px; min-height: 38px; text-align: center; }
         .tt-form-box, .tt-hist-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
         .tt-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
         .tt-input, .tt-select, .tt-textarea { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px 10px; font-family: inherit; font-size: 0.84rem; background: #fff; }
@@ -428,6 +546,9 @@ export function mountTeamTasksPanel(container, config = {}) {
         ? Boolean(config.isSupervisor)
         : isSupervisorRole(rolId);
     const hideRefreshBtn = Boolean(config.hideRefreshBtn);
+    const hideHistory = Boolean(config.hideHistory);
+    const compactMobile = Boolean(config.compactMobile);
+    const allowPhotoEvidence = Boolean(config.allowPhotoEvidence) || rolId === "refacciones:area";
     const rtdbClient = config.db ? createRtdbClient(config.db, config.rtdbApi || null) : null;
 
     let tasks = [];
@@ -437,6 +558,9 @@ export function mountTeamTasksPanel(container, config = {}) {
     let histQuery = { fromISO: "", toISO: "", text: "" };
     let feedbackMsg = "";
     let overrideTaskId = "";
+    let lightboxTaskId = "";
+    const expandedIds = new Set();
+    const pendingPhotos = new Map();
 
     const renderAyudantesCheckboxes = () => PARTICIPANTES_EQUIPO
         .filter((p) => !p.esSupervisor)
@@ -447,7 +571,44 @@ export function mountTeamTasksPanel(container, config = {}) {
             </label>
         `).join("");
 
-    const renderTaskCard = (task, { isAyudanteTag = false } = {}) => {
+    const getTaskPhotoUrl = (task) => pendingPhotos.get(task.id)?.dataUrl || String(task.evidenciaFoto || "");
+
+    const renderPhotoUploaderHtml = (task) => {
+        const photoUrl = getTaskPhotoUrl(task);
+        const inputId = `ttPhotoInput_${String(task.id || "").replace(/[^a-zA-Z0-9_-]/g, "")}`;
+        return `
+            <div class="tt-photo-box">
+                <div class="tt-photo-row">
+                    <input type="file" accept="image/*" capture="environment" class="tt-photo-input" id="${escapeHtml(inputId)}" data-photo-input="${escapeHtml(task.id)}">
+                    <label for="${escapeHtml(inputId)}" class="tt-photo-label">${photoUrl ? "📷 Cambiar foto" : "📷 Subir foto"}</label>
+                    <span style="font-size:0.72rem; color:#64748b;">Evidencia desde cámara o galería</span>
+                </div>
+                ${photoUrl ? `
+                    <div>
+                        <button type="button" class="tt-photo-thumb-btn" data-photo-view="${escapeHtml(task.id)}">
+                            <img src="${escapeHtml(photoUrl)}" alt="Evidencia de tarea" class="tt-photo-thumb">
+                            <span>Ver evidencia adjunta</span>
+                        </button>
+                    </div>
+                ` : ""}
+            </div>
+        `;
+    };
+
+    const renderPhotoPreviewOnlyHtml = (task) => {
+        const photoUrl = getTaskPhotoUrl(task);
+        if (!photoUrl) return "";
+        return `
+            <div class="tt-photo-row">
+                <button type="button" class="tt-photo-thumb-btn" data-photo-view="${escapeHtml(task.id)}">
+                    <img src="${escapeHtml(photoUrl)}" alt="Evidencia fotográfica" class="tt-photo-thumb">
+                    <span>📷 Evidencia fotográfica · Toca para ampliar</span>
+                </button>
+            </div>
+        `;
+    };
+
+    const renderCompactTaskCard = (task, { isAyudanteTag = false } = {}) => {
         const sem = clasificarSemaforoTarea(task, todayISO());
         const prog = getAyudantesProgress(task);
         const isLider = task.liderId === rolId;
@@ -455,8 +616,125 @@ export function mountTeamTasksPanel(container, config = {}) {
             ? task.ayudantes.find((a) => a && a.id === rolId)
             : null;
         const canAyudanteMark = Boolean(miAyudante && task.estado !== "aprobada" && task.estado !== "lista_para_revisar");
-        const canLiderClose = Boolean((isLider || (!isSupervisor && task.liderId === rolId)) && (task.estado === "pendiente" || task.estado === "devuelta"));
+        const canLiderStart = Boolean((isLider || (!isSupervisor && task.liderId === rolId)) && (task.estado === "pendiente" || task.estado === "devuelta"));
+        const canLiderClose = Boolean((isLider || (!isSupervisor && task.liderId === rolId)) && (task.estado === "pendiente" || task.estado === "en_proceso" || task.estado === "devuelta"));
+        const expanded = expandedIds.has(task.id);
+        const photoUrl = getTaskPhotoUrl(task);
+
+        let statusBadgeCls = sem;
+        let statusBadgeTxt = SEMAFORO_LABEL[sem] || sem;
+        if (task.estado === "lista_para_revisar") {
+            statusBadgeCls = "por_revisar";
+            statusBadgeTxt = TASK_STATUS_LABELS.lista_para_revisar;
+        } else if (task.estado === "devuelta") {
+            statusBadgeCls = "devuelta";
+            statusBadgeTxt = TASK_STATUS_LABELS.devuelta;
+        } else if (task.estado === "en_proceso") {
+            statusBadgeCls = "en_proceso";
+            statusBadgeTxt = TASK_STATUS_LABELS.en_proceso;
+        } else if (sem === "proxima") {
+            statusBadgeCls = "proxima";
+            statusBadgeTxt = TASK_STATUS_LABELS.pendiente;
+        }
+
+        const extraStateCls = task.estado === "en_proceso"
+            ? "st-en_proceso"
+            : (task.estado === "devuelta" ? "st-devuelta" : "");
+
+        const ayudantesHtml = Array.isArray(task.ayudantes) && task.ayudantes.length
+            ? `<div class="tt-ay-list">
+                <strong>Ayudantes (${prog.listos}/${prog.total} listos):</strong>
+                ${task.ayudantes.map((a) => `
+                    <div>
+                        ${a.listo ? "✅" : "⏳"} <strong>${escapeHtml(a.nombre)}</strong>
+                        ${a.parteAsignada ? `· ${escapeHtml(a.parteAsignada)}` : ""}
+                        ${a.notaAvance ? `<span style="color:#475569;"> — "${escapeHtml(a.notaAvance)}"</span>` : ""}
+                    </div>
+                `).join("")}
+            </div>`
+            : "";
+
+        return `
+            <article class="tt-compact-card sem-${escapeHtml(sem)} ${extraStateCls} ${expanded ? "is-expanded" : ""}" data-task-id="${escapeHtml(task.id)}">
+                <div class="tt-c-head" data-tt-toggle="${escapeHtml(task.id)}">
+                    <div class="tt-c-row1">
+                        <div class="tt-c-title">${escapeHtml(task.titulo)}</div>
+                        <div class="tt-c-pills">
+                            ${isAyudanteTag ? `<span class="tt-badge ayudante">Ayudante</span>` : ""}
+                            ${task.prioridad === "Urgente" ? `<span class="tt-badge urgente">Urgente</span>` : ""}
+                            <span class="tt-badge ${escapeHtml(statusBadgeCls)}">${escapeHtml(statusBadgeTxt)}</span>
+                        </div>
+                    </div>
+                    <div class="tt-c-row2">
+                        <div class="tt-c-meta">
+                            <span>📅 ${escapeHtml(task.fechaCompromiso || "Sin fecha")}</span>
+                            ${task.estado === "en_proceso" && (sem === "vencida" || sem === "para_hoy") ? `<span class="tt-badge ${escapeHtml(sem)}">${escapeHtml(SEMAFORO_LABEL[sem])}</span>` : ""}
+                            ${photoUrl ? `<span class="tt-badge foto">📷 Foto</span>` : ""}
+                        </div>
+                        <button type="button" class="tt-c-toggle" data-tt-toggle="${escapeHtml(task.id)}" aria-expanded="${expanded ? "true" : "false"}">
+                            <span>${expanded ? "Ocultar" : "Detalle"}</span>
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                        </button>
+                    </div>
+                </div>
+
+                ${task.estado === "devuelta" && task.observacionSupervisor ? `
+                    <div class="tt-c-obs-bar">🔎 Gerencia: ${escapeHtml(task.observacionSupervisor)}</div>
+                ` : ""}
+
+                <div class="tt-c-details">
+                    ${task.objetivo ? `<div><strong>Objetivo:</strong> ${escapeHtml(task.objetivo)}</div>` : ""}
+                    ${task.liderNota ? `<div><strong>📌 Parte del Líder:</strong> ${escapeHtml(task.liderNota)}</div>` : ""}
+                    ${ayudantesHtml}
+                    ${task.observacionSupervisor && task.estado !== "devuelta" ? `<div class="tt-c-obs-bar">🔎 Gerencia: ${escapeHtml(task.observacionSupervisor)}</div>` : ""}
+                    ${task.notaLiderCierre && !canLiderClose ? `<div style="color:#1e40af;"><strong>📝 Nota de cierre:</strong> ${escapeHtml(task.notaLiderCierre)}</div>` : ""}
+
+                    ${allowPhotoEvidence && canLiderClose ? renderPhotoUploaderHtml(task) : renderPhotoPreviewOnlyHtml(task)}
+
+                    ${canAyudanteMark ? `
+                        <div style="display:flex; flex-direction:column; gap:6px;">
+                            <input type="text" class="tt-input" data-ay-nota="${escapeHtml(task.id)}" value="${escapeHtml(miAyudante.notaAvance || "")}" placeholder="Nota breve de avance...">
+                            <button type="button" class="tt-btn ${miAyudante.listo ? "" : "tt-btn-ok"}" data-action="ayudante-listo" data-id="${escapeHtml(task.id)}">
+                                ${miAyudante.listo ? "✓ Parte marcada lista" : "✓ Mi parte lista"}
+                            </button>
+                        </div>
+                    ` : ""}
+
+                    ${canLiderClose ? `
+                        <div style="display:flex; flex-direction:column; gap:6px;">
+                            <input type="text" class="tt-input" data-lider-nota="${escapeHtml(task.id)}" value="${escapeHtml(task.notaLiderCierre || "")}" placeholder="Nota de cierre${prog.todosListos ? " (opcional)" : " (obligatoria si faltan ayudantes)"}">
+                            <div class="tt-c-actions ${canLiderStart ? "" : "single-col"}">
+                                ${canLiderStart ? `<button type="button" class="tt-btn tt-btn-proc" data-action="lider-en-proceso" data-id="${escapeHtml(task.id)}">En proceso</button>` : ""}
+                                <button type="button" class="tt-btn tt-btn-primary" data-action="lider-terminar" data-id="${escapeHtml(task.id)}">Terminada / Lista para revisar</button>
+                            </div>
+                            ${overrideTaskId === task.id && !prog.todosListos ? `
+                                <div style="font-size:0.76rem; color:#b45309; background:#fef3c7; padding:8px; border-radius:8px;">
+                                    Faltan ${prog.total - prog.listos} ayudante(s) por marcar su parte lista. Captura una nota de cierre y presiona:
+                                    <button type="button" class="tt-btn tt-btn-warn" data-action="lider-confirmar-override" data-id="${escapeHtml(task.id)}" style="margin-top:6px;">Confirmar envío a revisión</button>
+                                </div>
+                            ` : ""}
+                        </div>
+                    ` : ""}
+                </div>
+            </article>
+        `;
+    };
+
+    const renderTaskCard = (task, { isAyudanteTag = false } = {}) => {
+        if (compactMobile && !isSupervisor) {
+            return renderCompactTaskCard(task, { isAyudanteTag });
+        }
+        const sem = clasificarSemaforoTarea(task, todayISO());
+        const prog = getAyudantesProgress(task);
+        const isLider = task.liderId === rolId;
+        const miAyudante = Array.isArray(task.ayudantes)
+            ? task.ayudantes.find((a) => a && a.id === rolId)
+            : null;
+        const canAyudanteMark = Boolean(miAyudante && task.estado !== "aprobada" && task.estado !== "lista_para_revisar");
+        const canLiderStart = Boolean((isLider || (!isSupervisor && task.liderId === rolId)) && (task.estado === "pendiente" || task.estado === "devuelta"));
+        const canLiderClose = Boolean((isLider || (!isSupervisor && task.liderId === rolId)) && (task.estado === "pendiente" || task.estado === "en_proceso" || task.estado === "devuelta"));
         const canSupervisorReview = Boolean(isSupervisor && task.estado === "lista_para_revisar");
+        const photoUrl = getTaskPhotoUrl(task);
 
         const ayudantesHtml = Array.isArray(task.ayudantes) && task.ayudantes.length
             ? `<div class="tt-ay-list">
@@ -484,6 +762,9 @@ export function mountTeamTasksPanel(container, config = {}) {
                     <div style="display:flex; flex-wrap:wrap; gap:4px;">
                         ${isAyudanteTag ? `<span class="tt-badge ayudante">Ayudante</span>` : ""}
                         ${task.prioridad === "Urgente" ? `<span class="tt-badge urgente">Urgente</span>` : ""}
+                        ${task.estado === "en_proceso" ? `<span class="tt-badge en_proceso">${escapeHtml(TASK_STATUS_LABELS.en_proceso)}</span>` : ""}
+                        ${task.estado === "devuelta" ? `<span class="tt-badge devuelta">${escapeHtml(TASK_STATUS_LABELS.devuelta)}</span>` : ""}
+                        ${photoUrl ? `<span class="tt-badge foto">📷 Foto</span>` : ""}
                         <span class="tt-badge ${escapeHtml(sem)}">${escapeHtml(SEMAFORO_LABEL[sem] || sem)}</span>
                     </div>
                 </div>
@@ -492,6 +773,7 @@ export function mountTeamTasksPanel(container, config = {}) {
                 ${ayudantesHtml}
                 ${task.notaLiderCierre ? `<div style="font-size:0.76rem; color:#1e40af;">📝 Cierre Líder: ${escapeHtml(task.notaLiderCierre)}</div>` : ""}
                 ${task.observacionSupervisor ? `<div style="font-size:0.76rem; color:#b45309;">🔎 Gerencia: ${escapeHtml(task.observacionSupervisor)}</div>` : ""}
+                ${allowPhotoEvidence && canLiderClose ? renderPhotoUploaderHtml(task) : renderPhotoPreviewOnlyHtml(task)}
 
                 ${canAyudanteMark ? `
                     <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding-top:4px;">
@@ -506,6 +788,7 @@ export function mountTeamTasksPanel(container, config = {}) {
                     <div style="display:flex; flex-direction:column; gap:6px; padding-top:4px;">
                         <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
                             <input type="text" class="tt-input" style="flex:1; min-width:160px;" data-lider-nota="${escapeHtml(task.id)}" value="${escapeHtml(task.notaLiderCierre || "")}" placeholder="Nota de cierre del Líder${prog.todosListos ? " (opcional)" : " (obligatoria si faltan ayudantes)"}">
+                            ${canLiderStart ? `<button type="button" class="tt-btn tt-btn-proc" data-action="lider-en-proceso" data-id="${escapeHtml(task.id)}">En proceso</button>` : ""}
                             <button type="button" class="tt-btn tt-btn-primary" data-action="lider-terminar" data-id="${escapeHtml(task.id)}">Terminada / Lista para revisar</button>
                         </div>
                         ${overrideTaskId === task.id && !prog.todosListos ? `
@@ -534,10 +817,10 @@ export function mountTeamTasksPanel(container, config = {}) {
         const visibleTasks = filterTasksForView(tasks, {
             rolId,
             isSupervisor,
-            includeClosed: viewTab === "historial" || showHistSearch,
-            fromISO: showHistSearch ? histQuery.fromISO : "",
-            toISO: showHistSearch ? histQuery.toISO : "",
-            text: showHistSearch ? histQuery.text : ""
+            includeClosed: !hideHistory && (viewTab === "historial" || showHistSearch),
+            fromISO: !hideHistory && showHistSearch ? histQuery.fromISO : "",
+            toISO: !hideHistory && showHistSearch ? histQuery.toISO : "",
+            text: !hideHistory && showHistSearch ? histQuery.text : ""
         });
 
         let bodyHtml = "";
@@ -569,8 +852,24 @@ export function mountTeamTasksPanel(container, config = {}) {
                 ? visibleTasks.map((t) => renderTaskCard(t, {
                     isAyudanteTag: !isSupervisor && t.liderId !== rolId
                 })).join("")
-                : `<div class="tt-card" style="color:#64748b; font-size:0.84rem;">No hay tareas para mostrar en este filtro.</div>`;
+                : `<div class="tt-card" style="color:#64748b; font-size:0.84rem;">${hideHistory ? "No tienes tareas pendientes de Gerencia." : "No hay tareas para mostrar en este filtro."}</div>`;
         }
+
+        const lbTask = lightboxTaskId ? tasks.find((t) => t.id === lightboxTaskId) : null;
+        const lbPhoto = lbTask ? getTaskPhotoUrl(lbTask) : "";
+        const lightboxHtml = lbTask && lbPhoto
+            ? `
+                <div class="tt-lightbox" data-tt-action="close-lightbox-backdrop" role="dialog" aria-modal="true" aria-label="Evidencia fotográfica">
+                    <div class="tt-lightbox-inner">
+                        <div class="tt-lightbox-head">
+                            <strong style="font-size:0.88rem; color:#0f172a;">${escapeHtml(lbTask.titulo)}</strong>
+                            <button type="button" class="tt-btn" data-tt-action="close-lightbox" aria-label="Cerrar imagen">✕ Cerrar</button>
+                        </div>
+                        <img src="${escapeHtml(lbPhoto)}" alt="Evidencia fotográfica ampliada" class="tt-lightbox-img">
+                    </div>
+                </div>
+            `
+            : "";
 
         container.innerHTML = `
             <div class="tt-wrap">
@@ -581,7 +880,7 @@ export function mountTeamTasksPanel(container, config = {}) {
                     </div>
                     <div class="tt-btn-row">
                         ${hideRefreshBtn ? "" : `<button type="button" class="tt-btn" data-tt-action="refresh">Actualizar ahora</button>`}
-                        <button type="button" class="tt-btn" data-tt-action="toggle-hist">Buscador de fechas anteriores</button>
+                        ${hideHistory ? "" : `<button type="button" class="tt-btn" data-tt-action="toggle-hist">Buscador de fechas anteriores</button>`}
                         ${isSupervisor ? `<button type="button" class="tt-btn tt-btn-primary" data-tt-action="toggle-create">+ Nueva Tarea</button>` : ""}
                     </div>
                 </div>
@@ -597,7 +896,7 @@ export function mountTeamTasksPanel(container, config = {}) {
                     <div class="tt-tabs">
                         <button type="button" class="tt-tab ${viewTab === "por_persona" ? "active" : ""}" data-tt-tab="por_persona">Por persona</button>
                         <button type="button" class="tt-tab ${viewTab === "todas" ? "active" : ""}" data-tt-tab="todas">Todas abiertas</button>
-                        <button type="button" class="tt-tab ${viewTab === "historial" ? "active" : ""}" data-tt-tab="historial">Aprobadas / Cerradas</button>
+                        ${hideHistory ? "" : `<button type="button" class="tt-tab ${viewTab === "historial" ? "active" : ""}" data-tt-tab="historial">Aprobadas / Cerradas</button>`}
                     </div>
                 ` : ""}
 
@@ -642,7 +941,7 @@ export function mountTeamTasksPanel(container, config = {}) {
                     </form>
                 ` : ""}
 
-                ${showHistSearch ? `
+                ${!hideHistory && showHistSearch ? `
                     <div class="tt-hist-box">
                         <strong style="font-size:0.82rem;">Buscador de fechas anteriores (Tareas cerradas / historial)</strong>
                         <div class="tt-grid-2">
@@ -659,6 +958,7 @@ export function mountTeamTasksPanel(container, config = {}) {
 
                 <div class="tt-msg-fb">${escapeHtml(feedbackMsg)}</div>
                 <div style="display:flex; flex-direction:column; gap:10px;">${bodyHtml}</div>
+                ${lightboxHtml}
             </div>
         `;
     };
@@ -683,7 +983,65 @@ export function mountTeamTasksPanel(container, config = {}) {
         }
     });
 
+    const handleChange = async (e) => {
+        const input = e.target.closest("[data-photo-input]");
+        if (!input || !allowPhotoEvidence || !rtdbClient) return;
+        const id = input.dataset.photoInput;
+        const task = tasks.find((t) => t.id === id);
+        const file = input.files?.[0];
+        if (!task || !file) return;
+        if (task.liderId !== rolId && !isSupervisor) {
+            feedbackMsg = "Solo el Líder responsable puede subir evidencia fotográfica.";
+            render();
+            return;
+        }
+        try {
+            feedbackMsg = "Procesando foto...";
+            render();
+            const dataUrl = await compressImageFileToDataUrl(file, {
+                maxDim: 900,
+                quality: 0.68,
+                maxBytes: 120 * 1024
+            });
+            const ahora = Date.now();
+            pendingPhotos.set(id, { dataUrl, ts: ahora });
+            await rtdbClient.updatePaths({
+                [`${TEAM_TASKS_NODE}/${id}/evidenciaFoto`]: dataUrl,
+                [`${TEAM_TASKS_NODE}/${id}/evidenciaFotoTs`]: ahora,
+                [`${TEAM_TASKS_NODE}/${id}/actualizadoTs`]: ahora
+            });
+            task.evidenciaFoto = dataUrl;
+            task.evidenciaFotoTs = ahora;
+            feedbackMsg = "Foto de evidencia guardada.";
+            await poller.refreshNow({ force: true });
+        } catch (err) {
+            feedbackMsg = err?.message || "No se pudo procesar la foto.";
+            render();
+        }
+    };
+
     const handleClick = async (e) => {
+        const photoViewBtn = e.target.closest("[data-photo-view]");
+        if (photoViewBtn) {
+            lightboxTaskId = photoViewBtn.dataset.photoView || "";
+            render();
+            return;
+        }
+        if (e.target.dataset?.ttAction === "close-lightbox-backdrop" || e.target.closest('[data-tt-action="close-lightbox"]')) {
+            lightboxTaskId = "";
+            render();
+            return;
+        }
+        const toggleEl = e.target.closest("[data-tt-toggle]");
+        if (toggleEl) {
+            const tid = toggleEl.dataset.ttToggle;
+            if (tid) {
+                if (expandedIds.has(tid)) expandedIds.delete(tid);
+                else expandedIds.add(tid);
+                render();
+            }
+            return;
+        }
         const tabBtn = e.target.closest("[data-tt-tab]");
         if (tabBtn) {
             viewTab = tabBtn.dataset.ttTab;
@@ -706,7 +1064,7 @@ export function mountTeamTasksPanel(container, config = {}) {
             render();
             return;
         }
-        if (ttAction === "toggle-hist") {
+        if (ttAction === "toggle-hist" && !hideHistory) {
             showHistSearch = !showHistSearch;
             render();
             return;
@@ -750,6 +1108,18 @@ export function mountTeamTasksPanel(container, config = {}) {
                 });
                 feedbackMsg = "Tu parte fue marcada como lista.";
                 await poller.refreshNow({ force: true });
+            } else if (action === "lider-en-proceso") {
+                if (task.liderId !== rolId && !isSupervisor) {
+                    feedbackMsg = "Solo el Líder asignado puede marcar esta tarea En proceso.";
+                    render();
+                    return;
+                }
+                await rtdbClient.updatePaths({
+                    [`${TEAM_TASKS_NODE}/${id}/estado`]: "en_proceso",
+                    [`${TEAM_TASKS_NODE}/${id}/actualizadoTs`]: Date.now()
+                });
+                feedbackMsg = "Tarea marcada En proceso.";
+                await poller.refreshNow({ force: true });
             } else if (action === "lider-terminar" || action === "lider-confirmar-override") {
                 if (task.liderId !== rolId && !isSupervisor) {
                     feedbackMsg = "Solo el Líder asignado (o Gerencia) puede marcar esta tarea como lista para revisar.";
@@ -768,24 +1138,30 @@ export function mountTeamTasksPanel(container, config = {}) {
                     return;
                 }
                 overrideTaskId = "";
-                await rtdbClient.updatePaths({
+                const ahora = Date.now();
+                const updates = {
                     [`${TEAM_TASKS_NODE}/${id}/estado`]: "lista_para_revisar",
                     [`${TEAM_TASKS_NODE}/${id}/notaLiderCierre`]: notaCierre.trim(),
                     [`${TEAM_TASKS_NODE}/${id}/overrideSinAyudantes`]: Boolean(check.overrideSinAyudantes),
-                    [`${TEAM_TASKS_NODE}/${id}/actualizadoTs`]: Date.now()
-                });
+                    [`${TEAM_TASKS_NODE}/${id}/actualizadoTs`]: ahora
+                };
+                const pendingPhoto = pendingPhotos.get(id);
+                if (pendingPhoto?.dataUrl) {
+                    updates[`${TEAM_TASKS_NODE}/${id}/evidenciaFoto`] = pendingPhoto.dataUrl;
+                    updates[`${TEAM_TASKS_NODE}/${id}/evidenciaFotoTs`] = pendingPhoto.ts || ahora;
+                }
+                await rtdbClient.updatePaths(updates);
+                pendingPhotos.delete(id);
                 feedbackMsg = "Tarea enviada a revisión de Gerencia.";
                 await poller.refreshNow({ force: true });
             } else if (action === "sup-aprobar" && isSupervisor) {
-                const obs = container.querySelector(`[data-sup-obs="${id}"]`)?.value || "";
-                const ahora = Date.now();
                 await rtdbClient.updatePaths({
-                    [`${TEAM_TASKS_NODE}/${id}/estado`]: "aprobada",
-                    [`${TEAM_TASKS_NODE}/${id}/observacionSupervisor`]: obs.trim(),
-                    [`${TEAM_TASKS_NODE}/${id}/cerradoTs`]: ahora,
-                    [`${TEAM_TASKS_NODE}/${id}/actualizadoTs`]: ahora
+                    [`${TEAM_TASKS_NODE}/${id}`]: null
                 });
-                feedbackMsg = "Tarea aprobada y cerrada.";
+                pendingPhotos.delete(id);
+                expandedIds.delete(id);
+                if (lightboxTaskId === id) lightboxTaskId = "";
+                feedbackMsg = "Tarea aprobada y eliminada.";
                 await poller.refreshNow({ force: true });
             } else if (action === "sup-regresar" && isSupervisor) {
                 const obs = (container.querySelector(`[data-sup-obs="${id}"]`)?.value || "").trim();
@@ -843,6 +1219,7 @@ export function mountTeamTasksPanel(container, config = {}) {
     };
 
     container.addEventListener("click", handleClick);
+    container.addEventListener("change", handleChange);
     container.addEventListener("submit", handleSubmit);
 
     const openCreateForm = (prefill = {}) => {
@@ -875,6 +1252,7 @@ export function mountTeamTasksPanel(container, config = {}) {
         destroy: () => {
             poller.stop();
             container.removeEventListener("click", handleClick);
+            container.removeEventListener("change", handleChange);
             container.removeEventListener("submit", handleSubmit);
         }
     };

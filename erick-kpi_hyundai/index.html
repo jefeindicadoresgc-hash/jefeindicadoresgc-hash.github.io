@@ -252,11 +252,12 @@
                         <span class="badge-tipo" style="background:#fef3c7; color:#92400e;">Para hoy: <strong id="dash-tareas-hoy">0</strong></span>
                         <span class="badge-tipo" style="background:#dcfce7; color:#166534;">Próximas: <strong id="dash-tareas-proximas">0</strong></span>
                         <span class="badge-tipo" style="background:#dbeafe; color:#1e40af;">Por revisar: <strong id="dash-tareas-revisar">0</strong></span>
+                        <span class="badge-tipo oculto" id="dash-tareas-revisar-ref" style="background:#002c5f; color:#ffffff; font-weight:800;"></span>
                     </div>
                 </div>
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                     <button type="button" class="btn-pildora" id="btnDashIrGaeseon" onclick="window.cambiarVistaAdmin('gaeseon')">💡 Idea Gaeseon (<strong id="dash-gaeseon-nuevas">0</strong>)</button>
-                    <button type="button" class="btn-oscuro" id="btnDashIrTareas" onclick="window.cambiarVistaAdmin('equipo')">Equipo / Tareas →</button>
+                    <button type="button" class="btn-oscuro" id="btnDashIrTareas" onclick="window.cambiarVistaAdmin('equipo')">Equipo / Tareas <span id="btnDashTareasRevisarBadge" class="oculto" style="margin-left:6px; background:#2563eb; color:#fff; border-radius:999px; padding:1px 7px; font-size:0.72rem; font-weight:800;">0</span> →</button>
                 </div>
             </div>
 
@@ -2025,24 +2026,45 @@
         let tasksCtrl = null;
         let gaeseonCtrl = null;
 
-        function actualizarResumenDashboardTareas(summary) {
+        function actualizarResumenDashboardTareas(tasks, summary) {
             if (!summary || !summary.totales) return;
+            const lista = Array.isArray(tasks) ? tasks : [];
             const t = summary.totales;
-            const atencion = (t.vencidas || 0) + (t.paraHoy || 0) + (t.porRevisar || 0);
+            const revisarList = lista.filter((x) => x && x.estado === "lista_para_revisar");
+            const refRevisar = revisarList.filter((x) => x.liderId === "refacciones:area");
+            const refConFoto = refRevisar.filter((x) => Boolean(x.evidenciaFoto)).length;
+            const porRevisar = t.porRevisar || revisarList.length || 0;
+            const atencion = (t.vencidas || 0) + (t.paraHoy || 0) + porRevisar;
             const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
             set("dash-tareas-vencidas", t.vencidas || 0);
             set("dash-tareas-hoy", t.paraHoy || 0);
             set("dash-tareas-proximas", t.proximas || 0);
-            set("dash-tareas-revisar", t.porRevisar || 0);
+            set("dash-tareas-revisar", porRevisar);
             const pill = document.getElementById("dash-tareas-atencion-pill");
             if (pill) {
-                pill.textContent = `${atencion} por atender (${t.total || 0} abiertas)`;
-                pill.style.color = (t.vencidas || 0) > 0 ? "var(--color-error)" : "var(--texto-principal)";
+                pill.textContent = porRevisar > 0
+                    ? `${porRevisar} por revisar (${t.total || 0} abiertas)`
+                    : `${atencion} por atender (${t.total || 0} abiertas)`;
+                pill.style.color = (t.vencidas || 0) > 0 ? "var(--color-error)" : (porRevisar > 0 ? "#1e40af" : "var(--texto-principal)");
+            }
+            const refBadge = document.getElementById("dash-tareas-revisar-ref");
+            if (refBadge) {
+                refBadge.classList.toggle("oculto", refRevisar.length <= 0);
+                if (refRevisar.length > 0) {
+                    refBadge.textContent = `🔎 Refacciones por revisar: ${refRevisar.length}${refConFoto > 0 ? ` · 📷 ${refConFoto} con foto` : ""}`;
+                }
+            }
+            const btnBadge = document.getElementById("btnDashTareasRevisarBadge");
+            if (btnBadge) {
+                btnBadge.textContent = `${porRevisar} por revisar`;
+                btnBadge.classList.toggle("oculto", porRevisar <= 0);
             }
             const dockBadge = document.getElementById("badgeTareasAdmin");
             if (dockBadge) {
-                dockBadge.textContent = String(atencion);
-                dockBadge.classList.toggle("oculto", atencion <= 0);
+                const badgeVal = porRevisar > 0 ? porRevisar : atencion;
+                dockBadge.textContent = String(badgeVal);
+                dockBadge.classList.toggle("oculto", badgeVal <= 0);
+                dockBadge.title = porRevisar > 0 ? `${porRevisar} tarea(s) por revisar` : `${atencion} tarea(s) por atender`;
             }
         }
 
@@ -2071,7 +2093,7 @@
                     db,
                     rolId: "admin:main",
                     isSupervisor: true,
-                    onTasksLoaded: (_tasks, summary) => actualizarResumenDashboardTareas(summary),
+                    onTasksLoaded: (tasks, summary) => actualizarResumenDashboardTareas(tasks, summary),
                     onIdeaConverted: async (ideaId, taskId) => {
                         if (gaeseonCtrl) await gaeseonCtrl.markConverted(ideaId, taskId);
                     }
